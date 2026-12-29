@@ -6,7 +6,7 @@ on:
     tags: ['windows-v*']
   workflow_dispatch:
 permissions: { contents: write }
-concurrency: { group: windows-${{ github.ref }}, cancel-in-progress: true }
+concurrency: { group: 'windows-${{ github.ref }}', cancel-in-progress: true }
 env:
   MODELO: ggml-small-q5_1.bin
   SHA: ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
