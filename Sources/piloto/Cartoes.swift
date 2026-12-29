@@ -4,14 +4,14 @@ import SwiftUI
 import Nucleo
 
 /// Um cartão por trabalho, na lateral da tela. Some sozinho quando dá certo; fica quando falhou ou perguntou.
-struct Cartao: Identifiable { var item: Fundo.Item, fim: (texto: String, bem: Bool, em: Date)? = nil; var id: UUID { item.id }
+struct Cartao: Identifiable { var item: Fundo.Item, fim: (texto: String, bem: Bool, em: Date)? = nil, ver = false, miudo = false; var id: UUID { item.id }
     var pergunta: Bool { fim.map { $0.bem && $0.texto.hasSuffix("?") } ?? false } }
 
 @MainActor final class EstadoCartoes: ObservableObject {
     @Published var v: [Cartao] = []
     @Published var aberto: UUID?
     var escondidos: Set<UUID> = []
-    static let maximo = 4
+    static let maximo = 5
 }
 
 /// Quem gira é o servidor gráfico do macOS, não o app: desenhar cada quadro no SwiftUI custava um núcleo inteiro.
@@ -59,11 +59,11 @@ struct AnelDeProgresso: View {
 
 struct VistaCartoes: View {
     @ObservedObject var e: EstadoCartoes
-    var parar: (UUID) -> Void = { _ in }, chat: (String) -> Void = { _ in }, tirar: (UUID) -> Void = { _ in }
+    var parar: (UUID) -> Void = { _ in }, ver: (UUID) -> Void = { _ in }, chat: (String) -> Void = { _ in }, tirar: (UUID) -> Void = { _ in }
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
             ForEach(e.v.prefix(EstadoCartoes.maximo)) { c in
-                cartao(c)
+                if c.miudo { miudo(c) } else { cartao(c) }
                 if c.fim == nil { ForEach(c.item.ramos.suffix(4)) { ramo($0) } }
             }
             if e.v.count > EstadoCartoes.maximo { Text("e mais \(e.v.count - EstadoCartoes.maximo)").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.8)).padding(.horizontal, 12).frame(height: 24).background(Tinta.fundo, in: Capsule()) }
@@ -73,6 +73,12 @@ struct VistaCartoes: View {
         v.background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill()).overlay(Tinta.fundo.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: raio, style: .continuous)) }
             .overlay(RoundedRectangle(cornerRadius: raio, style: .continuous).strokeBorder(borda.opacity(0.3), lineWidth: 1))
     }
+    /// Depois de um minuto o que está pronto encolhe e espera, sem ocupar a tela.
+    private func miudo(_ c: Cartao) -> some View {
+        Button { crescer(c.id) } label: { placa(HStack(spacing: 8) { AnelDeProgresso(fracao: nil, dentro: nil, fim: c.fim?.bem, pergunta: c.pergunta, lado: 18); Text(c.item.titulo).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1).frame(maxWidth: 170).fixedSize() }
+            .padding(.leading, 8).padding(.trailing, 12).frame(height: 32), raio: 16, Tinta.nevoa).contentShape(Rectangle()) }.buttonStyle(.plain).help("Pronto. Clique para ver").accessibilityLabel("\(c.item.titulo), pronto. Mostrar cartão")
+    }
+    private func crescer(_ id: UUID) { if let k = e.v.firstIndex(where: { $0.id == id }) { e.v[k].miudo = false } }
     private func cartao(_ c: Cartao) -> some View {
         let i = c.item, aberto = e.aberto == c.id, cor = c.fim == nil ? Tinta.lilas : c.pergunta ? Tinta.orquidea : c.fim!.bem ? Tinta.nevoa : Tinta.coral
         return placa(VStack(alignment: .leading, spacing: 0) {
@@ -87,6 +93,7 @@ struct VistaCartoes: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("\(i.titulo). \(Self.linha(c)). \(aberto ? "Recolher" : "Ver detalhes")")
+                if c.ver { Button { ver(c.id) } label: { Text("Ver").font(.system(size: 12, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 28).background(Tinta.lilas, in: Capsule()) }.buttonStyle(.plain).accessibilityLabel("Ver \(i.titulo)") }
                 if c.fim != nil { Button { tirar(c.id) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.7)).frame(width: 24, height: 24).background(.white.opacity(0.1), in: Circle()) }.buttonStyle(.plain).help("Fechar").accessibilityLabel("Fechar cartão") }
                 else { Text(i.inicio, style: .timer).font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.trailing).frame(width: 44, alignment: .trailing) }
             }
@@ -94,7 +101,7 @@ struct VistaCartoes: View {
         }.padding(12).frame(width: 316), raio: 18, cor)
     }
     private static func linha(_ c: Cartao) -> String {
-        if let f = c.fim { let s = Int(f.em.timeIntervalSince(c.item.inicio)), t = s < 60 ? "\(s) s" : "\(s / 60) min"; return c.pergunta || !f.bem ? f.texto : "Pronto em \(t)" }
+        if let f = c.fim { let s = Int(f.em.timeIntervalSince(c.item.inicio)), t = s < 60 ? "\(s) s" : "\(s / 60) min"; return c.pergunta || !f.bem ? f.texto : c.ver ? "Pronto. Quer ver?" : "Pronto em \(t)" }
         if !c.item.plano.isEmpty { return c.item.plano[c.item.passo - 1] }
         return c.item.etapa.isEmpty ? ["pesquisa": "Pesquisando na web", "vigia": "De olho na janela"][c.item.tipo] ?? "Começando" : c.item.etapa
     }
@@ -135,12 +142,12 @@ struct VistaCartoes: View {
 /// A coluna de cartões. Não ativa o app nem aparece quando a tela é compartilhada.
 @MainActor final class Cartoes: NSObject, NSWindowDelegate {
     let e = EstadoCartoes()
-    var aoParar: (UUID) -> Void = { _ in }, aoChat: (String) -> Void = { _ in }
+    var aoParar: (UUID) -> Void = { _ in }, aoVer: (UUID) -> Void = { _ in }, aoChat: (String) -> Void = { _ in }
     private let janela = PainelFlutuante(contentRect: .init(x: 0, y: 0, width: 316, height: 60), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
     private var vista: NSHostingView<VistaCartoes>!, ajustando = false, mudancas: AnyCancellable?
     override init() {
         super.init()
-        vista = NSHostingView(rootView: VistaCartoes(e: e, parar: { [weak self] in self?.aoParar($0) }, chat: { [weak self] in self?.aoChat($0) }, tirar: { [weak self] in self?.tirar($0) }))
+        vista = NSHostingView(rootView: VistaCartoes(e: e, parar: { [weak self] in self?.aoParar($0) }, ver: { [weak self] in self?.aoVer($0) }, chat: { [weak self] in self?.aoChat($0) }, tirar: { [weak self] in self?.tirar($0) }))
         janela.level = .statusBar; janela.isOpaque = false; janela.backgroundColor = .clear; janela.hasShadow = true; janela.hidesOnDeactivate = false
         janela.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]; janela.isMovableByWindowBackground = true
         janela.sharingType = ProcessInfo.processInfo.environment["PILOTO_TESTE"] == nil ? .none : .readOnly
@@ -158,13 +165,16 @@ struct VistaCartoes: View {
         }
         e.escondidos.formIntersection(itens.map(\.id)); e.v = v
     }
-    func terminou(_ i: Fundo.Item, _ t: String, _ bem: Bool) {
-        let c = Cartao(item: i, fim: (t, bem, Date())); e.escondidos.remove(i.id)
+    func terminou(_ i: Fundo.Item, _ t: String, _ bem: Bool, ver: Bool = false) {
+        let c = Cartao(item: i, fim: (t, bem, Date()), ver: ver); e.escondidos.remove(i.id)
         if let k = e.v.firstIndex(where: { $0.id == i.id }) { e.v[k] = c } else { e.v.insert(c, at: 0) }
         guard bem, !c.pergunta else { return }
-        Task { try? await Task.sleep(for: .seconds(90)); while e.aberto == i.id { try? await Task.sleep(for: .seconds(5)) }; tirar(i.id) }
+        // Com algo para ver, encolhe e espera você; sem nada para ver, sai.
+        Task { try? await Task.sleep(for: .seconds(60)); while e.aberto == i.id { try? await Task.sleep(for: .seconds(5)) }
+            if ver, let k = e.v.firstIndex(where: { $0.id == i.id }) { e.v[k].miudo = true } else { tirar(i.id) } }
     }
     func tirar(_ id: UUID) { if e.v.contains(where: { $0.id == id && $0.fim == nil }) { e.escondidos.insert(id) }; e.v.removeAll { $0.id == id }; if e.aberto == id { e.aberto = nil } }
+    func vista(chat: String) { e.v.removeAll { $0.fim != nil && $0.item.chat == chat } }
     func abrir(chat: String) { if let c = e.v.first(where: { $0.item.chat == chat }) { e.aberto = c.id } }
     func windowDidMove(_ n: Notification) {
         guard !ajustando, NSEvent.pressedMouseButtons != 0, let t = janela.screen?.frame else { return }
@@ -193,6 +203,6 @@ struct VistaCartoes: View {
         func f(_ t: String, _ tipo: String, _ min: Double, _ a: [Andamento]) -> Fundo.Item { var i = Fundo.Item(titulo: t, tipo: tipo, inicio: Date().addingTimeInterval(-min * 60)); a.forEach { i.andar($0) }; return i }
         let a = f("Página do biscoito", "projeto", 3.2, [.plano(["Entender o pedido", "Montar a página", "Testar no navegador", "Abrir para você ver"]), .etapa("Lendo index.html"), .passo(2), .etapa("Mudando index.html"), .passo(3), .etapa("Comando: Abrir a página em seis telas"),
             .ramo("1", "Testar no celular"), .ramoEtapa("1", "Comando: Fotografar em 375 px"), .ramo("2", "Testar no computador"), .ramoFim("2", true), .ramo("3", "Conferir as calorias")])
-        return [Cartao(item: a), Cartao(item: f("Preço do dólar hoje", "pesquisa", 0.3, [])), Cartao(item: f("Resumo de ontem", "projeto", 6, []), fim: ("O resumo está pronto em texto e em página. Abri a página no navegador.", true, Date())), Cartao(item: f("Trocar a cor do ícone", "projeto", 2, []), fim: ("Não consegui: outra sessão do Claude Code está usando esse projeto.", false, Date()))]
+        return [Cartao(item: a), Cartao(item: f("Preço do dólar hoje", "pesquisa", 0.3, [])), Cartao(item: f("Resumo de ontem", "projeto", 6, []), fim: ("O resumo está pronto em texto e em página. Abri a página no navegador.", true, Date()), ver: true), Cartao(item: f("Página da padaria", "projeto", 9, []), fim: ("Pronta.", true, Date()), ver: true, miudo: true), Cartao(item: f("Trocar a cor do ícone", "projeto", 2, []), fim: ("Não consegui: outra sessão do Claude Code está usando esse projeto.", false, Date()))]
     }
 }

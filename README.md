@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.18 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.19 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.1/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.1 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -35,7 +35,7 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 
 <p align="center"><img src="docs/imagens/cartoes.png" width="380" alt="Cartões na lateral: um por trabalho, com a etapa atual, e um menor para cada parte em paralelo"></p>
 
-Cada trabalho em segundo plano tem um cartão na lateral da tela. Clique nele para ver as etapas e parar; arraste para mudar de lugar. Quando termina, o chat completo entra no app do Claude.
+Cada trabalho em segundo plano tem um cartão na lateral da tela. Clique nele para ver as etapas e parar; arraste para mudar de lugar. Quando termina, ele pergunta se você quer ver e não abre nada sozinho: o resultado espera no cartão e em **Tarefas**.
 
 Ele começa no modo **Observar**: diz o que faria, sem fazer. Para ele agir, ligue "Fazer o que você pede" em Ajustes, no paraquedas da barra de menus.
 

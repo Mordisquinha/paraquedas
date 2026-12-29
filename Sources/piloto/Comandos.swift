@@ -55,7 +55,7 @@ import Nucleo
             try NSBitmapImageRep(cgImage: r.cgImage!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
         case "simultaneos": // <casa de teste> <pasta das fotos> <pedido>...: trabalhos de verdade ao mesmo tempo, com foto dos cartões a cada mudança de etapa
             let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: NSHomeDirectory() + "/.claude/projects"), casa: a[1]), f = Fundo(prompt: promptPesquisa, modelo: modeloAgente), c = Cartoes(), t0 = Date(); var visto = "", n = 0
-            f.aoMudar = { c.atualizar(f.itens) }; f.aoTerminar = { c.terminou($0, $1, $2); print(String(format: "%.0fs", Date().timeIntervalSince(t0)), $0.titulo, $2 ? "ok" : "FALHOU", $1) }; p.aoAbrirChat = { print("   chat pronto para mostrar:", $0.nome, $0.estado.rawValue) }
+            f.aoMudar = { c.atualizar(f.itens) }; f.aoTerminar = { c.terminou($0, $1, $2); print(String(format: "%.0fs", Date().timeIntervalSince(t0)), $0.titulo, $2 ? "ok" : "FALHOU", $1) }
             if a.count > 3 { try p.ensaiar(Array(a.dropFirst(3)), f) } else { p.reencontrar(f) } // sem pedidos: retoma o que ficou andando, como o app ao reabrir
             while !f.itens.isEmpty { try await Task.sleep(for: .milliseconds(300))
                 let agora = f.itens.map { "\($0.titulo) \($0.passo)/\($0.plano.count) paralelos \($0.ramos.filter { $0.bem == nil }.count) de \($0.ramos.count)" }.joined(separator: " | "); guard agora != visto else { continue }; visto = agora; n += 1; print(String(format: "%.0fs", Date().timeIntervalSince(t0)), agora)
@@ -195,6 +195,12 @@ import Nucleo
             ver(it.fracao == 0.5 && it.plano.count == 4 && it.etapa == "Comando: Testar a página", "etapas e ação do cartão vêm do que o Claude Code conta")
             ver(it.ramos.count == 1 && it.ramos[0].etapa == "Lendo b.png" && it.ramos[0].bem == nil, "cada subagente ganha cartão próprio, sem os comandos internos dele")
             Projetos.lerLinhas(["{\"type\":\"system\",\"subtype\":\"task_notification\",\"tool_use_id\":\"t1\",\"status\":\"failed\"}"]).forEach { it.andar($0) }; it.andar(.passo(9)); ver(it.ramos[0].bem == false && it.passo == 3, "subagente que falhou aparece como falha; etapa fora da lista é ignorada")
+            let pv = ParaVer.separar("A página está pronta e testada.\nVer: `/tmp/x/index.html | Google Chrome`"); ver(pv.texto == "A página está pronta e testada." && pv.ver == "/tmp/x/index.html | Google Chrome", "o que há para ver sai da mensagem e vira botão")
+            let cv = FileManager.default.temporaryDirectory.appendingPathComponent("ver-\(UUID().uuidString)"); try FileManager.default.createDirectory(at: cv, withIntermediateDirectories: true); for n in ["index.html", "roda.command"] { try Data("x".utf8).write(to: cv.appendingPathComponent(n)) }
+            func abre(_ v: String) -> Bool { ParaVer.abrir(v, pasta: cv.path, casa: cv.path) != nil }
+            ver(abre("index.html") && abre(cv.path + "/index.html | Google Chrome") && abre("https://letra.test/a") && !abre("roda.command") && !abre("sumiu.html") && !abre("/etc/hosts") && !abre("../fora.html") && !abre("javascript:alert(1)"), "só abre documento que existe na pasta do dono ou endereço da web, nunca um programa")
+            ver(["sim", "quero", "quero ver", "sim quero ver", "mostra aí", "me mostra", "abre pra mim", "pode abrir", "deixa eu ver"].allSatisfy(Politica.querVer), "“quer ver?” entende o sim dito de vários jeitos")
+            ver(["não", "agora não", "depois eu vejo", "mais tarde", "quero ver depois", "abre o Mail", "quero um café", "mostra pra Ana o relatório", "deixa"].allSatisfy { !Politica.querVer($0) }, "“não”, “depois” e outros pedidos não abrem o resultado")
             ver(Projetos.pediu("Faça um resumo de tudo que você ouviu e viu ontem e crie um MD com esse resumo.") && Projetos.pediu("agora deixa azul"), "pedido partido por pausas e ajuste curto valem como trabalho")
             // Uma tarefa = um chat: o número sai antes de começar, fica no disco e é o mesmo na volta.
             let alvo = URL(fileURLWithPath: c + "/tarefas.json"); func novo() -> Projetos { let x = Projetos(alvo, raiz: URL(fileURLWithPath: c + "/registros"), casa: c); x.atualizarJa(); return x }

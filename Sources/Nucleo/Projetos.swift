@@ -9,6 +9,9 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     public var numero: Int, nome: String, pasta: String, pedido: String, resultado: String, usada: Date, estado: Estado, pid: Int32?
     /// O app do Claude já tem este chat na lista.
     public var mostrado: Bool?
+    /// O documento ou endereço que ela deixou pronto.
+    public var ver: String?
+    public var paraVer: (url: URL, app: String?)? { (ver ?? (estado == .pronta ? ParaVer.adivinhar(pasta) : nil)).flatMap { ParaVer.abrir($0, pasta: pasta) } }
 }
 
 /// Os projetos que o dono já tem no Claude Code deste Mac, e o trabalho neles pedido por voz.
@@ -17,8 +20,7 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     struct Erro: LocalizedError { let t: String; init(_ t: String) { self.t = t }; var errorDescription: String? { t } }
     public private(set) var itens: [Projeto] = []
     public private(set) var tarefas: [Tarefa] = []
-    /// O trabalho acabou e o chat está completo no disco. Antes disso o app do Claude recusa importar, e o que ele já importou não se atualiza na tela.
-    public var aoAbrirChat: (Tarefa) -> Void = { _ in }, aoMudar: () -> Void = {}
+    public var aoMudar: () -> Void = {}
     private var ocupados: Set<String> = []
     private let arquivo: URL, raiz: URL, casa: String
     /// `raiz`: onde o Claude Code guarda as conversas. `casa`: a pasta do dono.
@@ -72,7 +74,7 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
         let f = RelativeDateTimeFormatter(); f.locale = Locale(identifier: "pt_BR")
         return tarefas.isEmpty ? "" : "\nTarefas do dono, cada uma é um chat no Claude Code:" + tarefas.sorted { $0.usada > $1.usada }.prefix(12).map { t in
             let e = switch t.estado { case .andando: "andando agora"; case .pronta: "pronta"; case .perguntou: "esperando resposta do dono"; case .parada: "parada no meio"; case .falhou: "falhou" }
-            return "\n- tarefa \(t.numero): \(t.nome) (projeto \((t.pasta as NSString).lastPathComponent)), \(e), \(f.localizedString(for: t.usada, relativeTo: Date())); pedido: “\(Memoria.uma(t.pedido, 200))”" + (t.resultado.isEmpty ? "" : "; resultado: \(Memoria.uma(t.resultado, 200))") }.joined()
+            return "\n- tarefa \(t.numero): \(t.nome) (projeto \((t.pasta as NSString).lastPathComponent)), \(e), \(f.localizedString(for: t.usada, relativeTo: Date())); pedido: “\(Memoria.uma(t.pedido, 200))”" + (t.resultado.isEmpty ? "" : "; resultado: \(Memoria.uma(t.resultado, 200))") + (t.paraVer.map { "; dá para ver: \($0.url.lastPathComponent)" } ?? "") }.joined()
     }
     public func achar(_ s: String) -> Projeto? {
         let n = normal(s.replacingOccurrences(of: "-", with: " ")); guard !n.isEmpty else { return nil }
@@ -101,6 +103,8 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     - Não faça commit, push, publicação, deploy nem envie nada a ninguém, a não ser que a fala peça isso. Não apague o que você não criou.
     - O dono acompanha por um cartão na tela. Se o trabalho tiver mais de um passo, sua primeira mensagem começa com uma linha assim, com duas a seis etapas de até cinco palavras: "Etapas: entender o pedido | montar a página | testar no navegador". Ao começar cada uma, escreva numa linha só "Etapa 2", com o número dela, junto da próxima ação. Nunca marque uma etapa antes de chegar nela.
     - Descreva cada comando em português, em até seis palavras, e dê a cada subagente um título em português, também curto: ele vê os dois ao vivo.
+    - Nunca abra janela, página, arquivo ou app na tela do dono, nem no fim, nem se a fala pedir para abrir: ele está fazendo outra coisa e o Paraquedas pergunta a ele se quer ver. Teste páginas sem janela, com o navegador em modo headless.
+    - Se o trabalho deixou algo para ver, termine a última mensagem com uma linha só, fora da conta das frases: "Ver: /caminho/completo/index.html". Use um arquivo que abra sozinho, ou um endereço que continue no ar. Se a fala citou um app para abrir, acrescente o nome: "Ver: /caminho/resumo.md | Visual Studio Code".
     - Se faltar algo que só o dono pode decidir, termine com uma única pergunta curta.
     - A última mensagem será lida em voz alta: no máximo três frases em português, sem marcação, dizendo o que mudou, o que testou e o que ficou faltando. Se algo falhou ou foi bloqueado, diga.
     """
@@ -165,14 +169,17 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
                 let c = try Codigo(pasta: t.pasta, regras: regras, extra: extra); atual.pid = c.pid; atual.estado = .andando; atual.usada = Date(); gravar(atual)
                 do {
                     let r = try await withTaskCancellationHandler { try await c.fazer(fala, limite: 3600, avisar) } onCancel: { c.matar() }
-                    try Task.checkCancellation(); terminar(atual.id, r.texto, r.texto.hasSuffix("?") ? .perguntou : .pronta); await atualizar()
-                    if let x = tarefas.first(where: { $0.id == atual.id }), x.mostrado != true { aoAbrirChat(x) }
-                    return r.texto
+                    try Task.checkCancellation(); let fim = concluir(atual.id, r.texto); await atualizar(); return fim
                 } catch Codigo.Falha.semSessao where !Task.isCancelled && extra.contains("--resume") { // a conversa antiga foi apagada: a tarefa ganha outro chat
                     tarefas.removeAll { $0.id == atual.id }; atual.mostrado = nil; atual.id = UUID().uuidString.lowercased(); extra = ["--session-id", atual.id, "--name", atual.nome]
                 } catch { terminar(atual.id, "", Task.isCancelled ? .parada : .falhou); throw error }
             }
         } catch { if tarefas.first(where: { $0.id == t.id })?.estado == .andando { terminar(t.id, "", Task.isCancelled ? .parada : .falhou) }; throw error }
+    }
+    /// Guarda o que ela deixou para ver e devolve só o que se diz ao dono.
+    private func concluir(_ id: String, _ r: String) -> String {
+        let (texto, ver) = ParaVer.separar(r); if let ver, var t = tarefas.first(where: { $0.id == id }) { t.ver = ver; gravar(t) }
+        terminar(id, texto, texto.hasSuffix("?") ? .perguntou : .pronta); return texto
     }
     private func terminar(_ id: String, _ r: String, _ e: Tarefa.Estado) { guard var t = tarefas.first(where: { $0.id == id }) else { return }; t.estado = e; t.usada = Date(); t.pid = nil; if !r.isEmpty { t.resultado = r }; gravar(t) }
     private func gravar(_ t: Tarefa) {
@@ -196,7 +203,7 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
                 }
                 try Task.checkCancellation()
                 guard let r = self.desfecho(t.id) else { self.terminar(t.id, "", .parada); throw Erro("A tarefa \(t.nome) parou no meio quando o app fechou. Diga “continua” que eu volto ao mesmo chat.") }
-                self.terminar(t.id, r, r.hasSuffix("?") ? .perguntou : .pronta); if let x = self.tarefas.first(where: { $0.id == t.id }), x.mostrado != true { self.aoAbrirChat(x) }; return r
+                return self.concluir(t.id, r)
             }
         }
     }

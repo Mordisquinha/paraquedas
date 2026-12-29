@@ -4,6 +4,15 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.19
+- **Nada abre sozinho na sua frente.** Quando uma tarefa termina, ele diz "Pronto: página do biscoito. Quer ver?" e espera. "Quero ver" abre; "não", "depois" ou silêncio deixam quieto.
+- O cartão pronto ganha o botão **Ver**. Depois de um minuto ele encolhe e continua lá. O resultado também fica em **Tarefas**, no menu, e atende a "me mostra a página do biscoito".
+- A voz diz só uma frase no fim. O texto completo fica no cartão.
+- Ele espera você terminar de falar antes de avisar.
+- O chat da tarefa só abre no app do Claude quando você pede: aquele app se põe na frente sempre que recebe um link.
+- Só abre documento da sua pasta ou endereço da web, nunca programa ou script.
+- Corrige "desfaz isso" apontando para a tarefa errada: acontecia em 4 de 12 tentativas.
+
 ## 0.18
 - **Cartões na lateral da tela.** Cada trabalho em segundo plano tem o seu, com anel girando, etapa atual, tempo e botão de parar. O que corre em paralelo dentro dele ganha um cartão menor.
 - O anel só enche quando o Claude Code listou as etapas ("3/4"). Sem lista ele apenas gira: não há porcentagem inventada.

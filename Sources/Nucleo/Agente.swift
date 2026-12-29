@@ -22,6 +22,8 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     public var gatilhos: Gatilhos?
     public var projetos: Projetos?
     public var aoMostrarChat: (Tarefa) -> Void = { _ in }
+    /// Abre o que a tarefa deixou pronto.
+    public var aoVer: (Tarefa) -> Void = { _ in }
     /// Chamado antes de cada passo; devolve true se o dono mexeu no Mac e foi preciso esperar.
     public var vez: (Date) async throws -> Bool = { _ in false }
     /// Pausa extra antes de agir, para quem quer acompanhar.
@@ -83,9 +85,15 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                 if p.acao == "projeto", let projetos, let fundo {
                     do {
                         var avisa: @MainActor (Andamento) -> Void = { _ in }; let voltar = p.operacao == "voltar"
+                        if p.operacao == "ver" {
+                            guard let t = projetos.tarefas.first(where: { $0.numero == p.id }) else { nota += " \(n + 1): falhou, não existe tarefa com esse número."; break }
+                            guard t.estado != .andando else { return Resultado(feito: true, texto: "\(t.nome) ainda não terminou. Eu aviso quando ficar pronto", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) }
+                            guard t.paraVer != nil else { nota += " \(n + 1): falhou, essa tarefa não deixou arquivo para ver; conte o resultado ou use abrir."; break }
+                            aoVer(t); return Resultado(feito: true, texto: "Abri \(t.nome)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
+                        }
                         if p.operacao == "abrir" {
                             guard let t = projetos.tarefas.first(where: { $0.numero == p.id }) else { nota += " \(n + 1): falhou, não existe tarefa com esse número."; break }
-                            aoMostrarChat(t); return Resultado(feito: true, texto: t.estado == .andando && t.mostrado != true ? "\(t.nome) ainda está andando. O chat entra no Claude quando terminar; até lá, veja no cartão ao lado" : "Abri o chat \(t.nome)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
+                            aoMostrarChat(t); return Resultado(feito: true, texto: t.estado == .andando && t.mostrado != true ? "\(t.nome) ainda está andando. O chat só abre no Claude quando terminar; até lá, veja no cartão ao lado" : "Abri o chat \(t.nome)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                         }
                         let (t, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, numero: p.id, titulo: p.titulo, texto: p.texto ?? pedido, dito: dito ?? pedido) { avisa($0) }
                         // Pedido completado no meio do trabalho: o mesmo chat para, lê o complemento e segue.

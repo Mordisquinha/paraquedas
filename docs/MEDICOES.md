@@ -136,3 +136,8 @@ O que mudou: decide enquanto a fala assenta, fotografa a janela em paralelo (a i
 | App encerrado à força no meio de um trabalho de três etapas | Reabriu em 2/3 e acompanhou até o fim |
 
 São poucas execuções, com tarefas pequenas.
+
+## Avisar sem tomar a tela
+Três trabalhos reais em pasta de teste, com a resposta em texto no lugar da voz: "quero ver" abriu a página; "depois eu vejo" não abriu nada; "que horas são" virou outro pedido e a pergunta caiu. Uma tentativa anterior, com vários testes juntos no mesmo Mac, passou de 60 s sem começar, e a causa não foi achada.
+
+Na escolha da tarefa certa, 24 de 24. "Desfaz isso", repetido: 8 de 12 na versão 0.18 e 16 de 16 na 0.19.
