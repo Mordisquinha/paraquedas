@@ -1,0 +1,61 @@
+import Foundation
+
+/// Mantém um Claude Code já aberto à espera da próxima fala. Cada fala usa um processo novo,
+/// então uma conversa não contamina a outra. Usa o login local; chaves de API são retiradas do ambiente.
+public actor Cerebro {
+    public enum Erro: Error { case semClaude, tempoEsgotado, respostaInvalida }
+    private let prompt: String, modelo: String
+    private var pronto: Sessao?
+
+    public init(prompt: String, modelo: String = "sonnet") { self.prompt = prompt; self.modelo = modelo }
+
+    public func aquecer() { if pronto?.viva != true { pronto = try? Sessao(prompt: prompt, modelo: modelo) } }
+
+    public func decidir(_ c: Contexto, limite: Double = 8) async throws -> Decisao {
+        aquecer()
+        guard let s = pronto else { throw Erro.semClaude }
+        pronto = nil
+        defer { aquecer() }
+        let corpo = String(data: try JSONEncoder().encode(c), encoding: .utf8)!
+        guard let d = Decisao.ler(try await s.perguntar(corpo, limite: limite)) else { throw Erro.respostaInvalida }
+        return d
+    }
+
+    public func encerrar() { pronto?.matar(); pronto = nil }
+}
+
+final class Sessao: @unchecked Sendable {
+    private let p = Process(), entrada = Pipe(), saida = Pipe()
+    var viva: Bool { p.isRunning }
+
+    init(prompt: String, modelo: String) throws {
+        let casa = FileManager.default.homeDirectoryForCurrentUser.path
+        guard let bin = ["\(casa)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+            .first(where: FileManager.default.isExecutableFile) else { throw Cerebro.Erro.semClaude }
+        p.executableURL = URL(fileURLWithPath: bin)
+        p.arguments = ["-p", "--model", modelo, "--effort", "low", "--input-format", "stream-json", "--output-format", "stream-json",
+                       "--verbose", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
+                       "--no-session-persistence", "--system-prompt", prompt]
+        p.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") }
+        p.currentDirectoryURL = FileManager.default.temporaryDirectory
+        p.standardInput = entrada; p.standardOutput = saida; p.standardError = FileHandle.nullDevice
+        try p.run()
+    }
+
+    func perguntar(_ texto: String, limite: Double) async throws -> String {
+        let msg: [String: Any] = ["type": "user", "message": ["role": "user", "content": texto]]
+        var linha = try JSONSerialization.data(withJSONObject: msg); linha.append(10)
+        try entrada.fileHandleForWriting.write(contentsOf: linha)
+        try entrada.fileHandleForWriting.close()
+        let vigia = Task { try await Task.sleep(for: .seconds(limite)); self.matar() }
+        defer { vigia.cancel(); matar() }
+        for try await l in saida.fileHandleForReading.bytes.lines {
+            guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any], o["type"] as? String == "result" else { continue }
+            guard o["is_error"] as? Bool != true, let r = o["result"] as? String else { throw Cerebro.Erro.respostaInvalida }
+            return r
+        }
+        throw Cerebro.Erro.tempoEsgotado
+    }
+    func matar() { if p.isRunning { p.terminate() } }
+    deinit { matar() }
+}

@@ -1,0 +1,96 @@
+import AppKit
+import AVFoundation
+import Nucleo
+
+/// Barra de menus + aviso discreto. Começa em modo Observar: mostra o que faria, sem fazer.
+@MainActor final class Painel: NSObject, NSApplicationDelegate {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let ouvido = Ouvido(), outros = SinalDosOutros(), cerebro = Cerebro(prompt: recurso())
+    private var historico: [(texto: String, em: Date)] = [], ultimaAcao: Date?, parcial = "", espera: Task<Void, Never>?, geracao = 0
+    private var ouvindo = false, agir = UserDefaults.standard.bool(forKey: "agir"), pendente: Decisao?
+    private var aviso: NSPanel!, rotulo = NSTextField(labelWithString: ""), botao = NSButton(title: "Fazer", target: nil, action: nil), sumir: Task<Void, Never>?
+
+    func applicationDidFinishLaunching(_ n: Notification) { montarAviso(); menu(); alternar() }
+
+    private func menu() {
+        item.button?.image = NSImage(systemSymbolName: ouvindo ? "ear.fill" : "ear.trianglebadge.exclamationmark", accessibilityDescription: ouvindo ? "Piloto ouvindo" : "Piloto parado")
+        let m = NSMenu()
+        for (t, s) in [(ouvindo ? "Parar de ouvir" : "Ouvir", #selector(alternar)), (agir ? "Modo: Agir (mudar para Observar)" : "Modo: Observar (mudar para Agir)", #selector(trocarModo)), ("Sair", #selector(sair))] {
+            let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i) }
+        item.menu = m
+    }
+    @objc private func trocarModo() {
+        agir.toggle(); UserDefaults.standard.set(agir, forKey: "agir"); menu()
+        if agir { AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+    }
+    @objc private func sair() { outros.parar(); Task { await ouvido.parar(); await cerebro.encerrar(); NSApp.terminate(nil) } }
+    @objc private func alternar() {
+        if ouvindo { ouvindo = false; espera?.cancel(); geracao += 1; outros.parar(); Task { await ouvido.parar() }; menu(); return }
+        Task {
+            guard await AVCaptureDevice.requestAccess(for: .audio) else { mostrar("Falta a permissão do Microfone"); return }
+            do {
+                await cerebro.aquecer()
+                try await ouvido.ouvir { [weak self] t in Task { @MainActor in self?.chegou(t) } }
+                ouvindo = true; menu(); mostrar(agir ? "Ouvindo" : "Ouvindo. Só observo, não mexo em nada")
+                do { try outros.iniciar() } catch { mostrar("Sem o sinal dos colegas: em reunião, só vou sugerir") ; semSinal = true }
+            } catch { mostrar("Não consegui ouvir: \(error.localizedDescription)") }
+        }
+    }
+    private var semSinal = false
+
+    /// Uma fala termina quando o texto fica parado por um instante. Texto novo cancela a decisão em curso.
+    private func chegou(_ t: Ouvido.Trecho) {
+        guard ouvindo else { return }
+        let s = t.texto.trimmingCharacters(in: .whitespacesAndNewlines); guard !s.isEmpty, s != parcial else { return }
+        parcial = s; geracao += 1; let g = geracao
+        espera?.cancel()
+        espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 600)); if !Task.isCancelled, g == geracao { await decidir(s, g) } }
+    }
+    private func decidir(_ fala: String, _ g: Int) async {
+        guard fala.split(separator: " ").count > 1 else { return }
+        // Parcial e final da mesma fala: igual não decide de novo; continuação substitui a anterior.
+        if let u = historico.last, Date().timeIntervalSince(u.em) < 4 {
+            if normal(u.texto) == normal(fala) { return }
+            if normal(fala).hasPrefix(normal(u.texto)) { historico.removeLast() }
+        }
+        let agora = Date()
+        var h = historico.suffix(3).filter { agora.timeIntervalSince($0.em) < 90 }.map { Fala(quem: "dono", texto: $0.texto, ha_s: Int(agora.timeIntervalSince($0.em))) }
+        if let o = outros.ultimaFala, agora.timeIntervalSince(o) < 30 { h.append(Fala(quem: "outro", texto: "(alguém falou; conteúdo oculto)", ha_s: Int(agora.timeIntervalSince(o)))) }
+        historico.append((fala, agora)); if historico.count > 10 { historico.removeFirst() }
+        let reuniao = Reuniao.emCurso()
+        let c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: fala, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) })
+        guard let d = try? await cerebro.decidir(c), g == geracao, ouvindo else { return }
+        NSLog("decisão %d em %.2fs", d.confianca, Date().timeIntervalSince(agora))
+        var v = Politica.julgar(d); if semSinal, reuniao, v == .agir { v = .sugerir }
+        switch v {
+        case .ignorar: return
+        case .agir where agir: await executar(d)
+        case .agir: mostrar("Eu faria: \(resumo(d))")
+        case .sugerir: mostrar("É comigo? \(resumo(d))", d)
+        case .confirmar(let m): mostrar("\(m): \(resumo(d))", d)
+        }
+    }
+    private func resumo(_ d: Decisao) -> String { [d.acao.replacingOccurrences(of: "_", with: " "), d.alvo, d.texto].filter { !$0.isEmpty }.joined(separator: " · ") }
+    private func executar(_ d: Decisao) async {
+        do { mostrar(try await Maos.fazer(d)); ultimaAcao = Date() } catch { mostrar(error.localizedDescription) }
+    }
+    @objc private func confirmar() { guard let d = pendente else { return }; pendente = nil; Task { await executar(d) } }
+
+    private func montarAviso() {
+        aviso = NSPanel(contentRect: .init(x: 0, y: 0, width: 420, height: 44), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        aviso.level = .statusBar; aviso.isOpaque = false; aviso.backgroundColor = .clear; aviso.hidesOnDeactivate = false
+        aviso.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        aviso.sharingType = .none // não aparece quando a tela é compartilhada
+        let f = NSVisualEffectView(frame: aviso.contentView!.bounds); f.material = .hudWindow; f.state = .active; f.wantsLayer = true; f.layer?.cornerRadius = 22; f.autoresizingMask = [.width, .height]
+        rotulo.lineBreakMode = .byTruncatingTail; rotulo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        botao.target = self; botao.action = #selector(confirmar)
+        let p = NSStackView(views: [rotulo, botao]); p.edgeInsets = .init(top: 0, left: 18, bottom: 0, right: 12); p.frame = f.bounds; p.autoresizingMask = [.width, .height]
+        f.addSubview(p); aviso.contentView = f
+    }
+    private func mostrar(_ s: String, _ d: Decisao? = nil) {
+        pendente = d; rotulo.stringValue = s; botao.isHidden = d == nil
+        if let t = NSScreen.main?.visibleFrame { aviso.setFrameOrigin(.init(x: t.midX - 210, y: t.minY + 24)) }
+        aviso.orderFrontRegardless(); sumir?.cancel()
+        sumir = Task { try? await Task.sleep(for: .seconds(d == nil ? 3 : 7)); if !Task.isCancelled { aviso.orderOut(nil); pendente = nil } }
+    }
+}

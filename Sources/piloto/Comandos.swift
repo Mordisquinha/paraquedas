@@ -1,0 +1,37 @@
+import Foundation
+import Nucleo
+@MainActor enum Comandos {
+    static func rodar(_ a: [String]) async throws {
+        switch a[0] {
+        case "autoteste": autoteste()
+        case "arquivos":
+            let c = Cerebro(prompt: recurso()); await c.aquecer(); try await Task.sleep(for: .seconds(1.5))
+            for f in a.dropFirst() {
+                let t0 = Date(); let t = try await Ouvido.transcrever(arquivo: URL(fileURLWithPath: f)); let t1 = Date()
+                let d = try await c.decidir(Contexto(reuniao: false, app: "Finder", historico: [], fala: t, desde_acao_s: nil)); let t2 = Date()
+                print(String(format: "transcrição %.2fs decisão %.2fs", t1.timeIntervalSince(t0), t2.timeIntervalSince(t1)), "|", t, "|", d.confianca, d.acao, d.alvo, "|", Politica.julgar(d))
+                try await Task.sleep(for: .seconds(1))
+            }
+            await c.encerrar()
+        case "fazer": print(try await Maos.fazer(Decisao(confianca: 100, acao: a[1], alvo: a.count > 2 ? a[2] : "")))
+        case "reuniao": print(Reuniao.emCurso())
+        default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
+        }
+    }
+    static func autoteste() {
+        var falhas = 0
+        func ver(_ ok: Bool, _ n: String) { if !ok { falhas += 1 }; print(ok ? "ok  " : "FALHA", n) }
+        ver(Decisao.ler("lixo") == nil, "resposta sem JSON não vira ação")
+        ver(Decisao.ler("{\"confianca\":90}") == nil, "JSON incompleto não vira ação")
+        ver(Politica.julgar(.init(confianca: 49, acao: "abrir_app")) == .ignorar, "abaixo de 50 ignora")
+        ver(Politica.julgar(.init(confianca: 60, acao: "abrir_app")) == .sugerir, "entre 50 e 69 só sugere")
+        ver(Politica.julgar(.init(confianca: 85, acao: "abrir_app", alvo: "Notas")) == .agir, "acima de 70 age")
+        for x in ["Enviar", "Apagar conversa", "Excluir", "Publicar", "Pagar agora", "Finalizar compra", "todos os aplicativos"] {
+            ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) != .agir, "pede confirmação: \(x)") }
+        ver(Politica.julgar(.init(confianca: 95, acao: "nenhuma")) == .ignorar, "nenhuma nunca age")
+        ver(Maos.acharApp("calendario") != nil && Maos.acharApp("Calendário") != nil, "acha Calendário com e sem acento")
+        ver(Maos.acharApp("notas") != nil, "acha Notas")
+        ver(Maos.acharApp("aplicativo inexistente") == nil, "não inventa app")
+        print(falhas == 0 ? "TUDO OK" : "\(falhas) FALHAS"); if falhas > 0 { exit(1) }
+    }
+}
