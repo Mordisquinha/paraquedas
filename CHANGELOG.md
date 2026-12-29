@@ -1,5 +1,8 @@
 # Versões
 
+## 0.11.1
+- O reconhecimento de estalo só trabalha quando há um barulho súbito, para gastar menos bateria.
+
 ## 0.11
 - Opus como padrão, com opção rápida (Sonnet) no menu.
 - Tela capturada ao vivo durante tarefas: ele espera a janela assentar em vez de esperar um tempo fixo.

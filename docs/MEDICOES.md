@@ -39,8 +39,11 @@ A amostra é pequena: a diferença de um acerto não prova que um é melhor. O O
 | Fala e estalo com dois microfones | Os dois recebem som ao mesmo tempo |
 | Classificador de estalo | Um estalo sintético chegou a 45%, abaixo do limite de 50%. Falta um estalo real |
 
+## Ouvindo em repouso, ele usa cerca de um quarto de um núcleo
+Entre 23% e 31% de um núcleo num M1, com 65 a 97 MB de memória. A maior parte, cerca de 20%, é o cancelamento de eco do macOS, que tira do microfone o som do próprio Mac. Dá para desligar em **Cancelar eco**, no menu: gasta menos, mas vídeos e colegas da chamada passam a ser transcritos como se fossem você. O efeito na bateria não foi medido.
+
 ## Ainda não provado
-Voz real em reunião. A câmera do Mac com um objeto de verdade. WhatsApp, Slack e navegador no uso diário. Consumo da assinatura e da memória.
+Voz real em reunião. A câmera do Mac com um objeto de verdade. WhatsApp, Slack e navegador no uso diário. Consumo da assinatura e da bateria.
 
 # Histórico das versões anteriores
 

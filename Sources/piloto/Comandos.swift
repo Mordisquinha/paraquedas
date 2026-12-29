@@ -102,6 +102,8 @@ import Nucleo
         ver(Maos.adiantar("em uma nova aba abra") == .aba, "adianta a aba nova")
         for x in ["abre o calendário", "abre a porta e entra logo", "eu abri o calendário e vi", "fecha o calendário e abre"] { ver(Maos.adiantar(x) == nil, "não adianta: \(x)") }
         do { let d = Dono(), t = Date(); d.notar(5, agora: t); d.notar(8, agora: t.addingTimeInterval(0.1)); let leve = d.mexeu; d.notar(60, agora: t.addingTimeInterval(0.2)); ver(leve == .distantPast && d.mexeu > t, "esbarrão não pausa, movimento pausa") }
+        do { var e = Estouro(); let quieto = (0..<30).contains { _ in e.passou(0.006) }, estalo = e.passou(0.3); var f = Estouro(); for _ in 0..<30 { _ = f.passou(0.12) }; let fala = (0..<30).contains { f.passou($0 % 3 == 0 ? 0.16 : 0.1) }
+            ver(!quieto && estalo && !fala, "estalo acorda o classificador; silêncio e fala contínua não") }
         for x in ["a da Carla", "sim", "Bruno", "a segunda"] { ver(Politica.completa(x), "completa a dúvida: \(x)") }
         for x in ["abre a conversa do Bruno", "não", "não, deixa", "esquece", "cancela"] { ver(!Politica.completa(x), "não herda autorização: \(x)") }
         ver(Maos.acharApp("notas") != nil, "acha Notas")

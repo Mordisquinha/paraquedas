@@ -1,5 +1,13 @@
+import Accelerate
 import AVFoundation
 import SoundAnalysis
+
+/// Barulho súbito: bem acima do som de fundo recente. Fala contínua e silêncio não acordam o classificador.
+public struct Estouro: Sendable {
+    var fundo: Float = 0.01
+    public init() {}
+    public mutating func passou(_ pico: Float) -> Bool { let r = pico > 0.04 && pico > fundo * 5; fundo += (pico - fundo) * (pico > fundo ? 0.25 : 0.06); return r }
+}
 
 /// Reconhece estalo de dedos e palma com o classificador de sons do macOS. Nada sai do Mac nem é gravado.
 public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
@@ -7,6 +15,7 @@ public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
     private let motor = AVAudioEngine(), fila = DispatchQueue(label: "sons", qos: .utility)
     private var analise: SNAudioStreamAnalyzer?, ultimo = Date.distantPast, aoChamar: @Sendable (String, Double) -> Void = { _, _ in }
     public private(set) var blocos = 0
+    private var estouro = Estouro(), anteriores: [AVAudioPCMBuffer] = [], restam = 0, posicao: AVAudioFramePosition = 0
     public override init() {}
     static func pedido() throws -> SNClassifySoundRequest {
         let r = try SNClassifySoundRequest(classifierIdentifier: .version1); r.overlapFactor = 0.75
@@ -17,8 +26,21 @@ public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
         aoChamar = f; let mic = motor.inputNode, formato = mic.outputFormat(forBus: 0)
         guard formato.sampleRate > 0, formato.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
         let a = SNAudioStreamAnalyzer(format: formato); try a.add(Self.pedido(), withObserver: self); analise = a
-        mic.installTap(onBus: 0, bufferSize: 4096, format: formato) { [weak self] b, t in self?.blocos += 1; self?.fila.async { self?.analise?.analyze(b, atAudioFramePosition: t.sampleTime) } }
+        mic.installTap(onBus: 0, bufferSize: 4096, format: formato) { [weak self] b, _ in
+            guard let self, let de = b.floatChannelData, let c = AVAudioPCMBuffer(pcmFormat: b.format, frameCapacity: b.frameLength), let para = c.floatChannelData else { return }
+            c.frameLength = b.frameLength; for i in 0..<Int(b.format.channelCount) { memcpy(para[i], de[i], Int(b.frameLength) * MemoryLayout<Float>.size) } // o original é reaproveitado pelo sistema
+            var pico: Float = 0; vDSP_maxmgv(de[0], 1, &pico, vDSP_Length(b.frameLength)); self.blocos += 1
+            self.fila.async { self.receber(c, pico) }
+        }
         motor.prepare(); try motor.start()
+    }
+    /// Guarda meio segundo; num barulho súbito, analisa o antes e o depois dele.
+    private func receber(_ b: AVAudioPCMBuffer, _ pico: Float) {
+        let n = max(2, Int(0.5 * b.format.sampleRate / Double(b.frameLength)))
+        if estouro.passou(pico) { restam = n + 1 }
+        anteriores.append(b)
+        if restam > 0 { restam -= 1; for x in anteriores { analise?.analyze(x, atAudioFramePosition: posicao); posicao += AVAudioFramePosition(x.frameLength) }; anteriores = [] }
+        else if anteriores.count > n { anteriores.removeFirst() }
     }
     public func parar() { motor.inputNode.removeTap(onBus: 0); motor.stop(); fila.async { self.analise = nil } }
     public func request(_ r: SNRequest, didProduce res: SNResult) {
