@@ -15,9 +15,20 @@ import ApplicationServices
         }
     }
     static let pastas = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
+    static let finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+
+    /// Nomes dos apps instalados, em português quando houver, para o Claude escolher o mais parecido com o que foi pedido.
+    public static func instalados() -> String {
+        var n: Set<String> = ["Finder"]
+        for p in pastas { for f in (try? FileManager.default.contentsOfDirectory(atPath: p)) ?? [] where f.hasSuffix(".app") && f != "Piloto.app" {
+            let u = URL(fileURLWithPath: p).appendingPathComponent(f); n.insert(nomesEmPortugues(u).first ?? String(f.dropLast(4)))
+        } }
+        return n.sorted().joined(separator: ", ")
+    }
 
     public static func acharApp(_ nome: String) -> URL? {
         let q = normal(nome); guard q.count > 1 else { return nil }
+        if q == "finder" { return finder }
         var lista: [(String, URL)] = []
         for p in pastas { for f in (try? FileManager.default.contentsOfDirectory(atPath: p)) ?? [] where f.hasSuffix(".app") {
             let u = URL(fileURLWithPath: p).appendingPathComponent(f)
@@ -84,7 +95,8 @@ import ApplicationServices
             let c = NSWorkspace.OpenConfiguration(); c.activates = true
             let app = try await NSWorkspace.shared.openApplication(at: u, configuration: c)
             guard !app.isTerminated else { throw Erro.naoAchei(d.alvo) }
-            return "Abri \(app.localizedName ?? d.alvo)"
+            let nome = app.localizedName ?? d.alvo
+            return d.simples == true && !d.texto.isEmpty && !normal(d.texto).contains(normal(nome)) ? "Abri \(nome), o mais parecido com “\(d.texto)”" : "Abri \(nome)"
         case "fechar_app":
             guard let u = acharApp(d.alvo), let id = Bundle(url: u)?.bundleIdentifier,
                   let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first else { throw Erro.naoAchei(d.alvo) }
@@ -124,6 +136,7 @@ import ApplicationServices
             for _ in 0..<10 where !noTopo(c, pid) { try await Task.sleep(for: .milliseconds(60)) }
             guard noTopo(c, pid) else { throw Erro.coberto }
         }
+        aoClicar(true); defer { aoClicar(false) }
         let antes = CGEvent(source: nil)?.location
         for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
             CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap); try await Task.sleep(for: .milliseconds(15))
@@ -131,6 +144,7 @@ import ApplicationServices
         if let antes { CGWarpMouseCursorPosition(antes) }
     }
 
+    public static var aoClicar: (Bool) -> Void = { _ in }
     static let navegadores = ["com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox", "company.thebrowser.Browser", "com.brave.Browser", "com.microsoft.edgemac", "com.vivaldi.Vivaldi"]
     /// Cursor na barra de endereço (campo do navegador fora da página) ou num campo de busca.
     static func focoEmBarra(_ pid: pid_t) -> Bool {

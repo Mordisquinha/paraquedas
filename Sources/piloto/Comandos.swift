@@ -5,7 +5,7 @@ import Nucleo
         switch a[0] {
         case "autoteste": autoteste()
         case "arquivos":
-            let c = Cerebro(prompt: recurso()); await c.aquecer(); try await Task.sleep(for: .seconds(1.5))
+            let c = Cerebro(prompt: promptDecisor()); await c.aquecer(); try await Task.sleep(for: .seconds(1.5))
             for f in a.dropFirst() {
                 let t0 = Date(); let t = try await Ouvido.transcrever(arquivo: URL(fileURLWithPath: f)); let t1 = Date()
                 let d = try await c.decidir(Contexto(reuniao: false, app: "Finder", historico: [], fala: t, desde_acao_s: nil)); let t2 = Date()
@@ -17,9 +17,18 @@ import Nucleo
         case "diagnostico": await Diagnostico.rodar(a[1])
         case "agente": // agente <bundle id> <pedido>; recusa toda confirmação
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: a[1]).first else { print("app fechado"); return }
-            let r = try await Agente(prompt: recurso("agente")).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0.texto); return false })
+            let r = try await Agente(prompt: promptAgente()).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0.texto); return false })
             print(r.feito ? "feito" : "não feito", String(format: "1ª %.1fs total %.1fs turnos %d |", r.primeiraAcao ?? 0, r.total, r.turnos), r.texto)
         case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet")
+        case "visor": try Visor.retratos(a[1])
+        case "prompt": print(promptDecisor())
+        case "apps": // só mostra o que escolheria; não abre nada
+            let c = Cerebro(prompt: promptDecisor()); await c.aquecer(); try await Task.sleep(for: .seconds(1))
+            for f in a.dropFirst() {
+                let t = Date(), d = try await c.decidir(Contexto(reuniao: false, app: "Finder", historico: [], fala: f, desde_acao_s: nil))
+                print(String(format: "%.1fs", Date().timeIntervalSince(t)), "|", f, "|", d.confianca, d.acao, d.alvo, "| pediu:", d.texto, "| abre:", Maos.acharApp(d.alvo)?.lastPathComponent ?? "nada", "| simples:", d.simples == true)
+            }
+            await c.encerrar()
         case "reuniao": print(Reuniao.emCurso())
         default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
         }

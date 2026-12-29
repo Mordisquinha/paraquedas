@@ -42,6 +42,25 @@ O que mudou: decide enquanto a fala assenta, fotografa a janela em paralelo (a i
 - Pergunta só quando o passo que apaga, publica, fecha ou encerra não estava no pedido, ou quando há pagamento.
 - Em reunião, escrita ou pedido arriscado com menos de 85% de confiança vira "É comigo?".
 
+## Comparação com o Skydive (28/12/2026)
+Fonte: central de ajuda da OpenAI e três relatos de terceiros. O Skydive não foi testado lado a lado.
+| Função | Skydive | Piloto 0.7 |
+|---|---|---|
+| Voz e texto | Sim | Sim (texto: ⌃⌥Espaço) |
+| Clicar, digitar, rolar | Sim | Sim |
+| Apontar na tela onde fica algo | Sim | Sim, um anel por vez; não desenha livremente |
+| Responder sobre a tela | Sim, em texto | Sim, em texto |
+| Instruções permanentes | Sim | Sim (menu, "Minhas instruções…") |
+| Parar | Botão ou Esc duas vezes | Botão, Esc ou "para" |
+| Saber sozinho se a fala é para ele, em reunião | Não consta | Sim, medido com texto; reunião real ainda não testada |
+| Como vê a tela | Vídeo ao vivo | Uma foto da janela da frente por turno |
+| Agir antes de a fala terminar | Sim | Não: decide antes, age depois |
+| Pausar quando você mexe no mouse | Sim | Não |
+| Tarefa longa em segundo plano | Sim | Não: até 10 turnos, no app da frente |
+
+## App parecido
+O detector recebe os nomes dos apps instalados e escolhe o que cumpre a mesma função ("aplicativo de desenho" abre o Freeform). Sem equivalente, tenta um site. Conferir sem abrir nada: `.build/debug/piloto apps "abre um aplicativo de desenho"`.
+
 ## Ainda não provado
 O caminho completo no app: voz real, modo Agir e clique de confirmação. Reunião real. WhatsApp, navegador, Slack e outros apps do dia a dia. Consumo da cota e da memória.
 

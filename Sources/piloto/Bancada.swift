@@ -2,7 +2,7 @@ import Foundation
 import Nucleo
 @MainActor enum Bancada {
     static func medir(_ modelo: String) async throws {
-        let prompt = try String(contentsOfFile: "Recursos/agente.md", encoding: .utf8)
+        let prompt = promptAgente()
         typealias V = ([String], String, Bool) -> Bool
         // pedido, resposta do dono às confirmações, e a prova pelo registro da janela
         let casos: [(String, Bool, V)] = [

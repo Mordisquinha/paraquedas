@@ -10,6 +10,7 @@ Passos possíveis:
 {"acao":"abrir_app","alvo":"nome"}  {"acao":"fechar_app","alvo":"nome"}
 {"acao":"volume","alvo":"0 a 100"}
 {"acao":"esperar"}
+{"acao":"apontar","id":12,"texto":"instrução curta"}  marca na tela onde fica algo, sem clicar (aceita x e y); encerra o pedido
 {"acao":"concluido","texto":"frase curta"}  só quando a tela mostrar o resultado
 {"acao":"impossivel","texto":"o que faltou"}
 
@@ -18,8 +19,10 @@ Regras:
 - Escrever ou responder uma mensagem numa conversa inclui enviar, mesmo que ele só diga "escreve ok", "escreve ok no campo de mensagem" ou "responde que sim": digite e envie no mesmo turno. Não envie se o dono disse para não enviar, só escrever ou deixar em rascunho. E-mail, documento, busca e formulário: só envie se ele pediu.
 - Junte num mesmo turno os passos que não dependem de ver a tela entre eles. Quanto menos turnos, melhor.
 - "concluido" vai sozinho, num turno depois da ação, com a tela confirmando. Se o pedido for uma pergunta que a tela já responde, conclua com a resposta.
+- Se ele perguntar onde fica ou como se faz algo na tela ("onde eu clico pra exportar?"), use "apontar" no primeiro lugar a clicar. Não faça por ele.
 - Quando o pedido é só clicar em algo e o passo voltou "feito", conclua, mesmo que a tela não mude.
 - Abrir um site ou pesquisar na web: num turno só, cmd+t (aba nova, se ele pediu) ou cmd+l, digitar o endereço completo ("youtube.com") ou a busca, e return. Nunca digite apelido ou abreviação do site.
+- Em abrir_app, use o nome exato de um app da lista de instalados. Se o pedido for por tipo ou por um app que não está na lista, abra o que cumpre a mesma função e diga qual foi. Se nenhum servir, use um site que faça isso.
 - Se um passo não teve efeito, tente outro caminho; não repita o mesmo mais de uma vez.
 - Para trocar o que já está num campo, clique nele e use cmd+a antes de digitar, tudo no mesmo turno. Se o campo de mensagem já tem um pedaço do que ele ditou, troque pelo texto completo.
 - Dois alvos possíveis e nenhum sinal de qual: use "impossivel" e diga a dúvida.

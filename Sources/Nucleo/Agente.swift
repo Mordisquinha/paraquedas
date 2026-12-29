@@ -10,10 +10,15 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
 /// Vê a janela, age, olha de novo. Só termina quando a tela mostra o resultado.
 @MainActor public final class Agente {
     public struct Resultado: Sendable { public let feito: Bool, texto: String, turnos: Int, primeiraAcao: Double?, total: Double }
-    private let prompt: String, modelo: String
+    private var prompt: String
+    private let modelo: String
     private var pronta: Sessao?
+    /// Avisa onde agiu (texto nil) ou para onde apontar. Coordenadas com origem no alto da tela.
+    public var aoMirar: (CGRect, String?) -> Void = { _, _ in }
     public init(prompt: String, modelo: String = "sonnet") { self.prompt = prompt; self.modelo = modelo }
     public func aquecer() { if pronta?.viva != true { pronta = try? Sessao(prompt: prompt, modelo: modelo) } }
+    /// Instruções do dono mudaram: a sessão pronta com o texto antigo não serve mais.
+    public func ajustar(_ novo: String) { if novo != prompt { prompt = novo; pronta?.matar(); pronta = nil; aquecer() } }
     public func encerrar() { pronta?.matar(); pronta = nil }
 
     /// `dito` é só a fala do dono, sem o contexto anterior: é ela que autoriza. `pidFixo` prende o agente a um app; sem ele, segue a janela em foco.
@@ -45,6 +50,11 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                     return Resultado(feito: true, texto: p.texto ?? "Pronto", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0))
                 }
                 if p.acao == "impossivel" { return Resultado(feito: false, texto: p.texto ?? "Não consegui", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0)) }
+                if p.acao == "apontar" {
+                    guard let q = quadroDe(p, tela) else { nota += " \(n + 1): não achei esse ponto."; break }
+                    let t = p.texto ?? "É aqui"; aoMirar(q, t)
+                    return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0))
+                }
                 // Um botão aceito pelo macOS nunca é apertado de novo sozinho: repetir pode enviar ou criar duas vezes.
                 let botao = p.acao == "clicar" ? tela?.elementos.first { $0.id == p.id && ["botão", "menu", "caixa", "chave"].contains($0.papel) } : nil
                 let chave = botao.map { "\(pid)|\(tela?.titulo ?? "")|\($0.papel)|\($0.nome)|\(Int($0.quadro.midX - (tela?.janela.minX ?? 0))),\(Int($0.quadro.midY - (tela?.janela.minY ?? 0)))" }
@@ -55,8 +65,9 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                     }
                     // Envio sem pergunta: se o dono voltou a falar, espera; um pedido novo cancela este.
                     if risco(p, tela, pid, dito ?? pedido, ditado, barra: barra, livre: false)?.porVoz == true { await antesDeEnviar(); try Task.checkCancellation() }
-                    aviso([p.acao.replacingOccurrences(of: "_", with: " "), p.alvo ?? p.tecla ?? ""].joined(separator: " "))
+                    aviso(Self.dizer(p, tela))
                     try await executar(p, tela, pid)
+                    if p.acao == "clicar", let q = quadroDe(p, tela) { aoMirar(q, nil) }
                     if p.acao == "digitar" { ditado.append(p.texto ?? "") }
                     // cmd+t e cmd+l põem o cursor na barra de endereço; cmd+f, na busca. Um clique ou Return encerra isso.
                     if p.acao == "tecla" { let k = (p.tecla ?? "").lowercased().replacingOccurrences(of: " ", with: ""); if ["cmd+t", "cmd+l", "cmd+f", "cmd+k"].contains(k) { barra = true } else if k.hasSuffix("return") || k.hasSuffix("enter") { barra = false } }
@@ -69,6 +80,29 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
             try await Task.sleep(for: .milliseconds(250))
         }
         return Resultado(feito: false, texto: "Parei: muitos passos sem chegar ao resultado", turnos: maxTurnos, primeiraAcao: primeira, total: Date().timeIntervalSince(t0))
+    }
+
+    func quadroDe(_ p: Passo, _ t: Tela?) -> CGRect? {
+        if let id = p.id { return t?.elementos.first { $0.id == id }.map { Olhos.quadro($0.ax) ?? $0.quadro } }
+        guard let t, let x = p.x, let y = p.y else { return nil }
+        return CGRect(x: t.janela.minX + x / t.escala - 18, y: t.janela.minY + y / t.escala - 18, width: 36, height: 36)
+    }
+    /// O passo, dito para gente.
+    static func dizer(_ p: Passo, _ t: Tela?) -> String {
+        let nome = t?.elementos.first { $0.id == p.id }.map(\.nome).flatMap { $0.isEmpty ? nil : $0 } ?? p.alvo ?? ""
+        let curto = nome.count > 40 ? nome.prefix(40) + "…" : nome
+        switch p.acao {
+        case "clicar": return curto.isEmpty ? "Clicando" : "Clicando em \(curto)"
+        case "digitar": let x = p.texto ?? ""; return "Digitando “\(x.count > 60 ? x.prefix(60) + "…" : x)”"
+        case "tecla":
+            switch (p.tecla ?? "").lowercased() { case "cmd+t": return "Abrindo uma aba"; case "return", "enter": return "Confirmando"; case "cmd+a": return "Selecionando tudo"; case "cmd+l": return "Indo à barra de endereço"; default: return "Apertando \(p.tecla ?? "")" }
+        case "rolar": return normal(p.alvo ?? "").contains("cima") ? "Subindo a página" : "Descendo a página"
+        case "abrir_app": return "Abrindo \(p.alvo ?? "")"
+        case "fechar_app": return "Fechando \(p.alvo ?? "")"
+        case "volume": return "Ajustando o volume"
+        case "esperar": return "Esperando carregar"
+        default: return "Trabalhando"
+        }
     }
 
     static let conversas = ["net.whatsapp.WhatsApp", "com.apple.MobileSMS", "com.tinyspeck.slackmacgap", "ru.keepcoder.Telegram", "org.telegram.desktop", "com.microsoft.teams2", "com.hnc.Discord"]
