@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 
-public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]?, operacao: String?, evento: String?, valor: String? }
+public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]?, operacao: String?, titulo: String?, evento: String?, valor: String? }
 public struct Marca: Decodable, Sendable { public var id: Int?, x: Double?, y: Double?, texto: String?, forma: String? }
 /// Onde desenhar na tela. Coordenadas com origem no alto.
 public struct Desenho: Sendable { public let quadro: CGRect, texto: String?, forma: String }
@@ -21,6 +21,7 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     public var fundo: Fundo?
     public var gatilhos: Gatilhos?
     public var projetos: Projetos?
+    public var aoMostrarChat: (Tarefa) -> Void = { _ in }
     /// Chamado antes de cada passo; devolve true se o dono mexeu no Mac e foi preciso esperar.
     public var vez: (Date) async throws -> Bool = { _ in false }
     /// Pausa extra antes de agir, para quem quer acompanhar.
@@ -81,10 +82,16 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                 }
                 if p.acao == "projeto", let projetos, let fundo {
                     do {
-                        var avisa: @MainActor (String) -> Void = { _ in }
-                        let (nome, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, texto: p.texto ?? pedido, dito: dito ?? pedido) { avisa($0) }
-                        fundo.projeto(nome) { a in avisa = a; return try await trabalho() }
-                        return Resultado(feito: true, texto: p.operacao == "criar" ? "Criando o projeto \(nome). Pode seguir, eu aviso" : "Trabalhando em \(nome). Pode seguir, eu aviso", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
+                        var avisa: @MainActor (String) -> Void = { _ in }; let voltar = p.operacao == "voltar"
+                        if p.operacao == "abrir" {
+                            guard let t = projetos.tarefas.first(where: { $0.numero == p.id }) else { nota += " \(n + 1): falhou, não existe tarefa com esse número."; break }
+                            aoMostrarChat(t); return Resultado(feito: true, texto: "Abri o chat \(t.nome)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
+                        }
+                        let (t, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, numero: p.id, titulo: p.titulo, texto: p.texto ?? pedido, dito: dito ?? pedido) { avisa($0) }
+                        // Pedido completado no meio do trabalho: o mesmo chat para, lê o complemento e segue.
+                        if let i = fundo.itens.first(where: { $0.chat == t.id }) { fundo.parar(i.id) }
+                        fundo.projeto(t.nome, chat: t.id) { a in avisa = a; return try await trabalho() }
+                        return Resultado(feito: true, texto: voltar ? "Voltei ao chat \(t.nome). Pode seguir, eu aviso" : "Abri o chat \(t.nome) no Claude Code. Pode seguir, eu aviso", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                     } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
                 }
                 if p.acao == "apontar" {

@@ -48,7 +48,8 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Eco.swift`, `Limpeza.swift` | Subtraem do microfone o som que o Mac está tocando |
 | `Nucleo/Voz.swift`, `Santa.swift`, `Pronuncia.swift` | Voz das respostas: texto vira fonemas do português do Brasil e o Kokoro (CoreML) gera o som no Mac |
 | `Nucleo/Separa.swift` | Separa, no texto, a resposta dele do que você disse por cima |
-| `Nucleo/Projetos.swift` | Acha os projetos do Claude Code e roda `claude -p` dentro deles, com as instruções, memórias e conectores do dono |
+| `Nucleo/Projetos.swift` | Acha os projetos do Claude Code e guarda as tarefas. Cada uma é uma conversa com `--session-id` próprio, gravado antes de começar; voltar é `--resume` do mesmo número. O chat nasce vazio com um comando local (`/cost`, que não chama o modelo), aparece no app do Claude e só então recebe o trabalho: o app recusa importar um chat em andamento |
+| `piloto/Ajustes.swift` | Janela com o que saiu do menu |
 | `Nucleo/Gatilhos.swift` | Estalo, palma, frase ou horário que disparam um pedido |
 | `piloto/Painel.swift` | Junta tudo; `Visor.swift` e `Historico.swift` são a interface |
 | `Recursos/*.md` | As instruções dadas ao detector, ao agente e à pesquisa |

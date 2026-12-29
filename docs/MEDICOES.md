@@ -71,8 +71,13 @@ As vozes do ensaio são sintéticas e algumas palavras ainda saem trocadas. O aj
 | Memória residente, com o modelo mapeado do disco | 335 a 385 MB; o macOS pode liberar a maior parte |
 | Palavras erradas ao transcrever de volta | 5 em 87; a voz do macOS errou 4 |
 
+## Pedidos partidos por pausas
+15 de 15 casos: 8 pedidos em pedaços, 5 pedidos novos que não podiam herdar nada e 2 conversas. Metade dos casos em pedaços são falas reais de um dia em que ele falhou, então a prova é otimista. Na prova principal o detector ficou em 20/22 atendidos e 0/34 intromissões.
+
+No ensaio que imita a transcrição, com o texto final diferente só na pontuação, a versão 0.16 perdeu 2 de 2 pedidos e a 0.17 atendeu os 2.
+
 ## Projetos
-15 de 15 pedidos entendidos: projeto certo, criar ou alterar, retomar conversa, desfazer, andamento, e não confundir com pedidos comuns. Num projeto de teste, ele achou o erro, corrigiu e rodou o teste em 9 s, desfez em 5 s sem tocar em outro arquivo e não fez commit. Projetos grandes ainda não foram medidos.
+22 de 22 pedidos entendidos, contando tarefa nova, volta ao chat certo e abrir um chat. Na versão anterior eram 15 de 15: projeto certo, criar ou alterar, retomar conversa, desfazer, andamento, e não confundir com pedidos comuns. Num projeto de teste, ele achou o erro, corrigiu e rodou o teste em 9 s, desfez em 5 s sem tocar em outro arquivo e não fez commit. Projetos grandes ainda não foram medidos.
 
 ## Gatilhos
 14 de 14 pedidos entendidos (criar, alterar, pausar, apagar, listar, perguntar o que falta e recusar pagamento). O estalo foi reconhecido 12 vezes no uso real, com confiança de 0,54 a 0,99.

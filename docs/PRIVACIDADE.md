@@ -21,10 +21,11 @@ O destino é a Anthropic, pelo Claude Code instalado no Mac e com o login do don
   - Entram também as conversas que não eram com ele, e quem mais o microfone captar.
   - Entram as telas enviadas ao Claude e, no máximo a cada 10 segundos, a janela em foco quando alguém fala.
   - Só o usuário do Mac lê. Nada é apagado sozinho; ele para de gravar se restarem menos de 5 GB livres.
-  - Desligue em **Gravar tudo no Histórico**. Apague um dia ou tudo no menu **…** do Histórico.
+  - Desligue em **Ajustes, Guardar conversas, áudios e telas**. Apague um dia ou tudo no menu **…** do Histórico.
 - `~/Library/Application Support/Piloto/gatilhos.json`: seus gatilhos. Acompanham os pedidos enviados ao Claude, para ele poder alterá-los.
 - Nomes, pastas e títulos das conversas dos seus projetos do Claude Code acompanham os pedidos enviados ao Claude. O conteúdo das conversas só é lido quando você pede trabalho naquele projeto.
-- `~/Library/Application Support/Piloto/projetos.json`: qual conversa ele abriu em cada projeto.
+- `~/Library/Application Support/Piloto/tarefas.json`: nome, pasta, pedido, resultado e número do chat das últimas 60 tarefas.
+- Se o pedido fala do que já aconteceu ("resume o que você ouviu ontem"), o chat da tarefa recebe o caminho do Histórico e pode ler dele. O que ele ler vai ao Claude. Nos outros pedidos, o caminho não é informado.
 - O arquivo exportado não tem senha: quem o abrir vê e ouve tudo.
 - `~/Library/Application Support/Piloto/instrucoes.md`: o que você escreveu em **Minhas instruções…**.
 - O registro do sistema recebe tempos e contagens, nunca o que foi dito.

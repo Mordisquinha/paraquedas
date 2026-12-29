@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.16 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.17 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.1/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.1 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -19,7 +19,8 @@ O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, esc
 | "Olha isso", mostrando um objeto | Abre a câmera, tira uma foto, mostra a você o que viu, responde e fecha |
 | "Me avisa quando o download terminar" | Vigia a janela enquanto você trabalha |
 | "Quanto está o dólar hoje?" | Pesquisa na web e responde no visor e em voz alta |
-| "No projeto da loja, corrige o login e roda os testes" | Entrega ao seu Claude Code, dentro do projeto, e avisa quando terminar |
+| "No projeto da loja, corrige o login e roda os testes" | Abre um chat no Claude Code só para isso e avisa quando terminar |
+| "Volta naquela página e deixa o fundo mais escuro" | Volta ao mesmo chat, com tudo o que já foi feito |
 | "Cria um site pra minha padaria" | Cria o projeto numa pasta nova, ao lado dos seus |
 | "Toda vez que eu estalar o dedo, manda um 👍 pra Ana no WhatsApp" | Cria um gatilho. Também vale palma, uma frase ou um horário |
 | "Compara os três contratos e me diz o mais arriscado" | Percebe que é complexo e passa para o Opus pensando mais |
@@ -32,7 +33,7 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 2. **Libere a primeira abertura.** O app não tem a notarização da Apple, então o macOS deve bloquear. Vá em Ajustes do Sistema > Privacidade e Segurança e clique em **Abrir Mesmo Assim**.
 3. **Permita** Microfone, Acessibilidade e Gravação de Tela. A Câmera só é pedida quando você mostrar algo.
 
-Ele começa no modo **Observar**: diz o que faria, sem fazer. Troque para **Agir** no paraquedas da barra de menus.
+Ele começa no modo **Observar**: diz o que faria, sem fazer. Para ele agir, ligue "Fazer o que você pede" em Ajustes, no paraquedas da barra de menus.
 
 ## O que sai do Mac
 O áudio não sai. **O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e a foto da câmera quando você mostra algo. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).

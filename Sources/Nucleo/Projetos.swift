@@ -1,17 +1,30 @@
 import Foundation
 
+/// Um trabalho pedido por voz. Cada um é um chat próprio no Claude Code, e voltar a ele é voltar ao mesmo chat.
+public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
+    public enum Estado: String, Codable, Sendable { case andando, pronta, perguntou, parada, falhou }
+    /// Número da conversa no Claude Code.
+    public var id: String
+    /// Número curto e fixo, para o modelo apontar a tarefa certa mesmo que a lista mude no meio.
+    public var numero: Int, nome: String, pasta: String, pedido: String, resultado: String, usada: Date, estado: Estado, pid: Int32?
+    /// O app do Claude já tem este chat na lista.
+    public var mostrado: Bool?
+}
+
 /// Os projetos que o dono já tem no Claude Code deste Mac, e o trabalho neles pedido por voz.
 @MainActor public final class Projetos {
     public struct Projeto: Sendable, Equatable { public let nome: String, pasta: String, usado: Date, conversas: [String]; let registros: String }
     struct Erro: LocalizedError { let t: String; init(_ t: String) { self.t = t }; var errorDescription: String? { t } }
     public private(set) var itens: [Projeto] = []
-    /// Sessão que o Paraquedas abriu em cada projeto: o próximo pedido continua dela.
-    private var sessoes: [String: String] = [:], ocupados: Set<String> = []
+    public private(set) var tarefas: [Tarefa] = []
+    /// O chat existe no disco e nada roda nele: é a hora de mostrar no app do Claude, que recusa importar um chat em andamento.
+    public var aoAbrirChat: (Tarefa) async -> Void = { _ in }, aoMudar: () -> Void = {}
+    private var ocupados: Set<String> = []
     private let arquivo: URL, raiz: URL, casa: String
     /// `raiz`: onde o Claude Code guarda as conversas. `casa`: a pasta do dono.
     public init(_ arquivo: URL, raiz: URL? = nil, casa: String = NSHomeDirectory()) {
         self.arquivo = arquivo; self.casa = casa; self.raiz = raiz ?? URL(fileURLWithPath: casa).appendingPathComponent(".claude/projects")
-        sessoes = (try? Data(contentsOf: arquivo)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+        tarefas = (try? Data(contentsOf: arquivo)).flatMap { try? JSONDecoder().decode([Tarefa].self, from: $0) } ?? []
     }
 
     /// Só lê o começo e o fim de cada conversa: onde ela aconteceu e o título. O conteúdo fica onde está.
@@ -54,6 +67,13 @@ import Foundation
         return itens.isEmpty ? "" : "\nProjetos do dono no Claude Code:" + itens.prefix(15).map { p in
             "\n- \(p.nome) (\(p.pasta.replacingOccurrences(of: casa, with: "~")))" + (p.usado == .distantPast ? "" : ", usado \(f.localizedString(for: p.usado, relativeTo: Date()))") + (p.conversas.isEmpty ? "" : "; conversas: " + p.conversas.joined(separator: " | ")) }.joined()
     }
+    /// Os trabalhos recentes, para "volta naquela página" cair no chat certo.
+    public var resumoTarefas: String {
+        let f = RelativeDateTimeFormatter(); f.locale = Locale(identifier: "pt_BR")
+        return tarefas.isEmpty ? "" : "\nTarefas do dono, cada uma é um chat no Claude Code:" + tarefas.sorted { $0.usada > $1.usada }.prefix(12).map { t in
+            let e = switch t.estado { case .andando: "andando agora"; case .pronta: "pronta"; case .perguntou: "esperando resposta do dono"; case .parada: "parada no meio"; case .falhou: "falhou" }
+            return "\n- tarefa \(t.numero): \(t.nome) (projeto \((t.pasta as NSString).lastPathComponent)), \(e), \(f.localizedString(for: t.usada, relativeTo: Date())); pedido: “\(Memoria.uma(t.pedido, 200))”" + (t.resultado.isEmpty ? "" : "; resultado: \(Memoria.uma(t.resultado, 200))") }.joined()
+    }
     public func achar(_ s: String) -> Projeto? {
         let n = normal(s.replacingOccurrences(of: "-", with: " ")); guard !n.isEmpty else { return nil }
         func k(_ p: Projeto) -> String { normal(p.nome.replacingOccurrences(of: "-", with: " ")) }
@@ -62,7 +82,7 @@ import Foundation
     /// Texto na tela não manda mexer em projeto: o dono tem de ter dito algo que seja trabalho.
     public static func pediu(_ dito: String) -> Bool {
         let s = " " + normal(dito) + " "
-        return [" cri", " faz", " faca", " alter", " mud", " troc", " atualiz", " corrig", " corrij", " conser", " arrum", " implement", " adicion", " acrescent", " coloc", " bota", " poe", " tir", " remov", " refator", " escrev", " mont", " program", " desenvolv", " melhor", " termin", " continu", " retom", " test", " rod", " public", " sob", " desfa", " revis", " explic", " projeto", " codigo", " repositorio", " claude code"].contains { s.contains($0) }
+        return [" cri", " faz", " faca", " alter", " mud", " troc", " atualiz", " corrig", " corrij", " conser", " arrum", " implement", " adicion", " acrescent", " coloc", " bota", " poe", " tir", " remov", " refator", " escrev", " mont", " program", " desenvolv", " melhor", " termin", " continu", " retom", " test", " rod", " public", " sob", " desfa", " revis", " explic", " resum", " ger", " organiz", " analis", " pesquis", " prepar", " deix", " quer", " use ", " usa ", " visualiz", " projeto", " tarefa", " pagina", " site", " codigo", " repositorio", " claude code"].contains { s.contains($0) }
     }
     /// Pasta de um projeto novo, ao lado dos que já existem.
     func nova(_ nome: String) throws -> String {
@@ -84,46 +104,117 @@ import Foundation
     - A última mensagem será lida em voz alta: no máximo três frases em português, sem marcação, dizendo o que mudou, o que testou e o que ficou faltando. Se algo falhou ou foi bloqueado, diga.
     """
 
-    public enum Modo: String { case fazer, criar, retomar }
-    /// Confere o pedido e devolve o trabalho, que roda em segundo plano.
-    func preparar(_ alvo: String, _ modo: Modo, texto: String, dito: String, avisar: @escaping @MainActor (String) -> Void) throws -> (nome: String, trabalho: () async throws -> String) {
-        guard Self.pediu(dito) else { throw Erro("o dono não pediu trabalho em projeto agora") }
-        let pasta: String, nome: String, registros: String
-        if modo == .criar { pasta = try nova(alvo); nome = (pasta as NSString).lastPathComponent; registros = "" }
-        else { guard let p = achar(alvo) else { throw Erro("não achei o projeto “\(alvo)” na lista; pergunte qual é, ou use operacao criar") }; pasta = p.pasta; nome = p.nome; registros = p.registros }
-        let fala = "Fala literal do dono: “\(dito)”\n\nPedido: \(texto)" + (registros.isEmpty ? "" : "\n\nConversas anteriores deste projeto: \(registros)")
-        return (nome, { try await self.trabalhar(pasta, registros, modo, fala, avisar) })
-    }
-    public func ensaio(_ alvo: String, _ modo: String, _ pedido: String, _ avisar: @escaping @MainActor (String) -> Void) async throws -> String { try await preparar(alvo, Modo(rawValue: modo) ?? .fazer, texto: pedido, dito: pedido, avisar: avisar).trabalho() }
-    public func recusa(_ alvo: String, _ modo: String, dito: String) -> Bool { (try? preparar(alvo, Modo(rawValue: modo) ?? .fazer, texto: "x", dito: dito) { _ in }) == nil }
-    nonisolated public static func ocupado(_ registros: String, agora: Date = Date()) -> Bool { emUso(registros, menos: nil, agora: agora) }
-    private func trabalhar(_ pasta: String, _ registros: String, _ modo: Modo, _ fala: String, _ avisar: @escaping @MainActor (String) -> Void) async throws -> String {
-        // Um pedido por vez em cada projeto; e não entra no meio de outra sessão do Claude Code que está escrevendo ali.
-        let limite = Date().addingTimeInterval(1800); var avisei = false
-        while ocupados.contains(pasta) || Self.emUso(registros, menos: sessoes[pasta]) {
-            if !avisei { avisei = true; avisar("Esperando o Claude Code terminar o que está fazendo aí") }
-            guard Date() < limite else { throw Erro("Desisti: outra sessão do Claude Code ficou meia hora trabalhando nesse projeto.") }; try await Task.sleep(for: .seconds(5))
+    public enum Modo: String { case fazer, criar, retomar, voltar }
+    /// "Resume tudo o que você ouviu ontem": só nesse caso o chat fica sabendo onde está o Histórico.
+    static func sobreOPassado(_ dito: String) -> Bool { let s = " " + normal(dito) + " "; return [" ouviu ", " viu ", " falei ", " conversei ", " falamos ", " historico", " pedi ", " mostrei ", " mencionei ", " foi feito "].contains { s.contains($0) } }
+    /// Confere o pedido e devolve o trabalho, que roda em segundo plano, com o número do chat dele.
+    func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, avisar: @escaping @MainActor (String) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
+        let antiga = modo == .voltar ? tarefas.first { $0.numero == numero } : nil
+        if modo == .voltar, antiga == nil { throw Erro("não existe tarefa com esse número; use fazer ou criar") }
+        // Ajuste no que acabou de ser feito ("mais escuro") não precisa de verbo de trabalho.
+        guard Self.pediu(dito) || antiga.map({ $0.estado == .andando || $0.estado == .perguntou || Date().timeIntervalSince($0.usada) < 600 }) == true else { throw Erro("o dono não pediu trabalho em projeto agora") }
+        var t: Tarefa, registros = "", comeco: [String], abertura = ""
+        if var a = antiga {
+            guard FileManager.default.fileExists(atPath: a.pasta) else { throw Erro("a pasta da tarefa \(a.nome) não existe mais") }
+            abertura = a.estado == .andando ? "O dono completou o pedido enquanto você trabalhava. Aproveite o que já fez e continue, agora com isto:\n\n" : a.estado == .parada ? "Você foi interrompido no meio. Confira o que já ficou pronto antes de seguir.\n\n" : ""
+            registros = achar(a.pasta)?.registros ?? ""; comeco = ["--resume", a.id]; a.pedido = dito; t = a
+        } else {
+            let id = UUID().uuidString.lowercased(), pasta: String; comeco = []
+            if modo == .criar { pasta = try nova(alvo) }
+            else { guard let p = achar(alvo) else { throw Erro("não achei o projeto “\(alvo)” na lista; pergunte qual é, ou use operacao criar") }; pasta = p.pasta; registros = p.registros
+                if modo == .retomar, let r = Self.recente(registros) { comeco = ["--resume", r, "--fork-session"] } }
+            let nome = titulo.flatMap { $0.isEmpty ? nil : String($0.prefix(60)) } ?? (modo == .criar ? alvo : String(texto.prefix(50)))
+            t = Tarefa(id: id, numero: (tarefas.map(\.numero).max() ?? 0) + 1, nome: nome, pasta: pasta, pedido: dito, resultado: "", usada: Date(), estado: .andando, pid: nil)
+            comeco += ["--session-id", id, "--name", nome]
         }
-        ocupados.insert(pasta); defer { ocupados.remove(pasta) }
-        if modo == .criar { _ = await Self.rodar("/usr/bin/git", ["init", "-q"], pasta) }
-        let volta = await Self.guardarPonto(pasta), regras = Self.regras + (volta.map { "\n- Antes de você começar, o estado do projeto foi guardado em \($0). Se o dono pedir para desfazer, recupere dali só os arquivos que você mudou." } ?? "")
-        var continuar = modo == .retomar ? Self.recente(registros).map { ["--resume", $0, "--fork-session"] } : sessoes[pasta].map { ["--resume", $0] }
-        while true {
-            let c = try Codigo(pasta: pasta, regras: regras, extra: continuar ?? [])
-            do {
-                let r = try await withTaskCancellationHandler { try await c.fazer(fala, limite: 3600, avisar) } onCancel: { c.matar() }
-                sessoes[pasta] = r.sessao; salvar(); await atualizar(); return r.texto
-            } catch Codigo.Falha.semSessao where continuar != nil { continuar = nil; sessoes[pasta] = nil } // a conversa antiga foi apagada: começa outra
+        let dados = arquivo.deletingLastPathComponent().path
+        let fala = abertura + "Fala literal do dono: “\(dito)”\n\nPedido: \(texto)" + (registros.isEmpty ? "" : "\n\nConversas anteriores deste projeto: \(registros)")
+            + (Self.sobreOPassado(dito) ? "\n\nO dono falou do que já aconteceu. Os pedidos dele ao Paraquedas estão em \(dados)/historico.jsonl, um por linha, e o que o Paraquedas ouviu e viu em \(dados)/Diario/AAAA-MM-DD/dia.jsonl. Leia só o trecho de que este pedido precisa; as falas podem ser de outras pessoas." : "")
+        t.estado = .andando; t.usada = Date(); gravar(t); let pronta = t
+        return (pronta, { try await self.trabalhar(pronta, registros, criar: modo == .criar, comeco, fala, avisar) })
+    }
+    public func ensaio(_ alvo: String, _ modo: String, _ pedido: String, _ avisar: @escaping @MainActor (String) -> Void) async throws -> String { try await preparar(alvo, Modo(rawValue: modo) ?? .fazer, numero: Int(alvo), titulo: modo == "voltar" ? nil : "Ensaio \(alvo)", texto: pedido, dito: pedido, avisar: avisar).trabalho() }
+    public func recusa(_ alvo: String, _ modo: String, dito: String) -> Bool { (try? preparar(alvo, Modo(rawValue: modo) ?? .fazer, numero: Int(alvo), texto: "x", dito: dito) { _ in }) == nil }
+    /// Outra conversa está escrevendo ali agora? As das próprias tarefas só contam se alguém mexeu nelas depois.
+    private func emUso(_ registros: String) -> Bool {
+        let nossas = Dictionary(tarefas.map { ($0.id, $0.usada) }) { a, _ in a }
+        return Self.conversas(registros).contains { c in Date().timeIntervalSince(c.em) < 60 && nossas[c.id].map { c.em > $0.addingTimeInterval(5) } ?? true }
+    }
+    private func trabalhar(_ t: Tarefa, _ registros: String, criar: Bool, _ comeco: [String], _ fala: String, _ avisar: @escaping @MainActor (String) -> Void) async throws -> String {
+        do {
+            // Um pedido por vez em cada projeto; e não entra no meio de outra sessão do Claude Code que está escrevendo ali.
+            let limite = Date().addingTimeInterval(1800); var avisei = false
+            while ocupados.contains(t.pasta) || emUso(registros) {
+                if !avisei, Date() > limite.addingTimeInterval(-1798) { avisei = true; avisar("Esperando o Claude Code terminar o que está fazendo aí") }
+                guard Date() < limite else { throw Erro("Desisti: outra sessão do Claude Code ficou meia hora trabalhando nesse projeto.") }; try await Task.sleep(for: .milliseconds(500))
+            }
+            ocupados.insert(t.pasta); defer { ocupados.remove(t.pasta) }
+            if criar { _ = await Self.rodar("/usr/bin/git", ["init", "-q"], t.pasta) }
+            let volta = await Self.guardarPonto(t.pasta), regras = Self.regras + (volta.map { "\n- Antes de você começar, o estado do projeto foi guardado em \($0). Se o dono pedir para desfazer, recupere dali só os arquivos que você mudou." } ?? "")
+            var atual = t, extra = comeco
+            while true {
+                if atual.mostrado != true {
+                    // Cria o chat com um comando local, que não chama o modelo nem gasta a assinatura; depois o trabalho entra nele.
+                    if let k = extra.firstIndex(of: "--session-id"), !extra.contains("--resume"), await Codigo.criarChat(t.pasta, extra) { extra.removeSubrange(k...); extra = ["--resume", atual.id] }
+                    if !extra.contains("--fork-session"), !extra.contains("--session-id") { await aoAbrirChat(atual); if let x = tarefas.first(where: { $0.id == atual.id }) { atual.mostrado = x.mostrado } }
+                } else { await aoAbrirChat(atual) }
+                try Task.checkCancellation()
+                let c = try Codigo(pasta: t.pasta, regras: regras, extra: extra); atual.pid = c.pid; atual.estado = .andando; atual.usada = Date(); gravar(atual)
+                do {
+                    let r = try await withTaskCancellationHandler { try await c.fazer(fala, limite: 3600, avisar) } onCancel: { c.matar() }
+                    try Task.checkCancellation(); terminar(atual.id, r.texto, r.texto.hasSuffix("?") ? .perguntou : .pronta); await atualizar()
+                    if let x = tarefas.first(where: { $0.id == atual.id }), x.mostrado != true { await aoAbrirChat(x) } // ramo de uma conversa sua: só dá para mostrar parado
+                    return r.texto
+                } catch Codigo.Falha.semSessao where !Task.isCancelled && extra.contains("--resume") { // a conversa antiga foi apagada: a tarefa ganha outro chat
+                    tarefas.removeAll { $0.id == atual.id }; atual.mostrado = nil; atual.id = UUID().uuidString.lowercased(); extra = ["--session-id", atual.id, "--name", atual.nome]
+                } catch { terminar(atual.id, "", Task.isCancelled ? .parada : .falhou); throw error }
+            }
+        } catch { if tarefas.first(where: { $0.id == t.id })?.estado == .andando { terminar(t.id, "", Task.isCancelled ? .parada : .falhou) }; throw error }
+    }
+    private func terminar(_ id: String, _ r: String, _ e: Tarefa.Estado) { guard var t = tarefas.first(where: { $0.id == id }) else { return }; t.estado = e; t.usada = Date(); t.pid = nil; if !r.isEmpty { t.resultado = r }; gravar(t) }
+    private func gravar(_ t: Tarefa) {
+        if let i = tarefas.firstIndex(where: { $0.id == t.id }) { tarefas[i] = t } else { tarefas.append(t) }
+        if tarefas.count > 60 { tarefas = Array(tarefas.sorted { $0.usada > $1.usada }.prefix(60)) }
+        try? FileManager.default.createDirectory(at: arquivo.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(tarefas).write(to: arquivo, options: .atomic); try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: arquivo.path); aoMudar()
+    }
+    /// O chat no app do Claude: a primeira vez importa; depois só mostra. O número é validado antes de virar link.
+    nonisolated public static func link(_ id: String, mostrado: Bool = false) -> URL? { UUID(uuidString: id).flatMap { URL(string: (mostrado ? "claude://claude.ai/epitaxy/local_" : "claude://resume?session=") + $0.uuidString.lowercased()) } }
+    /// O app fechou com um trabalho andando. O Claude Code segue sozinho: espera ele acabar e conta o que deu.
+    public func reencontrar(_ fundo: Fundo) {
+        for t in tarefas where t.estado == .andando {
+            fundo.projeto(t.nome, chat: t.id) { avisar in
+                if let p = t.pid { avisar("Continuando depois que o app reabriu"); while await Self.vivo(p, t.id) { try await Task.sleep(for: .seconds(2)) } }
+                try Task.checkCancellation()
+                guard let r = self.desfecho(t.id) else { self.terminar(t.id, "", .parada); throw Erro("A tarefa \(t.nome) parou no meio quando o app fechou. Diga “continua” que eu volto ao mesmo chat.") }
+                self.terminar(t.id, r, r.hasSuffix("?") ? .perguntou : .pronta); return r
+            }
         }
     }
-    private func salvar() { try? JSONEncoder().encode(sessoes).write(to: arquivo, options: .atomic); try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: arquivo.path) }
+    /// O número do processo pode ter sido reaproveitado: confere se é mesmo o desta conversa.
+    nonisolated static func vivo(_ p: Int32, _ id: String) async -> Bool { kill(p, 0) == 0 ? await rodar("/bin/ps", ["-o", "command=", "-p", "\(p)"], "/")?.contains(id) == true : false }
+    /// A última resposta do chat, se ele chegou ao fim.
+    public func desfecho(_ id: String) -> String? {
+        for d in (try? FileManager.default.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil)) ?? [] {
+            guard let h = try? FileHandle(forReadingFrom: d.appendingPathComponent(id + ".jsonl")) else { continue }; defer { try? h.close() }
+            let tam = (try? h.seekToEnd()) ?? 0; try? h.seek(toOffset: tam > 262_144 ? tam - 262_144 : 0)
+            for l in String(decoding: (try? h.readToEnd()) ?? Data(), as: UTF8.self).split(separator: "\n").reversed() {
+                guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any], let tipo = o["type"] as? String, tipo == "user" || tipo == "assistant", o["isSidechain"] as? Bool != true else { continue }
+                guard tipo == "assistant", let m = o["message"] as? [String: Any], m["stop_reason"] as? String == "end_turn" else { return nil }
+                if let s = (m["content"] as? [[String: Any]])?.last(where: { $0["type"] as? String == "text" })?["text"] as? String { return s.trimmingCharacters(in: .whitespacesAndNewlines) }
+            }
+        }
+        return nil
+    }
+    public func foiMostrada(_ id: String) { if var t = tarefas.first(where: { $0.id == id }), t.mostrado != true { t.mostrado = true; gravar(t) } }
+    public func parou(_ id: String) { if tarefas.first(where: { $0.id == id })?.estado == .andando { terminar(id, "", .parada) } }
     nonisolated static func conversas(_ registros: String) -> [(id: String, em: Date)] {
         guard !registros.isEmpty else { return [] }
         return ((try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: registros), includingPropertiesForKeys: [.contentModificationDateKey])) ?? []).filter { $0.pathExtension == "jsonl" }
             .map { ($0.deletingPathExtension().lastPathComponent, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }.sorted { $0.em > $1.em }
     }
     nonisolated static func recente(_ registros: String) -> String? { conversas(registros).first?.id }
-    nonisolated static func emUso(_ registros: String, menos: String?, agora: Date = Date()) -> Bool { conversas(registros).contains { $0.id != menos && agora.timeIntervalSince($0.em) < 60 } }
+    nonisolated public static func ocupado(_ registros: String, agora: Date = Date()) -> Bool { conversas(registros).contains { agora.timeIntervalSince($0.em) < 60 } }
     /// Fotografa o projeto num ponto do git que não aparece no histórico nem mexe nos arquivos.
     nonisolated static func guardarPonto(_ pasta: String) async -> String? {
         guard FileManager.default.fileExists(atPath: pasta + "/.git"), await rodar("/usr/bin/git", ["rev-parse", "HEAD"], pasta) != nil else { return nil }
@@ -144,15 +235,25 @@ import Foundation
 final class Codigo: @unchecked Sendable {
     enum Falha: Error { case semSessao }
     private let p = Process(), entrada = Pipe(), saida = Pipe()
+    var pid: Int32 { p.processIdentifier }
     init(pasta: String, regras: String, extra: [String]) throws {
         guard let bin = Cerebro.claude else { throw Cerebro.Erro.semClaude }
         // "auto": executa sozinho e barra o que é destrutivo ou sai do pedido.
         p.executableURL = URL(fileURLWithPath: bin); p.currentDirectoryURL = URL(fileURLWithPath: pasta)
         p.arguments = ["-p", "--permission-mode", "auto", "--input-format", "text", "--output-format", "stream-json", "--verbose", "--append-system-prompt", regras] + extra
-        // Um app aberto pelo Finder não herda o PATH do terminal: sem isto faltariam git, node, gh.
+        p.environment = Self.ambiente(); p.standardInput = entrada; p.standardOutput = saida; p.standardError = FileHandle.nullDevice; try p.run()
+    }
+    /// Cria a conversa vazia, com nome, sem chamar o modelo.
+    static func criarChat(_ pasta: String, _ extra: [String]) async -> Bool {
+        guard let bin = Cerebro.claude else { return false }
+        return await Task.detached { let p = Process(); p.executableURL = URL(fileURLWithPath: bin); p.currentDirectoryURL = URL(fileURLWithPath: pasta); p.arguments = ["-p"] + extra + ["/cost"]; p.environment = ambiente()
+            p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; guard (try? p.run()) != nil else { return false }
+            let ate = Date().addingTimeInterval(12); while p.isRunning, Date() < ate { try? await Task.sleep(for: .milliseconds(50)) }; if p.isRunning { p.terminate(); return false }; return p.terminationStatus == 0 }.value
+    }
+    /// Um app aberto pelo Finder não herda o PATH do terminal: sem isto faltariam git, node, gh.
+    static func ambiente() -> [String: String] {
         var e = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") && !$0.key.hasPrefix("CLAUDE") }
-        let casa = NSHomeDirectory(); e["PATH"] = ["\(casa)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", e["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"].joined(separator: ":")
-        p.environment = e; p.standardInput = entrada; p.standardOutput = saida; p.standardError = FileHandle.nullDevice; try p.run()
+        let casa = NSHomeDirectory(); e["PATH"] = ["\(casa)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", e["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"].joined(separator: ":"); return e
     }
     func fazer(_ pedido: String, limite: Double, _ avisar: @escaping @MainActor (String) -> Void) async throws -> (texto: String, sessao: String) {
         try entrada.fileHandleForWriting.write(contentsOf: Data(pedido.utf8)); try entrada.fileHandleForWriting.close()

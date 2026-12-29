@@ -4,6 +4,13 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.17
+- **Corrige pedidos ignorados em silêncio.** Quando a versão final da transcrição mudava só a pontuação, a decisão em curso era descartada e o pedido sumia.
+- Pedido dito em pedaços, com pausas, vira um pedido só. O que já foi concluído fica de fora, para não ser feito duas vezes.
+- Cada tarefa abre um chat próprio no Claude Code, com nome, e aparece no app do Claude. Voltar à tarefa volta ao mesmo chat, mesmo com ela ainda andando.
+- Se o app fechar no meio, o chat continua. Ao reabrir, ele reencontra a tarefa e conta como terminou.
+- Menu curto: ouvir, Histórico, Tarefas, Gatilhos e Ajustes. O resto foi para a janela de Ajustes.
+
 ## 0.16
 - Trabalha nos seus projetos: cria, altera, corrige, testa e explica, pelo Claude Code deste Mac, com as instruções e conversas de cada projeto.
 - Roda em segundo plano, mostra a etapa no menu e avisa por voz quando termina. "Como está indo?" responde na hora.

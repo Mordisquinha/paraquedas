@@ -11,7 +11,7 @@ if [[ -f Modelos/voz/vocab_index.json ]]; then cp -Rc Modelos/voz $A/Resources/v
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.piloto.macos</string><key>CFBundleName</key><string>Paraquedas</string><key>CFBundleDisplayName</key><string>Paraquedas</string><key>CFBundleIconFile</key><string>Paraquedas</string>
-<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.16</string>
+<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.17</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string><key>LSUIElement</key><true/>
 <key>NSCameraUsageDescription</key><string>Quando você diz algo como “olha isso”, o Paraquedas tira uma foto pela câmera, responde, fecha a câmera e guarda a foto no Histórico.</string><key>NSMicrophoneUsageDescription</key><string>O Paraquedas transcreve sua voz neste Mac para saber quando você fala com ele e guarda falas e áudio no Histórico, só neste Mac. Dá para desligar no menu.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>A transcrição acontece neste Mac.</string>

@@ -20,8 +20,8 @@ let arquivoGatilhos: URL = {
     let e = ProcessInfo.processInfo.environment; if let p = e["PILOTO_GATILHOS"] { return URL(fileURLWithPath: p) }
     return e["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("gatilhos.json") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-gatilhos-\(UUID().uuidString).json")
 }()
-/// Só o número da conversa que ele abriu em cada projeto.
-let arquivoProjetos: URL = ProcessInfo.processInfo.environment["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("projetos.json") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-projetos-\(UUID().uuidString).json")
+/// As tarefas pedidas por voz e o número do chat de cada uma.
+let arquivoProjetos: URL = ProcessInfo.processInfo.environment["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("tarefas.json") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-projetos-\(UUID().uuidString).json")
 /// Conversas, áudios, telas e fotos, uma pasta por dia. No ensaio, numa pasta temporária.
 let pastaDiario: URL = {
     let e = ProcessInfo.processInfo.environment

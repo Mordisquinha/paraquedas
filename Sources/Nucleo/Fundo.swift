@@ -3,7 +3,7 @@ import ApplicationServices
 
 /// Trabalho que não ocupa o mouse nem o teclado: pesquisar na web e vigiar uma janela.
 @MainActor public final class Fundo {
-    public struct Item: Identifiable, Sendable { public let id: UUID, titulo: String, tipo: String, inicio: Date; public internal(set) var etapa = "" }
+    public struct Item: Identifiable, Sendable { public let id: UUID, titulo: String, tipo: String, inicio: Date; public internal(set) var etapa = "", chat: String? }
     public private(set) var itens: [Item] = []
     private var tarefas: [UUID: Task<Void, Never>] = [:]
     /// (item, texto, deu certo)
@@ -19,8 +19,8 @@ import ApplicationServices
     public func pesquisar(_ pergunta: String, titulo: String) { comecar(titulo, "pesquisa") { try await self.buscar(pergunta) } }
 
     /// Trabalho num projeto do Claude Code. `f` recebe por onde contar a etapa em que está.
-    func projeto(_ titulo: String, _ f: @escaping (@escaping @MainActor (String) -> Void) async throws -> String) {
-        let id = UUID(); comecar(titulo, "projeto", id) { try await f { [weak self] e in guard let self, let k = self.itens.firstIndex(where: { $0.id == id }) else { return }; self.itens[k].etapa = e } }
+    func projeto(_ titulo: String, chat: String? = nil, _ f: @escaping (@escaping @MainActor (String) -> Void) async throws -> String) {
+        let id = UUID(); comecar(titulo, "projeto", id, chat) { try await f { [weak self] e in guard let self, let k = self.itens.firstIndex(where: { $0.id == id }) else { return }; self.itens[k].etapa = e } }
     }
     /// Para responder "como está indo?".
     public var resumo: String { itens.isEmpty ? "" : "\nEm segundo plano agora:" + itens.map { "\n- \($0.tipo): \($0.titulo), há \(Int(Date().timeIntervalSince($0.inicio) / 60)) min" + ($0.etapa.isEmpty ? "" : "; agora: \($0.etapa)") }.joined() }
@@ -52,8 +52,8 @@ import ApplicationServices
         return v.aconteceu ? v.texto : nil
     }
     struct Aviso: LocalizedError { let t: String; init(_ t: String) { self.t = t }; var errorDescription: String? { t } }
-    private func comecar(_ titulo: String, _ tipo: String, _ id: UUID = UUID(), _ f: @escaping () async throws -> String) {
-        let i = Item(id: id, titulo: titulo, tipo: tipo, inicio: Date()); itens.append(i)
+    private func comecar(_ titulo: String, _ tipo: String, _ id: UUID = UUID(), _ chat: String? = nil, _ f: @escaping () async throws -> String) {
+        var i = Item(id: id, titulo: titulo, tipo: tipo, inicio: Date()); i.chat = chat; itens.append(i)
         tarefas[i.id] = Task {
             var r = "", bem = true
             do { r = try await f() } catch is CancellationError { return } catch { r = error is Aviso || error is Projetos.Erro ? error.localizedDescription : "Não consegui terminar: \(titulo)"; bem = false }

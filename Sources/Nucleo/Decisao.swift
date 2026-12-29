@@ -6,14 +6,16 @@ public struct Fala: Codable, Sendable {
 }
 
 public struct Contexto: Encodable, Sendable {
-    public var reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]?
-    public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]? = nil) {
-        self.reuniao = reuniao; self.app = app; self.historico = historico; self.fala = fala; self.desde_acao_s = desde_acao_s; self.ultimas_acoes = ultimas_acoes
+    public var reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]?, em_andamento: String?
+    public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]? = nil, em_andamento: String? = nil) {
+        self.reuniao = reuniao; self.app = app; self.historico = historico; self.fala = fala; self.desde_acao_s = desde_acao_s; self.ultimas_acoes = ultimas_acoes; self.em_andamento = em_andamento
     }
 }
 
 public struct Decisao: Codable, Sendable, Equatable {
     public var confianca: Int, acao: String, alvo: String, texto: String, simples: Bool?
+    /// Quantas falas anteriores do dono são começo deste mesmo pedido, partido por pausas.
+    public var junta: Int?
     public init(confianca: Int, acao: String, alvo: String = "", texto: String = "", simples: Bool? = nil) {
         self.simples = simples; self.confianca = confianca; self.acao = acao; self.alvo = alvo; self.texto = texto
     }
@@ -27,6 +29,11 @@ public struct Decisao: Codable, Sendable, Equatable {
 public enum Veredito: Equatable, Sendable { case agir, sugerir, ignorar }
 
 public enum Politica {
+    /// "Crie uma página moderna e…": a frase ficou pendurada, então vale esperar o resto.
+    public static func pendurada(_ s: String) -> Bool {
+        guard !s.hasSuffix("."), !s.hasSuffix("?"), !s.hasSuffix("!") else { return false }
+        return ["e", "ou", "com", "de", "do", "da", "que", "para", "pra", "no", "na", "em", "um", "uma", "o", "a", "por", "mas", "depois", "entao", "tipo", "sobre"].contains(normal(s).split(separator: " ").last.map(String.init) ?? "")
+    }
     /// Pergunta direta: a resposta também é falada.
     public static func pergunta(_ s: String) -> Bool {
         if s.trimmingCharacters(in: .whitespaces).hasSuffix("?") { return true }

@@ -1,10 +1,11 @@
+import SwiftUI
 import AppKit
 import AVFoundation
 import Nucleo
 @MainActor enum Comandos {
     static func rodar(_ a: [String]) async throws {
         switch a[0] {
-        case "autoteste": autoteste()
+        case "autoteste": try await autoteste()
         case "arquivos":
             let c = Cerebro(prompt: promptDecisor()); await c.aquecer(); try await Task.sleep(for: .seconds(1.5))
             for f in a.dropFirst() {
@@ -45,9 +46,18 @@ import Nucleo
             if a[2] != "sozinho" { await o.parar() }; try "\(a[2]): \(r)".write(toFile: a[1], atomically: true, encoding: .utf8)
         case "pesquisar": let t = Date(); print(try await Fundo(prompt: promptPesquisa, modelo: modeloAgente).buscar(a[1]), String(format: "| %.1fs", Date().timeIntervalSince(t)))
         case "historico": try await JanelaHistorico.retrato(Memoria(arquivoHistorico), Diario(pastaDiario), a[1])
+        case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, agir: true, voz: true, gravar: true, passo: false, rapida: false, eco: true, erros: 2, falta: a.count > 2 ? "Gravação de Tela" : nil, fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
+            let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
+            let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
+        case "menu": // [foto.png]: abre o menu por um instante e fotografa só o pedaço dele
+            let m = NSMenu(); m.autoenablesItems = false; for i in Painel().linhas() { print(i.isSeparatorItem ? "———" : i.title); m.addItem(i) }
+            if a.count > 1 {
+                let t = Timer(timeInterval: 0.7, repeats: false) { _ in let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-R", "290,90,340,\(Int(m.size.height) + 30)", a[1]]; try? p.run(); p.waitUntilExit(); MainActor.assumeIsolated { m.cancelTracking() } }
+                RunLoop.main.add(t, forMode: .eventTracking); m.popUp(positioning: nil, at: NSPoint(x: 310, y: NSScreen.screens[0].frame.height - 105), in: nil)
+            }
         case "exportar": let m = Memoria(arquivoHistorico), d = Diario(pastaDiario); try Exportar.zip(JanelaHistorico.pacote(JanelaHistorico.dias(m, d), m, d), pasta: d.pasta, para: URL(fileURLWithPath: a[1]))
         case "projeto": // <casa de teste> <fazer|criar|retomar> <alvo> <pedido>...: trabalha de verdade, mas só dentro dessa pasta
-            let p = Projetos(URL(fileURLWithPath: a[1] + "/projetos.json"), raiz: URL(fileURLWithPath: a[1] + "/registros"), casa: a[1]); await p.atualizar(); print("projetos:", p.itens.map(\.nome))
+            let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: a[1] + "/registros"), casa: a[1]); await p.atualizar(); print("projetos:", p.itens.map(\.nome))
             for x in a.dropFirst(4) { let t = Date(); do { print("»", x); let r = try await p.ensaio(a[3], a[2], x) { print("   ", $0) }; print(String(format: "%.0fs", Date().timeIntervalSince(t)), r) } catch { print("FALHOU", error.localizedDescription) } }
         case "voz": // <texto> [volume 0 a 1] [calar depois de n segundos]
             func memoria() -> Int { var i = mach_task_basic_info(), n = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / 4); _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &n) } }; return Int(i.resident_size) / 1_048_576 }
@@ -73,7 +83,7 @@ import Nucleo
         default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
         }
     }
-    static func autoteste() {
+    static func autoteste() async throws {
         var falhas = 0
         func ver(_ ok: Bool, _ n: String) { if !ok { falhas += 1 }; print(ok ? "ok  " : "FALHA", n) }
         ver(Decisao.ler("lixo") == nil, "resposta sem JSON não vira ação")
@@ -168,7 +178,21 @@ import Nucleo
             ver(Projetos.pediu("muda a cor do botão da loja") && !Projetos.pediu("que horas são"), "só mexe em projeto se a fala pediu trabalho")
             ver(p.recusa("loja", "fazer", dito: "que horas são") && p.recusa("banco", "fazer", dito: "corrige o banco") && p.recusa("blog", "criar", dito: "cria o blog"), "recusa sem pedido, projeto desconhecido e nome repetido")
             ver(Projetos.ocupado(c + "/registros/a") && !Projetos.ocupado(c + "/registros/a", agora: Date().addingTimeInterval(120)), "espera outra sessão que está trabalhando ali")
+            ver(Projetos.pediu("Faça um resumo de tudo que você ouviu e viu ontem e crie um MD com esse resumo.") && Projetos.pediu("agora deixa azul"), "pedido partido por pausas e ajuste curto valem como trabalho")
+            // Uma tarefa = um chat: o número sai antes de começar, fica no disco e é o mesmo na volta.
+            let alvo = URL(fileURLWithPath: c + "/tarefas.json"); func novo() -> Projetos { let x = Projetos(alvo, raiz: URL(fileURLWithPath: c + "/registros"), casa: c); x.atualizarJa(); return x }
+            let q = novo(); ver(!q.recusa("loja", "fazer", dito: "muda a cor do botão da loja") && !q.recusa("blog", "fazer", dito: "corrige o blog"), "aceita tarefa em projeto conhecido")
+            let g = novo().tarefas; ver(g.count == 2 && g[0].id != g[1].id && UUID(uuidString: g[0].id) != nil && g.map(\.numero) == [1, 2] && g.allSatisfy { $0.estado == .andando }, "cada tarefa tem um chat próprio, gravado antes de começar")
+            ver(!q.recusa("1", "voltar", dito: "mais escuro") && q.tarefas.count == 2 && q.tarefas[0].id == g[0].id, "voltar à tarefa não abre outro chat"); ver(q.recusa("9", "voltar", dito: "muda a cor"), "recusa tarefa que não existe")
+            ver(q.resumoTarefas.contains("tarefa 2") && Projetos.link(g[0].id)?.absoluteString == "claude://resume?session=\(g[0].id)" && Projetos.link("x&y=1") == nil, "leva a lista de tarefas e só abre link de chat válido")
+            func fala(_ n: String, _ fim: String) { try? "{\"type\":\"user\",\"cwd\":\"\(c)/Trabalho/blog\"}\n\(fim)\n{\"type\":\"last-prompt\"}\n".write(toFile: c + "/registros/b/\(n).jsonl", atomically: true, encoding: .utf8) }
+            fala(g[0].id, #"{"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Ficou pronto."}]}}"#); fala(g[1].id, #"{"type":"assistant","message":{"stop_reason":"tool_use","content":[]}}"#)
+            ver(q.desfecho(g[0].id) == "Ficou pronto." && q.desfecho(g[1].id) == nil, "sabe se o chat terminou enquanto o app estava fechado")
+            let f = Fundo(prompt: { "" }, modelo: { .rapido }), r = novo(); var contou: [String] = []; f.aoTerminar = { i, t, bem in contou.append("\(bem) \(t)") }; r.reencontrar(f)
+            for _ in 0..<50 where contou.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+            ver(contou.contains("true Ficou pronto.") && contou.contains { $0.hasPrefix("false") && $0.contains("parou no meio") } && r.tarefas.map(\.estado) == [.pronta, .parada], "ao reabrir, conta o que terminou e o que parou no meio")
         }
+        ver(Politica.pendurada("Crie uma página HTML moderna e") && Politica.pendurada("manda uma mensagem para") && !Politica.pendurada("abre o Mail") && !Politica.pendurada("Crie uma página e."), "espera o resto da frase pendurada")
         do {
             let u = FileManager.default.temporaryDirectory.appendingPathComponent("gat-\(UUID().uuidString).json"); defer { try? FileManager.default.removeItem(at: u) }
             let g = Gatilhos(u); func p(_ j: String) -> Passo { try! JSONDecoder().decode(Passo.self, from: Data(j.utf8)) }
