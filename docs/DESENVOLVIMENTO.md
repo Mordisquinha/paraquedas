@@ -13,6 +13,9 @@ A assinatura usa o certificado autoassinado "Piloto Local", das Chaves do Mac de
 
 Por dentro, o processo ainda se chama `Piloto` e o identificador é `local.piloto.macos`. Mudar isso apagaria as permissões já dadas.
 
+## A voz
+`./baixar-voz.sh` baixa a voz Santa (312 MB) para `Modelos/voz` e confere cada arquivo. Ela não fica no git. Sem ela o app funciona, com a voz do macOS. Para ouvir: `.build/debug/piloto voz "texto" 0.5`.
+
 ## Testar
 | Comando | O que prova |
 |---|---|

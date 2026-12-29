@@ -1,5 +1,10 @@
 # Versões
 
+## 0.15
+- Voz nova, a Santa, gerada no próprio Mac. Lê valores, horas, porcentagens e siglas em português do Brasil.
+- Um resto da própria voz no microfone não o interrompe mais.
+- O download subiu para perto de 290 MB, porque a voz vai junto.
+
 ## 0.14
 - Saiu o chamar com estalo ou palma. Os dois sons servem só aos gatilhos.
 - Estalo dado enquanto ele ainda faz o pedido anterior entra numa fila (até cinco, por um minuto); antes se perdia. Esc esvazia a fila.

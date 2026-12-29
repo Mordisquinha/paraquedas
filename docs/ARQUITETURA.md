@@ -46,6 +46,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/LinhaDoTempo.swift`, `Exportar.swift` | Monta o dia em ordem e gera o `.zip` |
 | `Nucleo/Voz.swift` | Fala as respostas e separa a própria voz da sua |
 | `Nucleo/Eco.swift`, `Limpeza.swift` | Subtraem do microfone o som que o Mac está tocando |
+| `Nucleo/Voz.swift`, `Santa.swift`, `Pronuncia.swift` | Voz das respostas: texto vira fonemas do português do Brasil e o Kokoro (CoreML) gera o som no Mac |
 | `Nucleo/Separa.swift` | Separa, no texto, a resposta dele do que você disse por cima |
 | `Nucleo/Gatilhos.swift` | Estalo, palma, frase ou horário que disparam um pedido |
 | `piloto/Painel.swift` | Junta tudo; `Visor.swift` e `Historico.swift` são a interface |

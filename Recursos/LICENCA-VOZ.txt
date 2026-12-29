@@ -1,0 +1,4 @@
+Voz "Santa": Kokoro-82M, de hexgrad, voz pm_santa, sob a licença Apache 2.0.
+Conversão para CoreML: aufklarer/Kokoro-82M-CoreML, revisão d21aa979562ed8c0f4ff6b9e64807cef8e7a38e4, sob a licença Apache 2.0.
+Texto da licença: https://www.apache.org/licenses/LICENSE-2.0
+A pronúncia do português do Brasil é deste projeto.

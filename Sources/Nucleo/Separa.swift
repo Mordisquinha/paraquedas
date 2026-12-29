@@ -26,22 +26,29 @@ public enum Separa {
         return t[n][m].pontos >= 2 || n == 1 && dito.suffix(8).contains { parecidas(h[0], $0) } ? max(t[n][m].fim, n == 1 ? 1 : 0) : 0
     }
     /// O dono está falando por cima? Uma ou duas palavras a mais podem ser só a transcrição errando a voz dele.
-    public static func porCima(_ dono: [String], final: Bool) -> Bool { dono.count >= (final ? 2 : 3) || Politica.ordemDeParar(dono.joined(separator: " ")) }
+    /// E um resto da voz dele repete o que ele acabou de falar ("na sua capital"): sem nenhuma palavra nova, não é o dono.
+    public static func porCima(_ dono: [String], final: Bool, recente: [String] = []) -> Bool {
+        dono.count >= (final ? 2 : 3) && temNovidade(dono, recente) || Politica.ordemDeParar(dono.joined(separator: " "))
+    }
+    static func temNovidade(_ dono: [String], _ recente: [String]) -> Bool { dono.map(normal).contains { w in w.count >= 4 && !recente.contains { parecidas(w, $0) } } }
 }
 
 /// Acompanha uma resposta falada, do começo até o fim da frase em que as duas vozes apareceram juntas.
 public struct Mistura: Sendable {
-    private var dito: [String] = [], corte = 0, junto = false, cortou = false
+    private var dito: [String] = [], corte = 0, junto = false, cortou = false, resto = "", pergunta = false
     /// Quantas palavras da resposta já saíram: o dono pode repetir uma que ele ainda não disse.
     public var faladas = 0
     public init() {}
-    public init(_ resposta: String) { dito = normal(resposta).split(separator: " ").map(String.init); junto = true }
+    public init(_ resposta: String) { dito = normal(resposta).split(separator: " ").map(String.init); junto = true; pergunta = resposta.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?") }
     public mutating func doDono(_ ouvido: String, final: Bool, falando: Bool, calou: Date, agora: Date = Date()) -> (texto: String, porCima: Bool) {
         let p = ouvido.split(separator: " ").map(String.init), depois = agora.timeIntervalSince(calou)
         guard junto else { return (ouvido, false) }
-        if !cortou, falando || depois < 1 { corte = Separa.daResposta(p, Array(dito.prefix(faladas + 2))) }
-        let r = Array(p.dropFirst(corte)), cima = falando && Separa.porCima(r, final: final)
-        if cima { cortou = true }
+        if !cortou, falando || depois < 1 { corte = pergunta && !falando && depois > 0.5 && resto.isEmpty ? 0 : Separa.daResposta(p, Array(dito.prefix(faladas + 2))) }
+        let r = Array(p.dropFirst(corte)), recente = Array(dito.prefix(faladas + 2).suffix(20)), cima = falando && Separa.porCima(r, final: final, recente: recente), n = normal(r.joined(separator: " "))
+        if cima { cortou = true } else if falando { resto = n }
+        // Logo depois que ele termina, só palavras dele, já ouvidas ou em frase inteira: também era dele.
+        // Se ele terminou perguntando, repetir as palavras é resposta: "manda para a Carla".
+        if !falando, !cortou, !n.isEmpty, n == resto || !pergunta && p.count >= 3 && depois < 2.5, !Separa.temNovidade(r, recente) { if final { corte = 0; resto = "" }; return ("", false) }
         if final { corte = 0 }
         if !falando, final && depois > 1 || depois > 15 { junto = false }
         return (r.joined(separator: " "), cima)

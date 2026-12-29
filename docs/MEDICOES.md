@@ -57,7 +57,19 @@ Antes, a voz dele e a sua viravam um texto só, e tudo era descartado. Com o alt
 | A resposta dele, sozinha, vira texto | 2 de 2 | 0 de 2 |
 | Você fala por cima ou logo depois, e o pedido chega reconhecível | 2 de 7 | 7 de 7 |
 
+Com a voz Santa, em 9 ensaios: 5 de 5 falas por cima atendidas e nenhuma autointerrupção em 4 respostas sem ninguém falando.
+
 As vozes do ensaio são sintéticas e algumas palavras ainda saem trocadas. O ajuste final foi escolhido nesses mesmos casos, então o resultado real pode ser pior.
+
+## A voz Santa começa em menos de um segundo
+| Medida (MacBook M1, só processador) | Resultado |
+|---|---|
+| Primeiro som depois da resposta pronta | 0,66 a 0,78 s |
+| Gerar 15 s de fala | cerca de 3 s |
+| Parar quando interrompida | 13 ms |
+| Memória própria | 47 MB |
+| Memória residente, com o modelo mapeado do disco | 335 a 385 MB; o macOS pode liberar a maior parte |
+| Palavras erradas ao transcrever de volta | 5 em 87; a voz do macOS errou 4 |
 
 ## Gatilhos
 14 de 14 pedidos entendidos (criar, alterar, pausar, apagar, listar, perguntar o que falta e recusar pagamento). O estalo foi reconhecido 12 vezes no uso real, com confiança de 0,54 a 0,99.

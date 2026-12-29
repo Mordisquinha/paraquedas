@@ -6,10 +6,12 @@ set -e -o pipefail
 cd "${0:A:h}"; rm -f .build/release/piloto; swift build -c release 2>&1 | grep -E "error|Build"; [[ -x .build/release/piloto ]]
 B=build/novo/Paraquedas.app; A=$B/Contents; rm -rf build/novo; mkdir -p $A/MacOS $A/Resources
 cp .build/release/piloto $A/MacOS/Piloto; cp Recursos/*.md Recursos/Paraquedas.icns $A/Resources/
+# A voz Santa não cabe no git (312 MB). Sem ela o app funciona, com a voz do macOS.
+if [[ -f Modelos/voz/vocab_index.json ]]; then cp -Rc Modelos/voz $A/Resources/voz; cp Recursos/LICENCA-VOZ.txt $A/Resources/voz/; else echo "AVISO: sem Modelos/voz; rode ./baixar-voz.sh"; fi
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.piloto.macos</string><key>CFBundleName</key><string>Paraquedas</string><key>CFBundleDisplayName</key><string>Paraquedas</string><key>CFBundleIconFile</key><string>Paraquedas</string>
-<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.14</string>
+<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.15</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string><key>LSUIElement</key><true/>
 <key>NSCameraUsageDescription</key><string>Quando você diz algo como “olha isso”, o Paraquedas tira uma foto pela câmera, responde, fecha a câmera e guarda a foto no Histórico.</string><key>NSMicrophoneUsageDescription</key><string>O Paraquedas transcreve sua voz neste Mac para saber quando você fala com ele e guarda falas e áudio no Histórico, só neste Mac. Dá para desligar no menu.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>A transcrição acontece neste Mac.</string>

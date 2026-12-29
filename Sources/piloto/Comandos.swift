@@ -46,7 +46,13 @@ import Nucleo
         case "pesquisar": let t = Date(); print(try await Fundo(prompt: promptPesquisa, modelo: modeloAgente).buscar(a[1]), String(format: "| %.1fs", Date().timeIntervalSince(t)))
         case "historico": try await JanelaHistorico.retrato(Memoria(arquivoHistorico), Diario(pastaDiario), a[1])
         case "exportar": let m = Memoria(arquivoHistorico), d = Diario(pastaDiario); try Exportar.zip(JanelaHistorico.pacote(JanelaHistorico.dias(m, d), m, d), pasta: d.pasta, para: URL(fileURLWithPath: a[1]))
-        case "voz": let v = Voz(); print(Voz.melhor()?.name ?? "sem voz"); if a.count > 1 { let t = Date(); v.falar(a[1]); while v.falando || Date().timeIntervalSince(t) < 0.5 { try await Task.sleep(for: .milliseconds(100)) }; print(String(format: "%.1fs", Date().timeIntervalSince(t))) }
+        case "voz": // <texto> [volume 0 a 1] [calar depois de n segundos]
+            func memoria() -> Int { var i = mach_task_basic_info(), n = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / 4); _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &n) } }; return Int(i.resident_size) / 1_048_576 }
+            let t0 = Date(), antes = memoria(), v = Voz(modelo: pastaVoz); v.volume = a.count > 2 ? Float(a[2]) ?? 1 : 1
+            print(await v.pronta() ? String(format: "Santa carregada em %.1fs", Date().timeIntervalSince(t0)) : "sem a Santa; usa \(Voz.melhor()?.name ?? "nada")", "| memória \(antes) → \(memoria()) MB")
+            let t = Date(), corte = a.count > 3 ? Double(a[3]) : nil; var passos: [Int] = []; v.falar(a[1])
+            while v.falando { try await Task.sleep(for: .milliseconds(20)); if passos.last != v.faladas { passos.append(v.faladas) }; if let corte, Date().timeIntervalSince(t) > corte { let c = Date(); v.calar(); print(String(format: "calou em %.0f ms", Date().timeIntervalSince(c) * 1000)) } }
+            print(String(format: "1º som %.2fs, total %.1fs", v.demora, Date().timeIntervalSince(t)), "| memória \(memoria()) MB | palavras", passos)
         case "mistura": try await Ensaio.mistura(a[1], a[2], Double(a[3])!, a[4], Float(a[5])!, a.count > 6) // <resposta.caf> <dono.caf ou -> <s> <texto da resposta> <volume da resposta>; não usa o microfone
         case "gravar": // toca um arquivo de áudio para dentro do gravador, no mesmo formato do microfone, sem abrir o microfone
             let d = Diario(pastaDiario), f = try AVAudioFile(forReading: URL(fileURLWithPath: a[1]), commonFormat: .pcmFormatInt16, interleaved: true); var falou = false
@@ -177,10 +183,19 @@ import Nucleo
             ver(resto("abre o calendário de amanhã") == "abre o calendário de amanhã", "fala limpa passa inteira")
             var m = Mistura("Hoje é segunda-feira, 28 de dezembro"); m.faladas = 7; let ja = Date()
             ver(!m.doDono("hoje é segunda feira", final: false, falando: true, calou: .distantPast).porCima, "não se cala com a própria voz")
+            do { var q = Mistura("Camberra foi construída para ser a capital, a meio caminho entre Sydney e Melbourne"); q.faladas = 9
+                ver(!q.doDono("na sua capital", final: false, falando: true, calou: .distantPast).porCima && q.doDono("Na sua capital.", final: true, falando: false, calou: Date()).texto.isEmpty, "resto da própria voz não o interrompe nem vira pedido")
+                ver(q.doDono("abre o Safari", final: false, falando: true, calou: .distantPast).porCima, "pedido novo interrompe")
+                var d = Mistura("Camberra foi construída para ser a capital."); d.faladas = 7; ver(d.doDono("construída para sua capital", final: true, falando: false, calou: Date().addingTimeInterval(-0.8)).texto.isEmpty, "resto que chega depois também não vira pedido")
+                var c = Mistura("Mando para a Carla?"); c.faladas = 4; ver(c.doDono("manda para a Carla", final: true, falando: false, calou: Date().addingTimeInterval(-0.8)).texto == "manda para a Carla", "repetir as palavras de uma pergunta é resposta")
+                c = Mistura("Mando para a Carla?"); c.faladas = 4; ver(c.doDono("sim, a Carla", final: true, falando: false, calou: Date().addingTimeInterval(-1.2)).texto == "sim, a Carla", "resposta curta logo depois passa") }
             let x = m.doDono("hoje é segunda feira e amanhã tem reunião", final: false, falando: true, calou: .distantPast); ver(x.porCima && x.texto == "e amanhã tem reunião", "cala e atende")
             ver(m.doDono("hoje é segunda feira e amanhã tem reunião cedo", final: true, falando: false, calou: ja.addingTimeInterval(-2)).texto == "e amanhã tem reunião cedo" && m.doDono("hoje é segunda feira", final: true, falando: false, calou: ja.addingTimeInterval(-9)).texto == "hoje é segunda feira", "depois da resposta volta ao normal")
         }
         ver(Voz.melhor()?.language == "pt-BR", "tem voz em português")
+        for (x, y) in [("trinta", "tɾˈintɐ"), ("cidade", "sidˈaʤi"), ("Brasil", "bɾazˈiʊ"), ("R$ 5.400", "sˈinkʊ mˈiʊ i kwatɾosˈeɪntʊs ʁeˈaɪs"), ("PDF", "pˈe dˈe ˈɛfi")] { ver(Pronuncia.fonemas(x) == y, "pronuncia \(x)") }
+        do { let l = String(repeating: "O resultado cresceu doze por cento e fechou em cinco mil reais no trimestre passado ", count: 4), t = Santa.trechos(l + ". Sim? Não!")
+            ver(t.count > 4 && t.allSatisfy { $0.unicodeScalars.count <= 64 } && t.joined(separator: " ").filter { $0 != " " } == Pronuncia.fonemas(l + ". Sim? Não!").filter { $0 != " " }, "frase comprida é dividida sem perder nada"); ver(Santa.trechos("👍 …").isEmpty, "só emoji não vira som") }
         for x in ["a da Carla", "sim", "Bruno", "a segunda"] { ver(Politica.completa(x), "completa a dúvida: \(x)") }
         for x in ["abre a conversa do Bruno", "não", "não, deixa", "esquece", "cancela"] { ver(!Politica.completa(x), "não herda autorização: \(x)") }
         ver(Maos.acharApp("notas") != nil, "acha Notas")

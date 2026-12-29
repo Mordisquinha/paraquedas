@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.14 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.15 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 
 O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o login do Claude Code que já está no computador.
 
@@ -43,7 +43,7 @@ O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas qu
 - **Voz real em reunião não foi medida.** As provas usam frases escritas.
 - **Com o Mac tocando som alto, ele pode errar palavras suas.** Ele subtrai do microfone o som do próprio Mac, mas sobra um resto, e leva alguns segundos para aprender cada sala.
 - **Gatilho por estalo pode disparar com um barulho parecido.** Quantas vezes isso acontece ainda não foi medido, e ele age sem perguntar: evite para mensagens delicadas. Esc interrompe.
-- **A voz é a do macOS**, que soa menos natural. Ele usa a melhor voz em português instalada.
+- **A voz pode errar a pronúncia** de nomes próprios e palavras estrangeiras. A pronúncia do português foi escrita para este projeto.
 - **Grava quem estiver por perto.** O microfone não separa pessoas: avise em reuniões ou desligue a gravação.
 - **Alguns apps não descrevem seus botões**; neles, ele depende só da imagem e erra mais.
 - **Senhas, Touch ID e autorizações** são com você.
