@@ -53,11 +53,11 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             a.terminate(); Task { try? await Task.sleep(for: .seconds(2)); if !a.isTerminated { a.forceTerminate() } } }
         // Trocar de versão ou desligar o Mac encerra por sinal: fecha o áudio antes, para o arquivo não ficar cortado.
         signal(SIGTERM, SIG_IGN); let f = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main); f.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.diario_.fecharAudio(); self?.agente.encerrar() }; exit(0) }; f.resume(); fimPorSinal = f
-        menu(); visor.recolher(ouvindo: false); escutar(true, som: false); projetos.reencontrar(fundo)
+        menu(); visor.recolher(ouvindo: false); projetos.reencontrar(fundo)
         if !Atalho.ligar(.escrever, .escrever, { [weak self] in self?.visor.escrever() }) { diario.notice("atalho de teclado ocupado") }
         if !ligarAtalho() { mostrar("Outro programa já usa \(teclaOuvir?.texto ?? ""). Troque o atalho em Ajustes", dura: 8, fase: .erro) }
         janelaAjustes.aoSair = { [weak self] in guard let self, gravador != nil else { return }; largarAtalho(); DispatchQueue.main.async { self.janelaAjustes.atualizar(self.ajustes()) } }
-        if agir { agente.aquecer(); pedirPermissoes(); avisarFalta() }
+        if precisaPreparar { prepararMac() } else { comecarAOuvir() }
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
     }
 
@@ -111,15 +111,28 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         mostrar("Falta permitir \(f) para eu mexer na tela", dura: 600, fase: .erro, acao: "Permitir"); pedindoPermissao = true;
         return true
     }
-    /// O pedido é o que faz o Piloto aparecer nas listas dos Ajustes.
-    private func pedirPermissoes() {
-        if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
-        if !AXIsProcessTrusted() { AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+    /// Na primeira abertura tudo é pedido de uma vez, antes de ouvir. Quem já usava e tem as permissões não vê nada.
+    private let janelaPreparo = JanelaPreparo()
+    private var precisaPreparar: Bool {
+        let d = UserDefaults.standard; if d.string(forKey: "preparo") == "feito" { return false }
+        if d.string(forKey: "preparo") == nil, falta == nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { d.set("feito", forKey: "preparo"); return false }
+        return true
+    }
+    private func prepararMac() {
+        let d = UserDefaults.standard, primeira = d.string(forKey: "preparo") != "feito"; if primeira { d.set("andando", forKey: "preparo") }
+        // Na primeira vez "Fazer o que você pede" já vem ligado, à vista, para quem acabou de instalar decidir ali.
+        let e = Preparo(.deVerdade(primeira ? outros : SinalDosOutros()), agir: primeira ? d.object(forKey: "agir") as? Bool ?? true : agir)
+        e.aoEscolher = { d.set($0, forKey: "agir") }
+        janelaPreparo.abrir(e) { [weak self] a in
+            d.set("feito", forKey: "preparo"); guard let self else { return }; diario.notice("preparo fechado, falta=\(self.falta ?? "nada", privacy: .public)")
+            agir = a; d.set(a, forKey: "agir"); menu(); if primeira { comecarAOuvir() } else if agir { agente.aquecer() }
+        }
+    }
+    private func comecarAOuvir() {
+        escutar(true, som: false); if agir { agente.aquecer(); avisarFalta() }
     }
     @objc private func abrirPermissao() {
-        pedirPermissoes()
-        let p = falta == "Gravação de Tela" ? "Privacy_ScreenCapture" : "Privacy_Accessibility"
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(p)")!)
+        prepararMac()
     }
 
     /// Cada tarefa é um chat do Claude Code. O app do Claude só importa um chat parado e se põe na frente ao receber o link:
@@ -195,7 +208,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     @objc private func trocarModo() {
         agir.toggle(); UserDefaults.standard.set(agir, forKey: "agir"); menu()
-        if agir { agente.aquecer(); pedirPermissoes() }
+        if agir { agente.aquecer(); if falta != nil { prepararMac() } }
     }
     @objc private func abrirHistorico() { janelaHistorico.abrir(memoria, diario_) }
     private var gravarTudo: Bool { UserDefaults.standard.object(forKey: "gravarTudo") as? Bool ?? true }
@@ -324,7 +337,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if ligando { desistiu = false; return }; guard !ouvindo else { return }
         ligando = true; desistiu = false; let t0 = Date()
         Task {
-            guard await AVCaptureDevice.requestAccess(for: .audio) else { ligando = false; mostrar("Falta a permissão do Microfone"); return }
+            guard await AVCaptureDevice.requestAccess(for: .audio) else { ligando = false; mostrar("Falta a permissão do Microfone", dura: 600, fase: .erro, acao: "Permitir"); pedindoPermissao = true; return }
             Task { await cerebro.aquecer() }; await fechando?.value; let o = ouvido
             do {
                 try await abrirMicrofone(); ouvindo = true

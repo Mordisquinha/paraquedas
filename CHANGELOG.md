@@ -4,6 +4,13 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.22
+- **Todas as permissões são pedidas na primeira abertura**, numa tela só, com o motivo de cada uma. Ele só começa a ouvir depois dela.
+- A tela confere também se o Claude Code está instalado e com login, e baixa o português do ditado, que não vem em todo Mac.
+- Permissão recusada não trava as outras. Reabrir no meio volta ao mesmo ponto.
+- Em instalações novas, **Fazer o que você pede** já vem ligado, à vista nessa tela. Antes, ele começava só observando.
+- Ajustes ganhou **Permissões**. Quem já usava e tinha tudo liberado não vê a tela.
+
 ## 0.21.1
 - O pacote passou a incluir o texto completo da licença Apache 2.0 da voz Santa. O funcionamento é igual ao da 0.21.
 

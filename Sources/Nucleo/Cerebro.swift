@@ -39,6 +39,12 @@ public actor Cerebro {
 extension Cerebro {
     /// O Claude Code instalado pelo dono, com o login dele.
     nonisolated static var claude: String? { ["\(NSHomeDirectory())/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"].first(where: FileManager.default.isExecutableFile) }
+    nonisolated public static var instalado: Bool { claude != nil }
+    /// Pergunta ao próprio Claude Code se há login. Só lê sim ou não: a conta e o e-mail são descartados.
+    nonisolated public static func entrou() async -> Bool {
+        guard let bin = claude, let s = await Projetos.rodar(bin, ["auth", "status"], NSHomeDirectory()), let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any] else { return false }
+        return o["loggedIn"] as? Bool == true
+    }
 }
 
 final class Sessao: @unchecked Sendable {

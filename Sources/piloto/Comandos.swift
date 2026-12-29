@@ -49,6 +49,17 @@ import Nucleo
         case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, agir: true, voz: true, gravar: true, passo: false, rapida: false, eco: true, erros: 2, falta: a.count > 2 ? "Gravação de Tela" : nil, fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
+        case "permissoes": // <saida.txt>: o que este app já tem, sem pedir nada
+            let p = Porteiro.deVerdade(SinalDosOutros()); var l: [String] = []; for x in Permissao.allCases { l.append("\(x.nome): \(await p.ver(x))") }
+            try l.joined(separator: "\n").write(toFile: a[1], atomically: true, encoding: .utf8)
+        case "preparo": // <foto.png> <claude=semLogin,camera=negada,...|tudo> [permissao em curso]: o desenho da tela, sem pedir nada
+            let e = Preparo(Porteiro(ver: { _ in .falta }, pedir: { _ in }), agir: true, foraDoLugar: a.contains("fora")); let nomes: [String: Situacao] = ["ok": .ok, "falta": .falta, "negada": .negada, "semLogin": .semLogin]
+            for x in Permissao.allCases { e.estados[x] = a[2] == "tudo" ? .ok : .falta }
+            for x in a[2].split(separator: ",") { let y = x.split(separator: "=").map(String.init); if y.count == 2, let p = Permissao(rawValue: y[0]) { e.estados[p] = nomes[y[1]] } }
+            if a.count > 3, let p = Permissao(rawValue: a[3]) { e.atual = p }
+            let v = NSHostingView(rootView: VistaPreparo(e: e)); v.appearance = NSAppearance(named: .darkAqua)
+            let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
+            let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); print("altura", v.bounds.height)
         case "atalho": // <segundos>: registra ⌃⌥P e conta quantas vezes foi apertado
             var n = 0; print("registrou", Atalho.ligar(.ouvir, .ouvir) { n += 1; print("apertou", n) }); let t = Date().addingTimeInterval(Double(a[1])!)
             let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()
@@ -271,6 +282,23 @@ import Nucleo
         ver(Tecla.nome(35, "p") == "P" && Tecla.nome(49, " ") == "Espaço" && Tecla.nome(101, nil) == "F9" && Tecla.nome(53, "\u{1b}") == nil, "tecla tem nome")
         ver(NSSound(data: Toque.onda(ligou: true)).map { abs($0.duration - 0.17) < 0.01 } == true && Toque.onda(ligou: true) != Toque.onda(ligou: false), "som de ligar e de desligar")
         ver(!Atalho.doSistema(.ouvir), "o macOS não usa ⌃⌥P")
+        do { // a tela da primeira abertura, com um macOS de mentira
+            final class Mac { var e: [Permissao: Situacao] = [:], pedidas: [Permissao] = [], abertas = 0, juntas = 0, recusa: Set<Permissao> = [], nunca: Set<Permissao> = [], olhouClaude = 0 }
+            func novo(_ m: Mac) -> Preparo { Preparo(Porteiro(ver: { if $0 == .claude { m.olhouClaude += 1 }; return m.e[$0] ?? .falta }, pedir: { p in
+                m.pedidas.append(p); m.abertas += 1; m.juntas = max(m.juntas, m.abertas); try? await Task.sleep(for: .milliseconds(5)); m.abertas -= 1
+                if p.naLista { if !m.nunca.contains(p) { Task { try? await Task.sleep(for: .milliseconds(30)); m.e[p] = .ok } } } else { m.e[p] = m.recusa.contains(p) ? .negada : .ok } }), agir: true, foraDoLugar: false, passo: .milliseconds(5)) }
+            func espera(_ c: () -> Bool) async { for _ in 0..<200 where !c() { try? await Task.sleep(for: .milliseconds(10)) } }
+            let m = Mac(); m.e[.claude] = .ok; let p = novo(m); await p.olhar(); p.tudo(); await espera { p.pronto && p.atual == nil }
+            ver(p.pronto && m.pedidas == Permissao.allCases.filter { $0 != .claude } && m.juntas == 1, "primeira abertura: pede tudo, uma por vez e na ordem")
+            for _ in 0..<3 { await p.olhar() }; ver(m.olhouClaude == 1, "não fica consultando o Claude depois de pronto")
+            let n = Mac(); n.e = [.claude: .ok, .idioma: .ok, .microfone: .ok]; n.recusa = [.camera]; let q = novo(n); await q.olhar(); q.tudo(); await espera { q.atual == nil && q.estados[.tela] == .ok }
+            ver(!n.pedidas.contains(.microfone) && q.estados[.camera] == .negada && !q.pronto && q.basta, "não repete o que já tem; câmera recusada não trava o resto")
+            let k = Mac(); k.e = Dictionary(uniqueKeysWithValues: Permissao.allCases.map { ($0, .ok) }); k.e[.acessibilidade] = .falta; k.e[.tela] = .falta; k.nunca = [.acessibilidade, .tela]; let s = novo(k); await s.olhar(); s.tudo()
+            await espera { s.atual == .acessibilidade && !k.pedidas.isEmpty }; try await Task.sleep(for: .milliseconds(40)); let parada = k.pedidas == [.acessibilidade] && !s.reabrir; s.pular(); await espera { s.reabrir }
+            ver(parada && k.pedidas == [.acessibilidade, .tela] && s.reabrir && !s.basta, "espera a pessoa ligar na lista, deixa pular e oferece reabrir"); s.parar()
+            let c = Mac(); c.e = Dictionary(uniqueKeysWithValues: Permissao.allCases.map { ($0, .ok) }); c.e[.claude] = .semLogin; let z = novo(c); await z.olhar(); ver(!z.basta && z.faltam == [.claude], "sem login no Claude não diz que está pronto")
+            var escolha: Bool?; z.aoEscolher = { escolha = $0 }; z.agir = false; ver(escolha == false, "a escolha de agir é guardada na hora")
+        }
         ver(Maos.acharApp("notas") != nil, "acha Notas")
         ver(Maos.acharApp("aplicativo inexistente") == nil, "não inventa app")
         print(falhas == 0 ? "TUDO OK" : "\(falhas) FALHAS"); if falhas > 0 { exit(1) }

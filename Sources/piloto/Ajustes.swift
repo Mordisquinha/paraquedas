@@ -27,6 +27,7 @@ struct VistaAjustes: View {
                 chave("Ir passo a passo", "Mais devagar, para você acompanhar.", a.passo, .passo); risco
                 chave("Pensar menos e responder antes", "Usa o Sonnet no lugar do Opus.", a.rapida, .rapida); risco
                 chave("Mostrar o chat das tarefas no Claude", "Aparece ao vivo. A conversa fica também na sua conta do claude.ai.", a.vivo, .vivo); risco
+                acao("Permissões", "O que este Mac já liberou, e o que falta.", "Ver…", .permitir); risco
                 acao("Suas instruções", "Preferências que valem para todo pedido.", "Escrever…", .instrucoes)
             }
             grupo("Microfone e Histórico") {

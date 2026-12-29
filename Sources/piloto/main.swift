@@ -8,7 +8,7 @@ func recurso(_ nome: String = "decisor") -> String {
 /// Modelo da voz Santa: dentro do app, ou em Modelos/voz durante o desenvolvimento.
 let pastaVoz: URL? = [Bundle.main.resourceURL?.appendingPathComponent("voz"), URL(fileURLWithPath: "Modelos/voz")].compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("vocab_index.json").path) }
 /// O que o dono escreveu em "Minhas instruções": preferências que valem para todo pedido.
-let pastaDados = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Piloto")
+let pastaDados = ProcessInfo.processInfo.environment["PILOTO_DADOS"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Piloto")
 let arquivoInstrucoes = pastaDados.appendingPathComponent("instrucoes.md")
 /// Ensaio nunca escreve no histórico de verdade.
 let arquivoHistorico: URL = {

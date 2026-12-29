@@ -28,9 +28,14 @@ public final class Ouvido: @unchecked Sendable {
         return try await texto.trimmingCharacters(in: .whitespaces)
     }
 
+    /// O pacote de português da Apple. Num Mac novo ele não vem instalado, e sem ele não há transcrição.
+    public static func idiomaPronto() async -> Bool { await AssetInventory.status(forModules: [transcritor()]) == .installed }
+    public static func baixarIdioma() async throws { if let r = try await AssetInventory.assetInstallationRequest(supporting: [transcritor()]) { try await r.downloadAndInstall() } }
+
     /// `limpo`: tira o som do próprio Mac com o cancelador daqui, sem mexer no volume dos outros apps.
     /// `semEco`: o recurso do macOS, que baixa o microfone de todos; só para comparar.
     public func ouvir(semEco: Bool = false, limpo: Bool = true, _ aoOuvir: @escaping @Sendable (Trecho) -> Void) async throws {
+        if await !Self.idiomaPronto() { try await Self.baixarIdioma() }
         try await AssetInventory.reserve(locale: Locale(identifier: "pt_BR"))
         let t = Self.transcritor(), a = SpeechAnalyzer(modules: [t])
         guard let formato = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else { throw CocoaError(.featureUnsupported) }
