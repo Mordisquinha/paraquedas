@@ -29,7 +29,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
 
     func applicationDidFinishLaunching(_ n: Notification) {
         Maos.prepararCatalogo()
-        visor.aoAgir = { [weak self] in self?.confirmar() }; visor.aoParar = { [weak self] in self?.interromper() }; visor.aoEnviar = { [weak self] in self?.pedir($0) }
+        visor.aoAgir = { [weak self] in self?.confirmar() }; visor.aoParar = { [weak self] in guard let self else { return }; if tarefa == nil, resposta == nil, let a = atualizacao { a.cancel() } else { interromper() } }; visor.aoEnviar = { [weak self] in self?.pedir($0) }
         Maos.aoClicar = { [weak self] in self?.visor.atravessar($0); self?.cartoes.atravessar($0) }
         cartoes.aoParar = { [weak self] in self?.encerrarFundo($0) }; cartoes.aoVer = { [weak self] id in guard let self, let c = cartoes.e.v.first(where: { $0.id == id })?.item.chat, let t = projetos.tarefas.first(where: { $0.id == c }) else { return }; verResultado(t) }; cartoes.aoChat = { [weak self] in self?.irAoChat($0) }
         agente.aoMirar = { [weak self] ds, fica in self?.marcar(); self?.anel.marcar(ds, fica: fica) }
@@ -58,6 +58,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if !ligarAtalho() { mostrar("Outro programa já usa \(teclaOuvir?.texto ?? ""). Troque o atalho em Ajustes", dura: 8, fase: .erro) }
         janelaAjustes.aoSair = { [weak self] in guard let self, gravador != nil else { return }; largarAtalho(); DispatchQueue.main.async { self.janelaAjustes.atualizar(self.ajustes()) } }
         if precisaPreparar { prepararMac() } else { comecarAOuvir() }
+        contarNovidade(); vigiarVersao()
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
     }
 
@@ -119,14 +120,62 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         return true
     }
     private func prepararMac() {
-        let d = UserDefaults.standard, primeira = d.string(forKey: "preparo") != "feito"; if primeira { d.set("andando", forKey: "preparo") }
-        janelaPreparo.abrir(Preparo(.deVerdade(primeira ? outros : SinalDosOutros()))) { [weak self] in
+        let d = UserDefaults.standard, primeira = d.string(forKey: "preparo") != "feito"; if primeira { d.set("andando", forKey: "preparo"); if d.object(forKey: "chatAoVivo") == nil { d.set(true, forKey: "chatAoVivo") } } // a tela conta, e Ajustes desliga
+        janelaPreparo.abrir(Preparo(.deVerdade(primeira ? outros : SinalDosOutros())), sozinha: primeira) { [weak self] in
             d.set("feito", forKey: "preparo"); guard let self else { return }; diario.notice("preparo fechado, falta=\(self.falta ?? "nada", privacy: .public)")
             menu(); if primeira { comecarAOuvir() } else { agente.aquecer() }
         }
     }
     private func comecarAOuvir() {
-        escutar(true, som: false); agente.aquecer(); avisarFalta()
+        escutar(true, som: false); agente.aquecer(); if !avisarFalta() { Task { await conferirClaude() } }
+    }
+    private var avisouClaude = Date.distantPast
+    /// Sem o Claude ele ouviria e não faria nada, calado. Avisa ao abrir e quando uma decisão se perde, no máximo a cada 5 min.
+    private func conferirClaude() async {
+        guard Date().timeIntervalSince(avisouClaude) > 300 else { return }; let s = await Porteiro.claude(); guard s != .ok else { return }
+        avisouClaude = Date(); diario.error("claude indisponível: \(String(describing: s), privacy: .public)")
+        mostrar(s == .semLogin ? "Falta entrar na sua conta do Claude" : s == .semCodigo ? "Falta o Claude Code no app do Claude" : "Não achei o Claude neste Mac, e preciso dele", dura: 600, fase: .erro, acao: "Resolver"); pedindoPermissao = true
+    }
+    // MARK: versão nova
+    private var nova: Atualizador.Nova?, atualizacao: Task<Void, Never>?, vigiaVersao: Task<Void, Never>?
+    private var quieto: Bool { tarefa == nil && resposta == nil && pendente == nil && aoConfirmar == nil && !pedindoPermissao && !visor.e.escrevendo && !janelaPreparo.aberta && !Reuniao.emCurso() }
+    /// Olha o GitHub ao abrir e a cada 6 horas.
+    private func vigiarVersao() {
+        vigiaVersao = Task { try? await Task.sleep(for: .seconds(8)); while !Task.isCancelled { await procurarVersao(); try? await Task.sleep(for: .seconds(6 * 3600)) } }
+    }
+    private func procurarVersao(pedida: Bool = false) async {
+        guard atualizacao == nil else { return }
+        do { nova = try await Atualizador.procurar(atual: Self.versao); menu() } catch { diario.error("não consultei a versão"); if pedida { mostrar("Não consegui consultar o GitHub agora", dura: 5, fase: .erro) }; return }
+        guard let n = nova else { if pedida { mostrar("Você já tem a mais nova, a \(Self.versao)", dura: 4) }; return }
+        diario.notice("versão nova \(n.versao, privacy: .public)")
+        // Um aviso por dia, fora de reunião e sem atropelar um pedido. O item no menu fica até atualizar.
+        let d = UserDefaults.standard, hoje = n.versao + Date().formatted(.iso8601.year().month().day()); if !pedida { guard d.string(forKey: "avisoVersao") != hoje else { return }; while !quieto { try? await Task.sleep(for: .seconds(5)); if Task.isCancelled { return } } }
+        d.set(hoje, forKey: "avisoVersao"); mostrar("Saiu a versão \(n.versao) do Paraquedas", dura: 40, acao: "Atualizar"); aoConfirmar = { [weak self] in self?.atualizar() }
+        if ProcessInfo.processInfo.environment["PILOTO_ATUALIZAR"] != nil { try? await Task.sleep(for: .seconds(2)); confirmar() }
+    }
+    @objc private func atualizar() {
+        guard let n = nova, atualizacao == nil else { return }; let app = Bundle.main.bundleURL
+        guard let r = Atualizador.requisitoDeste(), !app.path.contains("/AppTranslocation/") else { naoAtualizou("mova o Paraquedas para Aplicativos e abra de lá"); return }
+        atualizacao = Task {
+            defer { atualizacao = nil; menu() }
+            do {
+                mostrar("Baixando a versão \(n.versao)", dura: 3600, fase: .agindo)
+                let novo = try await Atualizador.baixar(n, para: app, requisito: r) { p in Task { @MainActor [weak self] in guard let self, atualizacao != nil, quieto else { return }; mostrar(p < 1 ? "Baixando a versão \(n.versao): \(Int(p * 100))%" : "Conferindo a versão \(n.versao)", dura: 3600, fase: .agindo) } }
+                while tarefa != nil || resposta != nil { try await Task.sleep(for: .seconds(1)) } // não corta um pedido no meio
+                let antigo = try Atualizador.trocar(app, por: novo); diario.notice("trocou para \(n.versao, privacy: .public)"); UserDefaults.standard.set(Self.versao, forKey: "versaoAnterior"); UserDefaults.standard.set(antigo.path, forKey: "appAnterior")
+                do { let c = NSWorkspace.OpenConfiguration(); c.createsNewApplicationInstance = true; _ = try await NSWorkspace.shared.openApplication(at: app, configuration: c) } // a nova encerra esta
+                catch { let f = FileManager.default; try? f.moveItem(at: app, to: antigo.deletingLastPathComponent().appendingPathComponent("recusada.app")); try? f.moveItem(at: antigo, to: app); throw error }
+            } catch { if Task.isCancelled || (error as? URLError)?.code == .cancelled { mostrar("Atualização cancelada", dura: 4) } else { diario.error("não atualizou: \(error, privacy: .public)"); naoAtualizou(error.localizedDescription) } }
+        }
+        menu()
+    }
+    private func naoAtualizou(_ s: String) { mostrar("Não atualizei: \(s)", dura: 30, fase: .erro, acao: "Baixar no site"); aoConfirmar = { NSWorkspace.shared.open(Atualizador.pagina) } }
+    /// Logo depois de atualizar, diz que deu certo.
+    private func contarNovidade() {
+        let d = UserDefaults.standard; guard let a = d.string(forKey: "versaoAnterior") else { return }; d.removeObject(forKey: "versaoAnterior")
+        // A cópia antiga ficou na pasta provisória que o próprio atualizador criou; 300 MB que já não servem.
+        if let p = d.string(forKey: "appAnterior"), p.contains("/TemporaryItems/NSIRD_"), p.hasSuffix("/aberto/anterior.app"), Atualizador.maior(Self.versao, que: a) { Task { try? await Task.sleep(for: .seconds(10)); try? FileManager.default.removeItem(at: URL(fileURLWithPath: p).deletingLastPathComponent().deletingLastPathComponent()) } }; d.removeObject(forKey: "appAnterior")
+        if Atualizador.maior(Self.versao, que: a) { diario.notice("atualizado de \(a, privacy: .public)"); Task { try? await Task.sleep(for: .seconds(4)); if self.quieto { self.mostrar("Atualizado para a versão \(Self.versao)", dura: 12, acao: "O que mudou"); self.aoConfirmar = { NSWorkspace.shared.open(Atualizador.pagina) } } } }
     }
     @objc private func abrirPermissao() {
         prepararMac()
@@ -134,12 +183,13 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
 
     /// Cada tarefa é um chat do Claude Code. O app do Claude só importa um chat parado e se põe na frente ao receber o link:
     /// por isso o chat só abre quando você pede. Com o chat ao vivo ligado, ele já está na lista do Claude durante o trabalho.
-    private static let claude = "com.anthropic.claudefordesktop"
     private func mostrarChat(_ x: Tarefa) async {
         if roteiro != nil { print("   [chat] \(x.nome)"); return }
         let vivo = Projetos.linkVivo(x.remoto)
         if vivo == nil, x.estado == .andando, x.mostrado != true { cartoes.abrir(chat: x.id); return }
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.claude), let u = vivo ?? Projetos.link(x.id, mostrado: x.mostrado == true) else { diario.notice("sem o app do Claude"); return }
+        guard let app = Porteiro.appDoClaude else { // sem o app, o chat ao vivo abre no navegador
+            diario.notice("sem o app do Claude"); if vivo != nil, let r = x.remoto.flatMap(URL.init(string:)) { NSWorkspace.shared.open(r) } else { mostrar("Instale o app do Claude para ver este chat", dura: 6, fase: .erro) }; return }
+        guard let u = vivo ?? Projetos.link(x.id, mostrado: x.mostrado == true) else { return }
         let c = NSWorkspace.OpenConfiguration(); c.activates = true
         guard (try? await NSWorkspace.shared.open([u], withApplicationAt: app, configuration: c)) != nil else { diario.error("não abriu o chat"); return }
         if vivo == nil { projetos.foiMostrada(x.id) }; diario.notice("abriu chat")
@@ -170,6 +220,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     /// Só o que se usa no dia a dia. O resto mora em Ajustes.
     func linhas() -> [NSMenuItem] {
         var v: [NSMenuItem] = []
+        if let n = nova { v += [linha(atualizacao == nil ? "Atualizar para a \(n.versao)" : "Atualizando para a \(n.versao)…", "arrow.down.circle", atualizacao == nil ? #selector(atualizar) : nil), .separator()] }
         if let f = falta { v += [linha("Permitir \(f)…", "exclamationmark.triangle", #selector(abrirPermissao)), .separator()] }
         for f in fundo.itens {
             let i = linha(String(f.titulo.prefix(44)), "circle.dotted", filhos: [linha("Parar", nil, #selector(pararFundo(_:)), f.id)])
@@ -200,7 +251,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func ajustes() -> Ajustes {
         Ajustes(versao: Self.versao, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, rapida: modeloAgente() == .rapido, eco: semEco, vivo: UserDefaults.standard.bool(forKey: "chatAoVivo"), erros: erros, falta: falta, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
                 fazer: { [weak self] a in guard let self else { return nil }
-                    switch a { case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .rapida: trocarInteligencia(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
+                    switch a { case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .rapida: trocarInteligencia(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .versao: Task { await self.procurarVersao(pedida: true) }; case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
                     return ajustes() })
     }
     @objc private func abrirHistorico() { janelaHistorico.abrir(memoria, diario_) }
@@ -480,7 +531,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if gravarTudo, let foto, agora.timeIntervalSince(ultimaVista) > 10 { ultimaVista = agora; Task { if let t = await foto.value { Testemunho.aoVer(.tela, t.jpeg, t.app, t.titulo) } } }
         var lida = try? await cerebro.decidir(c)
         if lida == nil, !Task.isCancelled { diario.error("decisao falhou; tentando de novo"); lida = try? await cerebro.decidir(c) }
-        guard let d = lida, await assentou() else { if lida == nil, !Task.isCancelled { diario.error("decisao perdida") }; foto?.cancel(); return }
+        guard let d = lida, await assentou() else { if lida == nil, !Task.isCancelled { diario.error("decisao perdida"); await conferirClaude() }; foto?.cancel(); return }
         diario.notice("decisao confianca=\(d.confianca, privacy: .public) acao=\(d.acao, privacy: .public) simples=\(d.simples == true, privacy: .public) segundos=\(Date().timeIntervalSince(agora), privacy: .public) junta=\(d.junta ?? 0, privacy: .public) reuniao=\(reuniao, privacy: .public)")
         var v = Politica.julgar(d); if semSinal, reuniao, v == .agir { v = .sugerir }
         // Em reunião, dúvida sobre quem falou pesa mais quando a ação não tem volta.
@@ -561,15 +612,16 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     private var pergunta: UUID?
     @objc private func confirmar() {
+        if let f = aoConfirmar { aoConfirmar = nil; visor.recolher(ouvindo: ouvindo); f(); return }
         if pedindoPermissao { visor.recolher(ouvindo: ouvindo); pedindoPermissao = false; abrirPermissao(); return }
         if resposta != nil { responder(true); return }
         guard let d = pendente else { return }; let f = falaPendente; pendente = nil; comecar(d, f, nil)
     }
 
-    private var falaPendente = ""
+    private var falaPendente = "", aoConfirmar: (() -> Void)?
     private func mostrar(_ s: String, _ d: Decisao? = nil, _ fala: String = "", dura: Double? = nil, fase: EstadoVisor.Fase? = nil, acao: String? = nil) {
         if roteiro != nil { print("   [aviso] \(s)") }
-        pedindoPermissao = false; pendente = d; falaPendente = fala; if !fala.isEmpty { visor.e.ouvi = fala }
+        pedindoPermissao = false; aoConfirmar = nil; pendente = d; falaPendente = fala; if !fala.isEmpty { visor.e.ouvi = fala }
         let f = fase ?? (d != nil ? .pergunta : .pronto)
         visor.mostrar(s, fase: f, acao: acao ?? (d == nil ? nil : "Fazer")); sumir?.cancel()
         let tempo = dura ?? (d != nil ? 7 : f == .agindo ? 60 : 3)

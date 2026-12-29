@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.23 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.24 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -41,7 +41,8 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 - **O botão "–" guarda os cartões** numa aba pequena no canto da tela, só com os anéis. Clique nela para voltar.
 - **Ao terminar, ele só avisa** e pergunta se você quer ver. O resultado espera no cartão e em **Tarefas**, no menu.
 - **Cada tarefa tem o seu chat no Claude Code**, e voltar ao assunto continua no mesmo chat.
-- **O chat pode aparecer ao vivo no Claude.** Vem desligado; ligue em **Ajustes, Mostrar o chat das tarefas no Claude** e leia antes [o que isso expõe](docs/PRIVACIDADE.md#o-chat-ao-vivo-abre-uma-porta-para-a-tarefa).
+- **O chat aparece ao vivo no app do Claude.** Em instalações novas já vem ligado. Leia [o que isso expõe](docs/PRIVACIDADE.md#o-chat-ao-vivo-abre-uma-porta-para-a-tarefa); para desligar, vá em **Ajustes**.
+- **Versão nova chega com um clique.** Ele procura no GitHub ao abrir e a cada 6 horas, avisa e, em **Atualizar**, baixa, confere a assinatura, troca e reabre. As permissões ficam.
 
 ## Um Claude decide se é com ele; outro faz
 **Em palavras simples:** o Mac transforma a sua fala em texto. Um primeiro Claude lê e responde só uma coisa: era comigo? Se era, um segundo olha a janela, escolhe um passo de cada vez e confere o resultado antes de dizer que terminou.
@@ -61,11 +62,13 @@ As falas foram escritas por IA, e parte já era conhecida no ajuste: **leia como
 ## Instale em três passos
 1. **Baixe** pelo botão acima, abra o `.zip` e arraste o Paraquedas para Aplicativos.
 2. **Libere a primeira abertura.** O app não tem a notarização da Apple, então o macOS deve bloquear. Vá em Ajustes do Sistema > Privacidade e Segurança e clique em **Abrir Mesmo Assim**.
-3. **Clique em Permitir tudo.** Na primeira abertura, uma tela pede tudo de uma vez, antes de começar a ouvir. O macOS pergunta uma por uma; Acessibilidade e Gravação de Tela você liga na lista dos Ajustes, e no fim ele pode pedir para reabrir.
+3. **Clique em Permitir tudo.** Na primeira abertura, uma tela pede tudo de uma vez, antes de começar a ouvir. Ela acha o Claude deste Mac, inclusive o que vem dentro do app, e diz o que falta se ele não estiver instalado ou sem login. O macOS pergunta uma por uma; Acessibilidade e Gravação de Tela você liga na lista dos Ajustes, e no fim ele pode pedir para reabrir.
 
 <p align="center"><img src="docs/imagens/preparo.png" width="380" alt="Tela da primeira abertura, com cada permissão, o motivo e o botão Permitir tudo"></p>
 
 Depois disso, é só falar: ele faz o que você pede, e **Esc** interrompe. Câmera, som do Mac e pastas são opcionais. Para rever depois: **Ajustes > Permissões**.
+
+**Vem da 0.23 ou de antes?** Baixe mais esta vez à mão: aquelas versões ainda não sabiam se atualizar.
 
 No Windows, os passos são outros e nada foi testado num PC: veja [Windows](docs/WINDOWS.md).
 

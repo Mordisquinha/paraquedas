@@ -258,9 +258,9 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
               let c = await rodar("/usr/bin/git", ["commit-tree", t, "-p", "HEAD", "-m", "Antes do pedido por voz"], pasta, e), await rodar("/usr/bin/git", ["update-ref", ref, c], pasta) != nil else { return nil }
         return ref
     }
-    nonisolated static func rodar(_ bin: String, _ a: [String], _ pasta: String, _ mais: [String: String] = [:]) async -> String? {
+    nonisolated static func rodar(_ bin: String, _ a: [String], _ pasta: String, _ mais: [String: String] = [:], mesmoComErro: Bool = false) async -> String? {
         await Task.detached { let p = Process(), s = Pipe(); p.executableURL = URL(fileURLWithPath: bin); p.arguments = a; p.currentDirectoryURL = URL(fileURLWithPath: pasta); p.environment = ProcessInfo.processInfo.environment.merging(mais) { $1 }; p.standardOutput = s; p.standardError = FileHandle.nullDevice
-            guard (try? p.run()) != nil else { return nil }; let d = s.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit(); return p.terminationStatus == 0 ? String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : nil }.value
+            guard (try? p.run()) != nil else { return nil }; let d = s.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit(); return p.terminationStatus == 0 || mesmoComErro ? String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : nil }.value
     }
 }
 
@@ -283,7 +283,7 @@ final class Codigo: @unchecked Sendable {
     /// Um app aberto pelo Finder não herda o PATH do terminal: sem isto faltariam git, node, gh.
     static func ambiente() -> [String: String] {
         var e = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") && !$0.key.hasPrefix("CLAUDE") }
-        let casa = NSHomeDirectory(); e["PATH"] = ["\(casa)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", e["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"].joined(separator: ":"); return e
+        let casa = NSHomeDirectory(); e["PATH"] = [Cerebro.claude.map { ($0 as NSString).deletingLastPathComponent } ?? "", "\(casa)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", e["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"].filter { !$0.isEmpty }.joined(separator: ":"); return e
     }
     func fazer(_ pedido: String, limite: Double, _ avisar: @escaping @MainActor (Andamento) -> Void) async throws -> (texto: String, sessao: String) {
         // O Controle Remoto entra antes do pedido, para o chat já nascer com ele. Se for recusado, a tarefa segue do mesmo jeito.

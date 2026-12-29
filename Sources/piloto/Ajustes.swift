@@ -4,7 +4,7 @@ import Nucleo
 
 /// O que se escolhe uma vez e se esquece. Fica fora do menu para o menu ficar curto.
 @MainActor struct Ajustes {
-    enum Acao { case voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir, atalho, vivo }
+    enum Acao { case voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir, atalho, vivo, versao }
     var versao: String, voz: Bool, gravar: Bool, passo: Bool, rapida: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
     /// O que o botão do atalho mostra, e a explicação embaixo.
     var atalho = Tecla.ouvir.texto, gravando = false, recado: String?
@@ -15,22 +15,23 @@ import Nucleo
 struct VistaAjustes: View {
     @State var a: Ajustes
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
                 Image(nsImage: NSApp?.applicationIconImage ?? NSImage()).resizable().frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 2) { Text(Marca.nome).font(.system(size: 20, weight: .semibold)); Text("Versão \(a.versao)").font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)) }
-            }.accessibilityElement(children: .combine)
+                VStack(alignment: .leading, spacing: 2) { Text(Marca.nome).font(.system(size: 20, weight: .semibold)); Text("Versão \(a.versao)").font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)) }.accessibilityElement(children: .combine)
+                Spacer(); botao("Procurar atualização", .versao)
+            }
             if let f = a.falta { HStack { Text("Falta permitir \(f) para ele mexer na tela.").font(.system(size: 13)); Spacer(); botao("Permitir…", .permitir) }.padding(14).background(Tinta.coral.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous)) }
             grupo("Como ele age") {
                 chave("Responder em voz alta", "Em reunião a resposta fica só na tela.", a.voz, .voz); risco
                 chave("Ir passo a passo", "Mais devagar, para você acompanhar.", a.passo, .passo); risco
                 chave("Pensar menos e responder antes", "Usa o Sonnet no lugar do Opus.", a.rapida, .rapida); risco
-                chave("Mostrar o chat das tarefas no Claude", "Aparece ao vivo. A conversa fica também na sua conta do claude.ai.", a.vivo, .vivo); risco
+                chave("Mostrar o chat das tarefas no Claude", "Ao vivo. A conversa fica também na sua conta.", a.vivo, .vivo); risco
                 acao("Permissões", "O que este Mac já liberou, e o que falta.", "Ver…", .permitir); risco
                 acao("Suas instruções", "Preferências que valem para todo pedido.", "Escrever…", .instrucoes)
             }
             grupo("Microfone e Histórico") {
-                HStack { textos("Atalho para ligar e desligar a escuta", a.gravando ? "Aperte as teclas. Esc desiste; ⌫ deixa sem atalho." : a.recado ?? "Vale em qualquer app. Desligar fecha o microfone."); Spacer(); botao(a.gravando ? "Aperte…" : a.atalho, .atalho).accessibilityLabel(a.gravando ? "Aperte as teclas do novo atalho" : "Atalho da escuta: \(a.atalho). Trocar") }.padding(.horizontal, 14).padding(.vertical, 10); risco
+                HStack { textos("Atalho para ligar e desligar a escuta", a.gravando ? "Aperte as teclas. Esc desiste; ⌫ deixa sem atalho." : a.recado ?? "Vale em qualquer app. Desligar fecha o microfone."); Spacer(); botao(a.gravando ? "Aperte…" : a.atalho, .atalho).accessibilityLabel(a.gravando ? "Aperte as teclas do novo atalho" : "Atalho da escuta: \(a.atalho). Trocar") }.padding(.horizontal, 14).padding(.vertical, 6); risco
                 chave("Ignorar o som do próprio Mac", "Tira do microfone os vídeos, a música e os colegas.", a.eco, .eco); risco
                 chave("Guardar conversas, áudios e telas", "Ficam só neste Mac.", a.gravar, .gravar); risco
                 acao("Testar o microfone", "Mostra na tela o que ele escuta por 20 segundos.", "Testar", .testar); risco
@@ -38,7 +39,7 @@ struct VistaAjustes: View {
             }
             Text("Para escrever um pedido em vez de falar, aperte ⌃⌥Espaço ou clique na cápsula no alto da tela.").font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 26).frame(width: 520).foregroundStyle(.white)
+        .padding(.horizontal, 28).padding(.top, 34).padding(.bottom, 26).frame(width: 520).foregroundStyle(.white)
         .background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill().opacity(0.35)).clipped().ignoresSafeArea() }
         .tint(Tinta.lilas)
     }
@@ -51,9 +52,9 @@ struct VistaAjustes: View {
     }
     private func textos(_ t: String, _ s: String) -> some View { VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 14)); Text(s).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)) } }
     private func chave(_ t: String, _ s: String, _ v: Bool, _ x: Ajustes.Acao) -> some View {
-        Toggle(isOn: Binding(get: { v }, set: { _ in if let n = a.fazer(x) { a = n } })) { textos(t, s).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).padding(.horizontal, 14).padding(.vertical, 10)
+        Toggle(isOn: Binding(get: { v }, set: { _ in if let n = a.fazer(x) { a = n } })) { textos(t, s).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).padding(.horizontal, 14).padding(.vertical, 6)
     }
-    private func acao(_ t: String, _ s: String, _ b: String, _ x: Ajustes.Acao) -> some View { HStack { textos(t, s); Spacer(); botao(b, x).accessibilityLabel("\(t): \(b)") }.padding(.horizontal, 14).padding(.vertical, 10) }
+    private func acao(_ t: String, _ s: String, _ b: String, _ x: Ajustes.Acao) -> some View { HStack { textos(t, s); Spacer(); botao(b, x).accessibilityLabel("\(t): \(b)") }.padding(.horizontal, 14).padding(.vertical, 6) }
     private func botao(_ b: String, _ x: Ajustes.Acao) -> some View { Button(b) { if let n = a.fazer(x) { a = n } } }
 }
 

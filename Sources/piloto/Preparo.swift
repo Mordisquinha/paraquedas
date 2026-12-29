@@ -7,9 +7,9 @@ import Nucleo
 enum Permissao: String, CaseIterable, Identifiable {
     case claude, idioma, microfone, som, camera, pastas, acessibilidade, tela
     var id: String { rawValue }
-    var nome: String { switch self { case .claude: "Claude Code"; case .idioma: "Português no ditado"; case .microfone: "Microfone"; case .som: "Som do Mac"; case .camera: "Câmera"; case .pastas: "Mesa, Documentos e Downloads"; case .acessibilidade: "Acessibilidade"; case .tela: "Gravação de Tela" } }
+    var nome: String { switch self { case .claude: "Claude"; case .idioma: "Português no ditado"; case .microfone: "Microfone"; case .som: "Som do Mac"; case .camera: "Câmera"; case .pastas: "Mesa, Documentos e Downloads"; case .acessibilidade: "Acessibilidade"; case .tela: "Gravação de Tela" } }
     var motivo: String { switch self {
-        case .claude: "É quem entende e decide, com a sua conta."
+        case .claude: "É quem entende e faz, com a sua conta."
         case .idioma: "A Apple baixa uma vez. A transcrição acontece neste Mac."
         case .microfone: "Para ouvir você."
         case .som: "Para não confundir vídeos e colegas com a sua voz."
@@ -23,7 +23,7 @@ enum Permissao: String, CaseIterable, Identifiable {
     /// Só o dono liga, na lista dos Ajustes do Sistema.
     var naLista: Bool { self == .acessibilidade || self == .tela }
 }
-enum Situacao: Equatable { case ok, falta, negada, semLogin }
+enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
 
 /// O que o macOS responde. Separado para o autoteste passar por todos os casos sem pedir nada.
 @MainActor struct Porteiro {
@@ -45,7 +45,11 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin }
             }
         }, pedir: { p in
             switch p {
-            case .claude: NSWorkspace.shared.open(Cerebro.instalado ? URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app") : URL(string: "https://claude.com/claude-code")!)
+            case .claude:
+                switch await claude() { case .ok: break
+                case .semLogin: if let u = Cerebro.roteiroDeLogin() { NSWorkspace.shared.open(u) }
+                case .semCodigo: if let a = appDoClaude { NSWorkspace.shared.open(a) }
+                default: NSWorkspace.shared.open(URL(string: "https://claude.com/download")!) }
             case .idioma: do { try await Ouvido.baixarIdioma() } catch { NSLog("Idioma do ditado: \(error)") }
             case .microfone: if midia(.audio) == .negada { ajustes("Privacy_Microphone") } else { _ = await AVCaptureDevice.requestAccess(for: .audio) }
             case .camera: if midia(.video) == .negada { ajustes("Privacy_Camera") } else { _ = await AVCaptureDevice.requestAccess(for: .video) }
@@ -70,7 +74,8 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin }
         guard let h = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_LAZY), let s = dlsym(h, "TCCAccessPreflight") else { return nil }
         switch unsafeBitCast(s, to: F.self)("kTCCServiceAudioCapture" as CFString, nil) { case 0: return .ok; case 1: return .negada; default: return .falta }
     }
-    private static func claude() async -> Situacao { guard Cerebro.instalado else { return .falta }; return await Cerebro.entrou() ? .ok : .semLogin }
+    static var appDoClaude: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") }
+    static func claude() async -> Situacao { switch await Cerebro.situacao(app: appDoClaude != nil) { case .pronto: .ok; case .semLogin: .semLogin; case .semCodigo: .semCodigo; case .ausente: .falta } }
 }
 
 @MainActor final class Preparo: ObservableObject {
@@ -89,7 +94,8 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin }
     /// O Claude só é consultado até responder que está pronto: cada consulta abre um processo.
     func olhar() async { for p in Permissao.allCases where !(p == .claude && (estados[p] == .ok || atual == p)) { let s = await porteiro.ver(p); if estados[p] != s { estados[p] = s } } }
 
-    func tudo() { trabalho?.cancel(); trabalho = Task { for p in Permissao.allCases where p != .claude && estados[p] != .ok { await uma(p); if Task.isCancelled { return } }; atual = nil } }
+    /// Instalar o Claude é com a pessoa; entrar na conta já faz parte do "Permitir tudo".
+    func tudo() { trabalho?.cancel(); trabalho = Task { for p in Permissao.allCases where estados[p] != .ok && (p != .claude || estados[p] == .semLogin) { await uma(p); if Task.isCancelled { return } }; atual = nil } }
     func so(_ p: Permissao) { trabalho?.cancel(); trabalho = Task { await uma(p); if !Task.isCancelled { atual = nil } } }
     func pular() { pulou = true }
     func parar() { trabalho?.cancel(); atual = nil }
@@ -114,7 +120,7 @@ struct VistaPreparo: View {
             if !e.foraDoLugar {
             VStack(spacing: 0) { ForEach(Permissao.allCases) { p in linha(p); if p != .tela { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 50) } } }
                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Text("Ele faz o que você pede, e Esc interrompe. O áudio não sai deste Mac. O texto do que o microfone capta vai ao Claude enquanto ele ouve, e a imagem da janela vai junto dos pedidos.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
+            Text("Ele faz o que você pede, e Esc interrompe. Projetos viram chats no app do Claude e ficam na sua conta; dá para desligar em Ajustes.\n\nO áudio não sai deste Mac. O texto do que o microfone capta vai ao Claude enquanto ele ouve, e a imagem da janela vai junto dos pedidos.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
                 if !e.pronto, !e.foraDoLugar { botao(e.basta ? "Começar sem o resto" : "Agora não", false, comecar) }
@@ -142,12 +148,13 @@ struct VistaPreparo: View {
             else if s != nil { Button(rotulo(p, s)) { e.so(p) }.accessibilityLabel("\(p.nome): \(rotulo(p, s))") }
         }.padding(.horizontal, 14).padding(.vertical, 7)
     }
-    private func rotulo(_ p: Permissao, _ s: Situacao?) -> String { switch (p, s) { case (.claude, .semLogin): "Abrir Terminal"; case (.claude, _): "Como instalar"; case (.idioma, _): "Baixar"; case (_, .negada): "Abrir Ajustes"; default: "Permitir" } }
+    private func rotulo(_ p: Permissao, _ s: Situacao?) -> String { switch (p, s) { case (.claude, .semLogin): "Entrar"; case (.claude, .semCodigo): "Abrir Claude"; case (.claude, _): "Baixar"; case (.idioma, _): "Baixar"; case (_, .negada): "Abrir Ajustes"; default: "Permitir" } }
     private func aviso(_ p: Permissao, _ s: Situacao?) -> String? {
         switch (p, s) {
         case (_, .ok), (_, nil): nil
-        case (.claude, .semLogin): "Falta entrar: no Terminal, digite claude e siga o login."
-        case (.claude, _): "Não achei neste Mac. Instale e volte aqui."
+        case (.claude, .semLogin): "Falta entrar na sua conta."
+        case (.claude, .semCodigo): "O app está aqui. Abra a aba Code nele e comece um chat."
+        case (.claude, _): "Não achei neste Mac, e sem ele não funciona. Baixe e entre."
         case (.tela, _) where e.reabrir: "Ligou o Paraquedas na lista? Reabra para valer."
         case (_, _) where e.atual == p && p.naLista: "Ligue o Paraquedas na lista dos Ajustes do Sistema."
         case (_, .negada): "Foi recusada. Só dá para ligar nos Ajustes do Sistema."
@@ -161,7 +168,7 @@ struct VistaPreparo: View {
 @MainActor final class JanelaPreparo: NSObject, NSWindowDelegate {
     private var janela: NSWindow?, e: Preparo?, vigia: Task<Void, Never>?, fim: () -> Void = {}
     var aberta: Bool { janela?.isVisible == true }
-    func abrir(_ e: Preparo, _ fim: @escaping () -> Void) {
+    func abrir(_ e: Preparo, sozinha: Bool = false, _ fim: @escaping () -> Void) {
         if aberta { NSApp.activate(ignoringOtherApps: true); janela?.makeKeyAndOrderFront(nil); return }
         self.e = e; self.fim = fim
         let v = NSHostingView(rootView: VistaPreparo(e: e, comecar: { [weak self] in self?.janela?.close() }, reabrir: { Self.reabrir() }))
@@ -171,7 +178,9 @@ struct VistaPreparo: View {
         NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
         // Quem liga na lista dos Ajustes volta e já vê a marca, sem apertar nada; e a janela volta para a frente.
         vigia = Task { [weak self] in var antes = 99
-            while !Task.isCancelled { await e.olhar(); let n = e.faltam.count; if n < antes, antes != 99, self?.janela?.isKeyWindow == false { NSApp.activate(ignoringOtherApps: true) }; antes = n; try? await Task.sleep(for: .seconds(e.estados[.claude] == .ok ? 2 : 4)) } }
+            while !Task.isCancelled { await e.olhar(); let n = e.faltam.count; if n < antes, antes != 99, self?.janela?.isKeyWindow == false { NSApp.activate(ignoringOtherApps: true) }; antes = n
+                if sozinha, e.pronto { try? await Task.sleep(for: .seconds(1.5)); if !Task.isCancelled { self?.janela?.close() }; return }
+                try? await Task.sleep(for: .seconds(e.estados[.claude] == .ok ? 2 : 4)) } }
     }
     func windowWillClose(_ n: Notification) { vigia?.cancel(); e?.parar(); janela?.contentView = nil; e = nil; fim() }
     /// A cópia nova encerra esta ao abrir.

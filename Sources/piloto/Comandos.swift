@@ -49,11 +49,16 @@ import Nucleo
         case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, voz: true, gravar: true, passo: false, rapida: false, eco: true, erros: 2, falta: a.count > 2 ? "Gravação de Tela" : nil, fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
+        case "atualizar": // <cópia do app> <versão que ela diz ter>: baixa do GitHub, confere e troca a cópia, sem abrir
+            let app = URL(fileURLWithPath: a[1]); guard let r = Atualizador.requisitoDeste() else { print("sem assinatura"); return }; guard let n = try await Atualizador.procurar(atual: a[2]) else { print("nada novo"); return }
+            let t = Date(), novo = try await Atualizador.baixar(n, para: app, requisito: r) { p in if Int(p * 100) % 25 == 0 { print("baixado \(Int(p * 100))%") } }; print("trocado; o antigo ficou em", try Atualizador.trocar(app, por: novo).path, String(format: "%.0f s", Date().timeIntervalSince(t)))
+        case "conferir": // <app> <versão>: a assinatura e a versão servem para substituir este?
+            do { try Atualizador.conferir(URL(fileURLWithPath: a[1]), versao: a[2], requisito: Atualizador.requisitoDeste()!); print("aceita") } catch { print("recusa:", error.localizedDescription) }
         case "permissoes": // <saida.txt>: o que este app já tem, sem pedir nada
             let p = Porteiro.deVerdade(SinalDosOutros()); var l: [String] = []; for x in Permissao.allCases { l.append("\(x.nome): \(await p.ver(x))") }
             try l.joined(separator: "\n").write(toFile: a[1], atomically: true, encoding: .utf8)
         case "preparo": // <foto.png> <claude=semLogin,camera=negada,...|tudo> [permissao em curso]: o desenho da tela, sem pedir nada
-            let e = Preparo(Porteiro(ver: { _ in .falta }, pedir: { _ in }), foraDoLugar: a.contains("fora")); let nomes: [String: Situacao] = ["ok": .ok, "falta": .falta, "negada": .negada, "semLogin": .semLogin]
+            let e = Preparo(Porteiro(ver: { _ in .falta }, pedir: { _ in }), foraDoLugar: a.contains("fora")); let nomes: [String: Situacao] = ["ok": .ok, "falta": .falta, "negada": .negada, "semLogin": .semLogin, "semCodigo": .semCodigo]
             for x in Permissao.allCases { e.estados[x] = a[2] == "tudo" ? .ok : .falta }
             for x in a[2].split(separator: ",") { let y = x.split(separator: "=").map(String.init); if y.count == 2, let p = Permissao(rawValue: y[0]) { e.estados[p] = nomes[y[1]] } }
             if a.count > 3, let p = Permissao(rawValue: a[3]) { e.atual = p }
@@ -282,6 +287,24 @@ import Nucleo
         ver(Tecla.nome(35, "p") == "P" && Tecla.nome(49, " ") == "Espaço" && Tecla.nome(101, nil) == "F9" && Tecla.nome(53, "\u{1b}") == nil, "tecla tem nome")
         ver(NSSound(data: Toque.onda(ligou: true)).map { abs($0.duration - 0.17) < 0.01 } == true && Toque.onda(ligou: true) != Toque.onda(ligou: false), "som de ligar e de desligar")
         ver(!Atalho.doSistema(.ouvir), "o macOS não usa ⌃⌥P")
+        do { // só aceita versão nova que venha do lugar certo
+            func r(_ tag: String, _ url: String? = nil, dig: String = "sha256:" + String(repeating: "a", count: 64), pre: Bool = false, nome: String = "Paraquedas.zip") -> Atualizador.Nova? {
+                let o: [String: Any] = ["tag_name": tag, "draft": false, "prerelease": pre, "assets": [["name": nome, "size": 300, "digest": dig, "browser_download_url": url ?? "https://github.com/Mordisquinha/paraquedas/releases/download/\(tag)/Paraquedas.zip"] as [String: Any]]]
+                return Atualizador.ler(try! JSONSerialization.data(withJSONObject: o), atual: "0.24") }
+            ver(r("v0.25")?.versao == "0.25" && r("v0.24.1") != nil && r("v0.100") != nil && r("v1.0") != nil, "versão nova é percebida")
+            ver(r("v0.24") == nil && r("v0.9") == nil && r("v0.23.9") == nil, "versão igual ou antiga não é")
+            ver(r("windows-v0.9") == nil && r("v0.25", pre: true) == nil && r("v0.25", nome: "Outro.zip") == nil && r("v0.25", dig: "") == nil && r("v0.25", "https://github.com/outro/paraquedas/releases/download/v0.25/Paraquedas.zip") == nil && r("v0.25/../x") == nil && Atualizador.ler(Data("oi".utf8), atual: "0.1") == nil, "pacote de fora, incompleto ou do Windows é recusado")
+        }
+        do { // achar o Claude, com uma pasta de usuário de mentira
+            let f = FileManager.default, casa = f.temporaryDirectory.appendingPathComponent("casa-\(UUID().uuidString)").path; defer { try? f.removeItem(atPath: casa) }
+            func poe(_ c: String, _ t: String) throws { let u = URL(fileURLWithPath: casa + "/" + c); try f.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try ("#!/bin/sh\n" + t).write(to: u, atomically: true, encoding: .utf8); try f.setAttributes([.posixPermissions: 0o755], ofItemAtPath: u.path) }
+            func meus() -> [String] { Cerebro.candidatos(casa).filter { $0.hasPrefix(casa) }.map { String($0.dropFirst(casa.count + 1)) } }
+            let app = "Library/Application Support/Claude/claude-code/", fim = "/claude.app/Contents/MacOS/claude"
+            ver(meus().isEmpty, "Mac sem Claude: não acha nada")
+            try poe(app + "2.1.9" + fim, "exit 0"); try poe(app + "2.1.358/ab12" + fim, "exit 0"); try poe(".nvm/versions/node/v22.1.0/bin/claude", "exit 0")
+            ver(meus() == [".nvm/versions/node/v22.1.0/bin/claude", app + "2.1.358/ab12" + fim, app + "2.1.9" + fim], "acha o Claude do nvm e o do app, na versão mais nova")
+            try poe(".local/bin/claude", "exit 127"); ver(meus().first == ".local/bin/claude", "o instalado à parte vem primeiro")
+        }
         do { // a tela da primeira abertura, com um macOS de mentira
             final class Mac { var e: [Permissao: Situacao] = [:], pedidas: [Permissao] = [], abertas = 0, juntas = 0, recusa: Set<Permissao> = [], nunca: Set<Permissao> = [], olhouClaude = 0 }
             func novo(_ m: Mac) -> Preparo { Preparo(Porteiro(ver: { if $0 == .claude { m.olhouClaude += 1 }; return m.e[$0] ?? .falta }, pedir: { p in
@@ -297,6 +320,9 @@ import Nucleo
             await espera { s.atual == .acessibilidade && !k.pedidas.isEmpty }; try await Task.sleep(for: .milliseconds(40)); let parada = k.pedidas == [.acessibilidade] && !s.reabrir; s.pular(); await espera { s.reabrir }
             ver(parada && k.pedidas == [.acessibilidade, .tela] && s.reabrir && !s.basta, "espera a pessoa ligar na lista, deixa pular e oferece reabrir"); s.parar()
             let c = Mac(); c.e = Dictionary(uniqueKeysWithValues: Permissao.allCases.map { ($0, .ok) }); c.e[.claude] = .semLogin; let z = novo(c); await z.olhar(); ver(!z.basta && z.faltam == [.claude], "sem login no Claude não diz que está pronto")
+            z.tudo(); await espera { z.pronto && z.atual == nil }; ver(c.pedidas == [.claude] && z.pronto, "Permitir tudo inclui entrar na conta do Claude")
+            let y = Mac(); y.e = Dictionary(uniqueKeysWithValues: Permissao.allCases.map { ($0, .ok) }); y.e[.camera] = .falta; y.e[.claude] = .falta; let w = novo(y); await w.olhar(); w.tudo(); await espera { w.estados[.camera] == .ok && w.atual == nil }
+            ver(y.pedidas == [.camera] && !w.basta, "sem o Claude instalado: libera o resto e continua avisando")
         }
         ver(Maos.acharApp("notas") != nil, "acha Notas")
         ver(Maos.acharApp("aplicativo inexistente") == nil, "não inventa app")

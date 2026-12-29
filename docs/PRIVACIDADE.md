@@ -12,9 +12,10 @@
 | Histórico de pedidos | Sim, um trecho | Os últimos pedidos e os antigos do mesmo assunto acompanham cada pedido novo |
 | Conversas, áudios, telas e fotos guardados no Histórico | Não | Nunca voltam ao Claude: só os pedidos acompanham os pedidos novos |
 | Perguntas de pesquisa | Sim, para o Claude e a busca na web | Quando a resposta não está na tela |
-| Conversa de cada tarefa, guardada no claude.ai | Só se você ligar | Com **Mostrar o chat das tarefas no Claude** ligado: pedido, comandos, trechos de arquivos e respostas |
+| Conversa de cada tarefa, guardada no claude.ai | Sim, até você desligar | Com **Mostrar o chat das tarefas no Claude** ligado, como vem em instalações novas desde a 0.24: pedido, comandos, trechos de arquivos e respostas |
+| Consulta de versão nova | Nada sobre você | Ao abrir e a cada 6 horas ele pergunta ao GitHub qual é a última versão. O GitHub vê o endereço de rede, como em qualquer página |
 
-O destino é a Anthropic, pelo Claude Code instalado no Mac e com o login do dono. As regras de retenção são as da conta dele.
+Tirando essa consulta, o destino é a Anthropic, pelo Claude Code instalado no Mac e com o login do dono. As regras de retenção são as da conta dele.
 
 ## O chat ao vivo abre uma porta para a tarefa
 Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiver na sua conta do Claude pode mandar mensagens para ela, e ela roda comandos neste Mac. Ao terminar, o processo fecha e a porta também; a conversa continua na conta. Se a tarefa ler o Histórico a seu pedido, o trecho lido entra na conversa. Vale só para as tarefas do Paraquedas e vem desligado.

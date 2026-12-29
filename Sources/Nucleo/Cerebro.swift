@@ -37,13 +37,38 @@ public actor Cerebro {
     public func encerrar() { pronto?.matar(); pronto = nil }
 }
 extension Cerebro {
-    /// O Claude Code instalado pelo dono, com o login dele.
-    nonisolated static var claude: String? { ["\(NSHomeDirectory())/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"].first(where: FileManager.default.isExecutableFile) }
-    nonisolated public static var instalado: Bool { claude != nil }
-    /// Pergunta ao próprio Claude Code se há login. Só lê sim ou não: a conta e o e-mail são descartados.
-    nonisolated public static func entrou() async -> Bool {
-        guard let bin = claude, let s = await Projetos.rodar(bin, ["auth", "status"], NSHomeDirectory()), let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any] else { return false }
-        return o["loggedIn"] as? Bool == true
+    public enum Situacao: Sendable { case pronto, semLogin, semCodigo, ausente }
+    nonisolated private static let trava = NSLock()
+    nonisolated(unsafe) private static var escolhido: String?
+    /// O Claude Code deste Mac, com o login do dono: o que respondeu em `situacao`, ou o primeiro que existir.
+    nonisolated static var claude: String? {
+        if let e = trava.withLock({ escolhido }), FileManager.default.isExecutableFile(atPath: e) { return e }
+        return candidatos(NSHomeDirectory()).first
+    }
+    /// Instalado à parte, por npm ou nvm, ou embutido no app do Claude, que guarda uma pasta por versão.
+    nonisolated public static func candidatos(_ casa: String) -> [String] {
+        if let p = ProcessInfo.processInfo.environment["PILOTO_CLAUDE"] { return [p].filter(FileManager.default.isExecutableFile) }
+        func dentro(_ d: String) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: d)) ?? []).filter { !$0.hasPrefix(".") }.sorted { $0.compare($1, options: .numeric) == .orderedDescending }.map { "\(d)/\($0)" } }
+        let fim = "/claude.app/Contents/MacOS/claude"
+        let embutidos = dentro("\(casa)/Library/Application Support/Claude/claude-code").flatMap { v in [v + fim] + dentro(v).map { $0 + fim } }
+        return ([".local/bin", ".claude/local", ".bun/bin", ".volta/bin", ".npm-global/bin"].map { "\(casa)/\($0)/claude" } + ["/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+            + dentro("\(casa)/.nvm/versions/node").map { $0 + "/bin/claude" } + embutidos).filter(FileManager.default.isExecutableFile)
+    }
+    /// Pergunta a cada Claude Code se há login e fica com o primeiro que tiver. Só lê sim ou não: a conta e o e-mail são descartados.
+    nonisolated public static func situacao(casa: String = NSHomeDirectory(), app: Bool) async -> Situacao {
+        var responde: String?
+        for c in candidatos(casa) {
+            guard let s = await Projetos.rodar(c, ["auth", "status"], casa, ["PATH": (c as NSString).deletingLastPathComponent + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""], mesmoComErro: true),
+                  let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any], let entrou = o["loggedIn"] as? Bool else { continue } // atalho quebrado: tenta o próximo
+            if entrou { trava.withLock { escolhido = c }; return .pronto }; responde = responde ?? c
+        }
+        trava.withLock { escolhido = responde }; return responde != nil ? .semLogin : app ? .semCodigo : .ausente
+    }
+    /// O login é do próprio Claude, numa janela do Terminal: ele abre o navegador, e lá dá para colar o código se for preciso.
+    nonisolated public static func roteiroDeLogin() -> URL? {
+        guard let bin = claude else { return nil }; let u = FileManager.default.temporaryDirectory.appendingPathComponent("Entrar no Claude.command")
+        let t = "#!/bin/zsh\nclear; echo 'Entre na sua conta do Claude no navegador. Depois, volte ao Paraquedas.'; echo\nexec '\(bin.replacingOccurrences(of: "'", with: "'\\''"))' auth login\n"
+        do { try t.write(to: u, atomically: true, encoding: .utf8); try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: u.path); return u } catch { return nil }
     }
 }
 
@@ -58,7 +83,7 @@ final class Sessao: @unchecked Sendable {
         p.arguments = ["-p", "--model", modelo.nome, "--effort", modelo.esforco, "--input-format", "stream-json", "--output-format", "stream-json",
                        "--verbose", "--tools", ferramentas, "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
                        "--no-session-persistence", "--system-prompt", prompt] + (ferramentas.isEmpty ? [] : ["--allowedTools", ferramentas])
-        p.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") }
+        p.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") }.merging(["PATH": (bin as NSString).deletingLastPathComponent + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")]) { $1 }
         p.currentDirectoryURL = FileManager.default.temporaryDirectory
         p.standardInput = entrada; p.standardOutput = saida; p.standardError = FileHandle.nullDevice
         try p.run()

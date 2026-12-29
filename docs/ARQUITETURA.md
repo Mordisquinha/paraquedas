@@ -38,6 +38,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Olhos.swift` | Foto da janela e lista de elementos da Acessibilidade |
 | `Nucleo/AoVivo.swift` | Captura contínua a até 10 quadros por segundo, só durante tarefas |
 | `piloto/Preparo.swift` | A tela da primeira abertura: consulta e pede cada permissão, uma por vez |
+| `Nucleo/Atualizador.swift` | Lê a última versão no GitHub, baixa, confere SHA-256 e assinatura e troca o app; se a troca falha, volta o antigo |
 | `Nucleo/Camera.swift` | Abre a câmera, tira uma foto e fecha |
 | `Nucleo/Maos.swift`, `Alcance.swift` | Clicar, digitar, arrastar, menus, Dock e barra do sistema |
 | `Nucleo/Dono.swift` | Percebe quando você pega o mouse ou o teclado |

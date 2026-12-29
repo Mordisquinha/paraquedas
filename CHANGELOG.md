@@ -4,6 +4,14 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.24
+- **Atualiza com um clique.** Quando sai versão nova, ele avisa e mostra **Atualizar**: baixa, confere, troca e reabre, sem pedir as permissões de novo. O aviso não aparece em reunião nem no meio de um pedido, e o item fica no menu até você atualizar.
+- **Só instala o que é do Paraquedas.** O pacote precisa vir deste repositório, bater com o SHA-256 publicado e ter a mesma assinatura do app.
+- **Acha o Claude sozinho**, também o que vem dentro do app do Claude, sem instalar nada à parte. Se faltar o Claude ou o login, ele diz e leva ao passo certo; antes, ouvia e não fazia nada.
+- **As tarefas já aparecem no app do Claude** em instalações novas. A tela da primeira abertura avisa, e Ajustes desliga. Sem o app, o chat abre no navegador.
+- A tela da primeira abertura fecha sozinha quando está tudo pronto.
+- Quem tem a 0.23 ou anterior precisa baixar esta à mão.
+
 ## 0.23
 - **Saiu o modo Observar.** Ele sempre faz o que você pede; a opção sumiu dos Ajustes e da tela da primeira abertura. Quem estava só observando passa a ter os pedidos atendidos.
 - Continua perguntando quando não sabe se a fala era com ele, e antes de pagar ou de apagar e enviar algo que você não pediu. **Esc** interrompe, e o atalho desliga a escuta.
