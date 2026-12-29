@@ -5,7 +5,8 @@ import Nucleo
 /// Barra de menus + aviso discreto. Começa em modo Observar: mostra o que faria, sem fazer.
 @MainActor final class Painel: NSObject, NSApplicationDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let ouvido = Ouvido(), outros = SinalDosOutros(), cerebro = Cerebro(prompt: recurso())
+    private var ouvido = Ouvido()
+    private let outros = SinalDosOutros(), cerebro = Cerebro(prompt: recurso())
     private var historico: [(texto: String, em: Date)] = [], ultimaAcao: Date?, parcial = "", espera: Task<Void, Never>?, geracao = 0
     private var ouvindo = false, agir = UserDefaults.standard.bool(forKey: "agir"), pendente: Decisao?
     private var aviso: NSPanel!, rotulo = NSTextField(labelWithString: ""), botao = NSButton(title: "Fazer", target: nil, action: nil), sumir: Task<Void, Never>?
@@ -15,7 +16,7 @@ import Nucleo
     private func menu() {
         item.button?.image = NSImage(systemSymbolName: ouvindo ? "ear.fill" : "ear.trianglebadge.exclamationmark", accessibilityDescription: ouvindo ? "Piloto ouvindo" : "Piloto parado")
         let m = NSMenu()
-        for (t, s) in [(ouvindo ? "Parar de ouvir" : "Ouvir", #selector(alternar)), (agir ? "Modo: Agir (mudar para Observar)" : "Modo: Observar (mudar para Agir)", #selector(trocarModo)), ("Sair", #selector(sair))] {
+        for (t, s) in [(ouvindo ? "Parar de ouvir" : "Ouvir", #selector(alternar)), (agir ? "Modo: Agir (mudar para Observar)" : "Modo: Observar (mudar para Agir)", #selector(trocarModo)), ("Testar microfone (20 s)", #selector(testar)), (semEco ? "Cancelar eco: ligado" : "Cancelar eco: desligado", #selector(trocarEco)), ("Sair", #selector(sair))] {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i) }
         item.menu = m
     }
@@ -25,24 +26,42 @@ import Nucleo
     }
     @objc private func sair() { outros.parar(); Task { await ouvido.parar(); await cerebro.encerrar(); NSApp.terminate(nil) } }
     @objc private func alternar() {
-        if ouvindo { ouvindo = false; espera?.cancel(); geracao += 1; outros.parar(); Task { await ouvido.parar() }; menu(); return }
+        if ouvindo { ouvindo = false; espera?.cancel(); geracao += 1; outros.parar(); let o = ouvido; ouvido = Ouvido(); Task { await o.parar() }; menu(); return }
         Task {
             guard await AVCaptureDevice.requestAccess(for: .audio) else { mostrar("Falta a permissão do Microfone"); return }
             do {
                 await cerebro.aquecer()
-                try await ouvido.ouvir { [weak self] t in Task { @MainActor in self?.chegou(t) } }
+                try await ouvido.ouvir(semEco: semEco) { [weak self] t in Task { @MainActor in self?.chegou(t) } }
                 ouvindo = true; menu(); mostrar(agir ? "Ouvindo" : "Ouvindo. Só observo, não mexo em nada")
                 do { try outros.iniciar() } catch { mostrar("Sem o sinal dos colegas: em reunião, só vou sugerir") ; semSinal = true }
             } catch { mostrar("Não consegui ouvir: \(error.localizedDescription)") }
         }
     }
-    private var semSinal = false
+    private var semSinal = false, testeAte: Date?, semEco = UserDefaults.standard.object(forKey: "semEco") as? Bool ?? true
+
+    /// Mostra na tela o que o microfone entrega. Durante o teste nada vai ao Claude.
+    @objc private func testar() {
+        guard ouvindo else { mostrar("Clique em Ouvir primeiro"); return }
+        testeAte = Date().addingTimeInterval(20); parcial = ""; mostrar("Fale alguma coisa…", dura: 20)
+        let antes = ouvido.medida.blocos
+        Task {
+            try? await Task.sleep(for: .seconds(20)); testeAte = nil
+            if ouvido.medida.blocos == antes { mostrar("O microfone não entregou som", dura: 8) }
+            else if parcial.isEmpty { mostrar("Chegou som, mas nenhuma palavra. Troque “Cancelar eco” e repita", dura: 10) }
+            else { mostrar("Teste terminou: estou te ouvindo", dura: 5) }
+        }
+    }
+    @objc private func trocarEco() {
+        semEco.toggle(); UserDefaults.standard.set(semEco, forKey: "semEco"); menu()
+        if ouvindo { alternar(); Task { try? await Task.sleep(for: .seconds(1)); if !ouvindo { alternar() } } }
+    }
 
     /// Uma fala termina quando o texto fica parado por um instante. Texto novo cancela a decisão em curso.
     private func chegou(_ t: Ouvido.Trecho) {
         guard ouvindo else { return }
         let s = t.texto.trimmingCharacters(in: .whitespacesAndNewlines); guard !s.isEmpty, s != parcial else { return }
         parcial = s; geracao += 1; let g = geracao
+        if testeAte != nil { espera?.cancel(); mostrar("Ouvi: \(s)", dura: 20); return }
         espera?.cancel()
         espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 600)); if !Task.isCancelled, g == geracao { await decidir(s, g) } }
     }
@@ -87,10 +106,10 @@ import Nucleo
         let p = NSStackView(views: [rotulo, botao]); p.edgeInsets = .init(top: 0, left: 18, bottom: 0, right: 12); p.frame = f.bounds; p.autoresizingMask = [.width, .height]
         f.addSubview(p); aviso.contentView = f
     }
-    private func mostrar(_ s: String, _ d: Decisao? = nil) {
+    private func mostrar(_ s: String, _ d: Decisao? = nil, dura: Double? = nil) {
         pendente = d; rotulo.stringValue = s; botao.isHidden = d == nil
         if let t = NSScreen.main?.visibleFrame { aviso.setFrameOrigin(.init(x: t.midX - 210, y: t.minY + 24)) }
         aviso.orderFrontRegardless(); sumir?.cancel()
-        sumir = Task { try? await Task.sleep(for: .seconds(d == nil ? 3 : 7)); if !Task.isCancelled { aviso.orderOut(nil); pendente = nil } }
+        sumir = Task { try? await Task.sleep(for: .seconds(dura ?? (d == nil ? 3 : 7))); if !Task.isCancelled { aviso.orderOut(nil); pendente = nil } }
     }
 }

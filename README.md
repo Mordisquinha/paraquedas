@@ -19,6 +19,8 @@ Assistente de voz para macOS, sem palavra de ativação. Usa o login local do Cl
 A última linha é otimista: o texto do detector mudou depois de ver os erros da prova 2, e o sinal da prova dizia se a fala do colega era pergunta. O app ainda não tem essa informação. Falta uma prova 3 inédita.
 
 ## Ainda não provado
+**Cancelamento de eco com voz humana:** no diagnóstico chegou som e nenhum texto, com o Mac tocando áudio. Pode ser o efeito esperado ou surdez. Usar o menu Testar microfone.
+
 Microfone real, reunião real, sinal dos colegas, cancelamento de eco, cliques, digitação e rolagem em apps reais.
 
 ## Não existe ainda

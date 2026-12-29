@@ -9,13 +9,15 @@ private func ler<T>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ 
 
 public enum Reuniao {
     /// Há reunião quando outro processo está usando o microfone. Não lê o áudio de ninguém.
-    public static func emCurso() -> Bool {
+    public static func emCurso() -> Bool { algum(kAudioProcessPropertyIsRunningInput) }
+    public static func macTocando() -> Bool { algum(kAudioProcessPropertyIsRunningOutput) }
+    private static func algum(_ sel: AudioObjectPropertySelector) -> Bool {
         var e = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let sis = AudioObjectID(kAudioObjectSystemObject); var n: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(sis, &e, 0, nil, &n) == noErr else { return false }
         var ids = [AudioObjectID](repeating: 0, count: Int(n) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(sis, &e, 0, nil, &n, &ids) == noErr else { return false }
-        return ids.contains { ler($0, kAudioProcessPropertyIsRunningInput, UInt32(0)) == 1 && ler($0, kAudioProcessPropertyPID, pid_t(0)) != getpid() }
+        return ids.contains { ler($0, sel, UInt32(0)) == 1 && ler($0, kAudioProcessPropertyPID, pid_t(0)) != getpid() }
     }
 }
 

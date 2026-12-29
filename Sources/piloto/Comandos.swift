@@ -14,6 +14,7 @@ import Nucleo
             }
             await c.encerrar()
         case "fazer": print(try await Maos.fazer(Decisao(confianca: 100, acao: a[1], alvo: a.count > 2 ? a[2] : "")))
+        case "diagnostico": await Diagnostico.rodar(a[1])
         case "reuniao": print(Reuniao.emCurso())
         default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
         }

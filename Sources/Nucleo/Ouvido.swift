@@ -7,6 +7,9 @@ public final class Ouvido: @unchecked Sendable {
     private let motor = AVAudioEngine()
     private var analisador: SpeechAnalyzer?
     private var fluxo: AsyncStream<AnalyzerInput>.Continuation?
+    public struct Medida: Sendable { public var blocos = 0, pico: Float = 0, canais = 0, taxa = 0.0, canaisPico: [Float] = [] }
+    private let trava = NSLock(); private var _medida = Medida()
+    public var medida: Medida { trava.withLock { _medida } }
     public init() {}
 
     static func transcritor() -> SpeechTranscriber {
@@ -23,7 +26,8 @@ public final class Ouvido: @unchecked Sendable {
         return try await texto.trimmingCharacters(in: .whitespaces)
     }
 
-    public func ouvir(_ aoOuvir: @escaping @Sendable (Trecho) -> Void) async throws {
+    public func ouvir(semEco: Bool = true, _ aoOuvir: @escaping @Sendable (Trecho) -> Void) async throws {
+        try await AssetInventory.reserve(locale: Locale(identifier: "pt_BR"))
         let t = Self.transcritor(), a = SpeechAnalyzer(modules: [t])
         guard let formato = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else { throw CocoaError(.featureUnsupported) }
         let (seq, cont) = AsyncStream<AnalyzerInput>.makeStream()
@@ -32,14 +36,19 @@ public final class Ouvido: @unchecked Sendable {
         try await a.start(inputSequence: seq)
         let mic = motor.inputNode
         // Tira do microfone o som que sai do próprio Mac: colegas da chamada, vídeos e música.
-        try mic.setVoiceProcessingEnabled(true)
-        mic.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+        if semEco { try mic.setVoiceProcessingEnabled(true) }
+        if semEco { mic.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min) }
         let origem = mic.outputFormat(forBus: 0)
         guard let mono = AVAudioFormat(standardFormatWithSampleRate: origem.sampleRate, channels: 1),
               let conv = AVAudioConverter(from: mono, to: formato) else { throw CocoaError(.featureUnsupported) }
-        mic.installTap(onBus: 0, bufferSize: 2048, format: origem) { b, _ in
+        mic.installTap(onBus: 0, bufferSize: 2048, format: origem) { [self] b, _ in
             guard let m = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength), let de = b.floatChannelData, let para = m.floatChannelData else { return }
             m.frameLength = b.frameLength
+            let picos = (0..<Int(origem.channelCount)).map { c in (0..<Int(b.frameLength)).reduce(Float(0)) { max($0, abs(de[c][$1])) } }
+            let pico = picos.first ?? 0
+            self.trava.withLock {
+                if self._medida.canaisPico.count != picos.count { self._medida.canaisPico = picos } else { self._medida.canaisPico = zip(self._medida.canaisPico, picos).map { max($0, $1) } }
+                self._medida.blocos += 1; self._medida.pico = max(self._medida.pico, pico); self._medida.canais = Int(origem.channelCount); self._medida.taxa = origem.sampleRate }
             memcpy(para[0], de[0], Int(b.frameLength) * MemoryLayout<Float>.size)
             let n = AVAudioFrameCount(Double(b.frameLength) * formato.sampleRate / origem.sampleRate) + 32
             guard let o = AVAudioPCMBuffer(pcmFormat: formato, frameCapacity: n) else { return }
