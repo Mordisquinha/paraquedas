@@ -1,7 +1,7 @@
 import AVFoundation
 import Speech
 
-/// Transcrição no próprio Mac (SpeechAnalyzer). O áudio não é gravado nem sai daqui.
+/// Transcrição no próprio Mac (SpeechAnalyzer). O áudio não sai daqui; `aoSom` o entrega ao Diario, se a gravação estiver ligada.
 public final class Ouvido: @unchecked Sendable {
     public struct Trecho: Sendable { public let texto: String; public let final: Bool
         public init(texto: String, final: Bool) { self.texto = texto; self.final = final } }
@@ -11,6 +11,7 @@ public final class Ouvido: @unchecked Sendable {
     public struct Medida: Sendable { public var blocos = 0, pico: Float = 0, canais = 0, taxa = 0.0, canaisPico: [Float] = [] }
     private let trava = NSLock(); private var _medida = Medida()
     public var medida: Medida { trava.withLock { _medida } }
+    public var aoSom: (@Sendable (AVAudioPCMBuffer) -> Void)?
     public init() {}
 
     static func transcritor() -> SpeechTranscriber {
@@ -55,7 +56,7 @@ public final class Ouvido: @unchecked Sendable {
             guard let o = AVAudioPCMBuffer(pcmFormat: formato, frameCapacity: n) else { return }
             var dado = false
             conv.convert(to: o, error: nil) { _, s in if dado { s.pointee = .noDataNow; return nil }; dado = true; s.pointee = .haveData; return m }
-            if o.frameLength > 0 { cont.yield(AnalyzerInput(buffer: o)) }
+            if o.frameLength > 0 { self.aoSom?(o); cont.yield(AnalyzerInput(buffer: o)) }
         }
         motor.prepare(); try motor.start()
     }

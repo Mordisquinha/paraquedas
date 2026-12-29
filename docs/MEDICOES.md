@@ -39,11 +39,33 @@ A amostra é pequena: a diferença de um acerto não prova que um é melhor. O O
 | Fala e estalo com dois microfones | Os dois recebem som ao mesmo tempo |
 | Classificador de estalo | Um estalo sintético chegou a 45%, abaixo do limite de 50%. Falta um estalo real |
 
-## Ouvindo em repouso, ele usa cerca de um quarto de um núcleo
-Entre 23% e 31% de um núcleo num M1, com 65 a 97 MB de memória. A maior parte, cerca de 20%, é o cancelamento de eco do macOS, que tira do microfone o som do próprio Mac. Dá para desligar em **Cancelar eco**, no menu: gasta menos, mas vídeos e colegas da chamada passam a ser transcritos como se fossem você. O efeito na bateria não foi medido.
+## O cancelamento de eco deixava o microfone 34 dB mais baixo para todos os apps
+Som ambiente medido por um segundo processo, como outro app o receberia:
+| Situação | Mediana |
+|---|---|
+| Sem o Paraquedas | -37 dB |
+| 0.11 ouvindo, com cancelamento sempre ligado | -70 dB |
+| 0.12 ouvindo | -36 dB |
+
+Era o que deixava baixos os áudios do WhatsApp. A 0.12 só liga o recurso com som saindo do Mac. Faltou medir a troca ao vivo: no teste, outro app gravava, e a regra manteve o recurso desligado, como deve.
+
+## Ouvindo, o gasto caiu de cerca de 25% para 2% a 10% de um núcleo
+M1, 64 a 77 MB de memória. Com o Mac tocando som, volta a subir, porque o cancelamento entra. O efeito na bateria não foi medido.
+
+## Funções da 0.12
+| Função | Resultado |
+|---|---|
+| Perceber tarefa complexa | 6 de 6 complexas reconhecidas; 8 de 8 simples seguiram direto |
+| Pedidos difíceis, repetidos com as instruções novas | 12/12, mediana de 1,4 s |
+| Câmera ou tela, repetido | 14/14 |
+| Áudio salvo | Transcrito de novo a partir do arquivo, voltou a frase inteira (voz sintética) |
+| Responder "sim" ou "não" por voz | 7 de 7 casos no ensaio, sem microfone |
+| Resposta falada e falar por cima dela | Funcionou no ensaio, sem microfone |
+
+A tarefa complexa foi testada só na escolha do primeiro passo, não até o fim.
 
 ## Ainda não provado
-Voz real em reunião. A câmera do Mac com um objeto de verdade. WhatsApp, Slack e navegador no uso diário. Consumo da assinatura e da bateria.
+Voz real em reunião. A câmera do Mac com um objeto de verdade. WhatsApp, Slack e navegador no uso diário. Consumo da assinatura, da bateria e do disco ao longo de um dia.
 
 # Histórico das versões anteriores
 

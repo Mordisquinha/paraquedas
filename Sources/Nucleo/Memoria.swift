@@ -1,11 +1,11 @@
 import Foundation
 
-/// Um pedido feito ao assistente e o que aconteceu. Conversa captada que não era para ele nunca entra aqui.
+/// Um pedido feito ao assistente e o que aconteceu. É só isto que acompanha os pedidos seguintes; conversas, áudio e imagens ficam no Diario.
 public struct Registro: Codable, Sendable, Identifiable {
-    public var em: Date, pedido: String, resultado: String, feito: Bool, app: String, passos: [String]
+    public var em: Date, pedido: String, resultado: String, feito: Bool, app: String, passos: [String], inicio: Date?
     public var id: Date { em }
-    public init(em: Date = Date(), pedido: String, resultado: String, feito: Bool, app: String = "", passos: [String] = []) {
-        self.em = em; self.pedido = pedido; self.resultado = resultado; self.feito = feito; self.app = app; self.passos = passos
+    public init(em: Date = Date(), pedido: String, resultado: String, feito: Bool, app: String = "", passos: [String] = [], inicio: Date? = nil) {
+        self.em = em; self.pedido = pedido; self.resultado = resultado; self.feito = feito; self.app = app; self.passos = passos; self.inicio = inicio
     }
 }
 /// O que o detector precisa saber da última troca para reconhecer uma continuação.
@@ -16,7 +16,7 @@ public struct Troca: Codable, Sendable { public var pedido: String, resultado: S
     public private(set) var registros: [Registro] = []
     private var chaves: [Set<String>] = []
     private let arquivo: URL, limite: Int
-    public init(_ arquivo: URL, limite: Int = 5000) {
+    public init(_ arquivo: URL, limite: Int = 20000) {
         self.arquivo = arquivo; self.limite = limite
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
         let linhas = ((try? String(contentsOf: arquivo, encoding: .utf8)) ?? "").split(separator: "\n")
@@ -44,6 +44,7 @@ public struct Troca: Codable, Sendable { public var pedido: String, resultado: S
         guard let l = Self.linha(r) else { return false }
         do { try gravar(l); return true } catch { return false }
     }
+    public func apagar(_ dia: String) { registros.removeAll { Diario.chave($0.em) == dia }; chaves = registros.map(Self.chave); regravar() }
     public func apagarTudo() throws {
         if FileManager.default.fileExists(atPath: arquivo.path) { try FileManager.default.removeItem(at: arquivo) }
         registros = []; chaves = []

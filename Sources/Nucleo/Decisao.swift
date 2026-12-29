@@ -27,6 +27,12 @@ public struct Decisao: Codable, Sendable, Equatable {
 public enum Veredito: Equatable, Sendable { case agir, sugerir, ignorar }
 
 public enum Politica {
+    /// Pergunta direta: a resposta também é falada.
+    public static func pergunta(_ s: String) -> Bool {
+        if s.trimmingCharacters(in: .whitespaces).hasSuffix("?") { return true }
+        let p = normal(s).split(separator: " ").map(String.init); guard let a = p.first else { return false }
+        return ["qual", "quais", "quem", "quando", "quanto", "quanta", "quantos", "quantas", "onde", "como", "cade", "sera"].contains(a) || a == "por" && p.dropFirst().first == "que" || ["o", "que"].contains(a) && p.prefix(3).contains("que") || ["me", "voce"].contains(a) && ["diz", "fala", "explica", "conta", "sabe", "acha"].contains(p.dropFirst().first ?? "")
+    }
     public static let limiarAgir = 70, limiarSugerir = 50
     static let perigosas = ["envi", "manda", "apag", "exclu", "delet", "remov", "public", "posta", "compra", "pagar", "pague", "pagamento", "assinar", "confirm", "transfer",
                             "send", "remove", "publish", "buy", "pay", "submit", "purchase", "finaliz", "lixeira", "trash", "erase", "limpar", "sair", "encerrar", "esvazi", "reinici", "deslig", "restart", "redefin"]
@@ -44,9 +50,22 @@ public enum Politica {
     }
     /// O caminho rápido não usa a tela nem mais uma ida ao Claude.
     public static func rapida(_ d: Decisao) -> Bool { d.simples == true && ["abrir_app", "fechar_app", "volume"].contains(d.acao) }
-    /// Só estas frases inteiras confirmam por voz, e só envio. "Pode enviar o relatório amanhã" não confirma nada.
-    public static func confirmaEnvio(_ s: String) -> Bool { ["pode enviar", "sim pode enviar", "pode enviar sim"].contains(normal(s)) }
-    public static func recusa(_ s: String) -> Bool { ordemDeParar(s) || ["nao", "nao envia", "nao enviar", "nao pode", "nao pode enviar"].contains(normal(s)) }
+    static let afirma: Set<String> = ["sim", "pode", "faz", "faca", "ok", "okay", "beleza", "claro", "confirmo", "confirma", "confirmado", "aham", "uhum", "isso", "certo", "perfeito", "positivo", "manda", "envia", "vai", "bora"]
+    static let acompanha: Set<String> = ["fazer", "enviar", "mandar", "apagar", "excluir", "fechar", "publicar", "clicar", "abrir", "escolher", "apertar", "digitar", "continuar", "seguir", "ir", "mesmo", "ver", "com", "certeza", "por", "favor", "tudo", "bem", "ta", "bom", "e", "ai", "la", "paraquedas"]
+    /// A resposta inteira tem de ser um "sim". "Pode enviar o relatório amanhã" fala de outra coisa e não confirma nada.
+    /// Pagamento pede a frase completa ("pode fazer", "pode pagar"): um "sim" solto pode ser para outra pessoa.
+    public static func confirma(_ s: String, pagamento: Bool = false) -> Bool {
+        var p = normal(s).split(separator: " ").map(String.init); if p.count > 1, p.last == "paraquedas" { p.removeLast() }
+        if pagamento { return ["pode fazer", "sim pode fazer", "pode pagar", "sim pode pagar", "pode comprar", "sim pode comprar", "confirmo o pagamento"].contains(p.joined(separator: " ")) }
+        return (1...6).contains(p.count) && p.contains(where: afirma.contains) && p.allSatisfy { afirma.contains($0) || acompanha.contains($0) }
+    }
+    public static func recusa(_ s: String) -> Bool {
+        ordemDeParar(s) || ["nao", "nao nao", "nao envia", "nao enviar", "nao manda", "nao pode", "nao pode enviar", "nao pode fazer", "nao faz", "nao faca", "nao precisa", "nao quero", "nao obrigado", "melhor nao", "agora nao", "deixa", "nao deixa", "deixa pra la", "nao deixa pra la", "esquece"].contains(normal(s))
+    }
+    /// O que foi dito depois da pergunta. A transcrição pode ainda trazer, colada, a fala que veio antes dela.
+    public static func soResposta(_ s: String, antes: String) -> String {
+        let a = normal(antes), t = normal(s); return a.isEmpty || !t.hasPrefix(a) ? t : String(t.dropFirst(a.count)).trimmingCharacters(in: .whitespaces)
+    }
     static let deEnvio = ["envi", "send", "manda"], dePagamento = ["pagar", "pague", "pagamento", "compra", "finaliz", "pay", "buy", "purchase", "checkout", "transfer", "pix"]
     /// Envio puro: tem palavra de envio e nenhuma outra palavra perigosa.
     public static func soEnvio(_ s: String) -> Bool {

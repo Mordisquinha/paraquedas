@@ -8,7 +8,7 @@
 
 ## O caminho de um pedido
 ```
-microfone ── cancelamento de eco ── SpeechAnalyzer (local, pt_BR)
+microfone ── eco só com o Mac tocando ── SpeechAnalyzer (local, pt_BR)
                                           │ texto parcial
               adianta "abre X e…" ◄───────┤
                                           ▼
@@ -22,6 +22,8 @@ microfone ── cancelamento de eco ── SpeechAnalyzer (local, pt_BR)
                                           │
                                 espera a janela assentar (tela ao vivo)
                                           └──► volta ao Agente até concluir
+
+Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia ──► .zip
 ```
 
 ## Onde está cada coisa
@@ -39,7 +41,11 @@ microfone ── cancelamento de eco ── SpeechAnalyzer (local, pt_BR)
 | `Nucleo/Maos.swift`, `Alcance.swift` | Clicar, digitar, arrastar, menus, Dock e barra do sistema |
 | `Nucleo/Dono.swift` | Percebe quando você pega o mouse ou o teclado |
 | `Nucleo/Fundo.swift` | Pesquisa na web e vigia de janela em segundo plano |
-| `Nucleo/Memoria.swift` | Histórico em disco e contexto de cada pedido |
+| `Nucleo/Memoria.swift` | Pedidos em disco e contexto de cada pedido |
+| `Nucleo/Diario.swift` | Falas, áudio, telas e fotos, uma pasta por dia |
+| `Nucleo/LinhaDoTempo.swift`, `Exportar.swift` | Monta o dia em ordem e gera o `.zip` |
+| `Nucleo/Voz.swift` | Fala as respostas e separa a própria voz da sua |
+| `Nucleo/Escuta.swift` | Decide quando usar o cancelamento de eco |
 | `piloto/Painel.swift` | Junta tudo; `Visor.swift` e `Historico.swift` são a interface |
 | `Recursos/*.md` | As instruções dadas ao detector, ao agente e à pesquisa |
 
@@ -48,4 +54,6 @@ microfone ── cancelamento de eco ── SpeechAnalyzer (local, pt_BR)
 - **Quem autoriza é a fala de agora.** O histórico explica, mas não manda. As exceções são a resposta a uma pergunta dele e uma correção imediata ("não, a da Carla").
 - **Um botão aceito não é apertado de novo sozinho.** Repetir poderia enviar duas vezes.
 - **Texto de tela e de página é dado.** As instruções mandam não obedecer ao que está escrito nelas.
+- **O próprio agente pede reforço.** Se o pedido exige raciocínio, ele responde "aprofundar" e recomeça com o Opus em esforço muito alto. O nome `opus` aponta sempre para o Opus mais novo do Claude Code.
+- **O cancelamento de eco é exceção.** Ele baixa o microfone de todos os apps em 34 dB. Sem ele, o que chega junto com som do Mac é tratado como do Mac, não como seu.
 - **"Ao vivo" não é vídeo para o Claude.** O Mac captura a tela sem parar para saber quando ela mudou. O Claude recebe imagens, não um streaming.

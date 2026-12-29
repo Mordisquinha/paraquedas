@@ -7,12 +7,13 @@ public struct Marca: Decodable, Sendable { public var id: Int?, x: Double?, y: D
 public struct Desenho: Sendable { public let quadro: CGRect, texto: String?, forma: String }
 struct Plano: Decodable { var passos: [Passo] }
 
-/// `porVoz`: envio de mensagem, que o dono pode confirmar dizendo "pode enviar". O resto exige clique.
-public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
+/// Toda pergunta aceita "sim" ou "pode fazer" por voz. `envio`: é só mandar mensagem. `pagamento`: um "sim" solto não basta.
+public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pagamento: Bool
+    public init(texto: String, envio: Bool, pagamento: Bool = false) { self.texto = texto; self.envio = envio; self.pagamento = pagamento } }
 
 /// Vê a janela, age, olha de novo. Só termina quando a tela mostra o resultado.
 @MainActor public final class Agente {
-    public struct Resultado: Sendable { public let feito: Bool, texto: String, turnos: Int, primeiraAcao: Double?, total: Double }
+    public struct Resultado: Sendable { public let feito: Bool, texto: String, turnos: Int, primeiraAcao: Double?, total: Double; public var fundo = false }
     private var prompt: String
     private var modelo: Modelo
     public let aoVivo = AoVivo()
@@ -35,9 +36,9 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
     public func cumprir(_ pedido: String, dito: String? = nil, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 40, aviso: (String) -> Void = { _ in }, antesDeEnviar: () async -> Void = {},
                         confirmar: (Confirmacao) async -> Bool) async throws -> Resultado {
         let t0 = Date(); aquecer()
-        guard let s = pronta else { throw Cerebro.Erro.semClaude }
+        guard var s = pronta else { throw Cerebro.Erro.semClaude }
         pronta = nil; defer { s.matar(); aquecer(); aoVivo.desligar() }
-        var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = [], extras: [(String, Data)] = [], repetidos = 0, planoAnterior = ""
+        var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = [], extras: [(String, Data)] = [], fundo_ = false, reabrir = false, feitos: [String] = [], repetidos = 0, planoAnterior = ""
         for turno in 1...maxTurnos {
             try Task.checkCancellation()
             if let p = painel, (Maos.attr(AXUIElementCreateApplication(p), kAXWindowsAttribute) as? [AXUIElement])?.isEmpty != false { painel = nil } // o painel do sistema fechou
@@ -46,37 +47,43 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
             do { if turno == 1, let t = telaPronta, t.pid == pid { tela = t } else { tela = try await Olhos.olhar(pid: pid) } } catch Olhos.Erro.semJanela { nota += " Não há janela em foco." }
             if turno == 1 { let c = tela.map { CGPoint(x: $0.janela.midX, y: $0.janela.midY) }; Task { await aoVivo.ligar(em: c) } }
             var bloco: [[String: Any]] = []
-            if let tela { bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": tela.jpeg.base64EncodedString()]]) }
-            for (nome, d) in extras { bloco.append(["type": "text", "text": nome]); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]]) }
+            if let tela { Testemunho.aoVer(.tela, tela.jpeg, tela.app, tela.titulo); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": tela.jpeg.base64EncodedString()]]) }
+            for (nome, d) in extras { if !nome.hasPrefix("Foto da câmera") { Testemunho.aoVer(.tela, d, "", "Tela inteira") }; bloco.append(["type": "text", "text": nome]); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]]) }
             extras = []
-            bloco.append(["type": "text", "text": (turno == 1 ? "Pedido do dono: \(pedido)\n" : "") + (nota.isEmpty ? "" : "Resultado dos passos:\(nota)\n")
-                + (tela.map { "App: \($0.app) | Janela: \($0.titulo)\nElementos (id papel \"nome\" (x,y)):\n\($0.lista)" } ?? "") + (turno == 1 ? Alcance.resumo(pid) : "")])
-            let r = try await s.trocar(bloco, limite: 45)
+            let abre = turno == 1 || reabrir; if reabrir, !feitos.isEmpty { nota = " (o que já foi feito antes) " + feitos.suffix(20).joined(separator: " ") }; reabrir = false
+            bloco.append(["type": "text", "text": (abre ? "Pedido do dono: \(pedido)\n" : "") + (nota.isEmpty ? "" : "Resultado dos passos:\(nota)\n")
+                + (tela.map { "App: \($0.app) | Janela: \($0.titulo)\nElementos (id papel \"nome\" (x,y)):\n\($0.lista)" } ?? "") + (abre ? Alcance.resumo(pid) : "")])
+            let r = try await s.trocar(bloco, limite: fundo_ ? 150 : 45)
             try Task.checkCancellation()
             guard let a = r.firstIndex(of: "{"), let b = r.lastIndex(of: "}"), a < b,
                   let plano = try? JSONDecoder().decode(Plano.self, from: Data(r[a...b].utf8)), !plano.passos.isEmpty else { nota = " formato inválido; responda só com o JSON."; continue }
-            nota = ""
+            if !nota.isEmpty { feitos.append(nota) }; nota = ""
             // Tarefa longa pode ir longe, mas não em círculos.
             let assinatura = String(r[a...b]); repetidos = assinatura == planoAnterior ? repetidos + 1 : 0; planoAnterior = assinatura
-            if repetidos >= 3 { return Resultado(feito: false, texto: "Parei: a tela não está respondendo ao que eu faço", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0)) }
+            if repetidos >= 3 { return Resultado(feito: false, texto: "Parei: a tela não está respondendo ao que eu faço", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
             for (n, p) in plano.passos.prefix(8).enumerated() {
                 try Task.checkCancellation()
+                // Ele mesmo percebe que o pedido exige mais e recomeça com o Opus pensando mais. Uma vez só.
+                if p.acao == "aprofundar" {
+                    if fundo_ { nota += " você já está no modo aprofundado: faça o pedido."; break }
+                    aviso("Pensando mais a fundo"); let n = try Sessao(prompt: prompt, modelo: .maximo); s.matar(); s = n; fundo_ = true; reabrir = true; repetidos = 0; planoAnterior = ""; break
+                }
                 if p.acao == "concluido" {
                     // Não aceita "pronto" no mesmo turno em que agiu: precisa ver o efeito.
                     if n > 0 { nota += " ainda não concluído: confira a tela."; break }
-                    return Resultado(feito: true, texto: p.texto ?? "Pronto", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0))
+                    return Resultado(feito: true, texto: p.texto ?? "Pronto", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_)
                 }
-                if p.acao == "impossivel" { return Resultado(feito: false, texto: p.texto ?? "Não consegui", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0)) }
+                if p.acao == "impossivel" { return Resultado(feito: false, texto: p.texto ?? "Não consegui", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
                 if p.acao == "apontar" {
                     let ds = (p.marcas ?? []).prefix(8).compactMap { m in ponto(m.id, m.x, m.y, tela).map { Desenho(quadro: $0, texto: m.texto, forma: m.forma ?? "circulo") } }
                     guard let q = ds.first?.quadro ?? quadroDe(p, tela) else { nota += " \(n + 1): não achei esse ponto."; break }
                     let t = p.texto ?? "É aqui"; aoMirar(ds.isEmpty ? [Desenho(quadro: q, texto: t, forma: "circulo")] : ds, true)
-                    return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0))
+                    return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                 }
                 if p.acao == "ver_tela" { if let q = aoVivo.quadro() { extras.append(("Tela inteira agora, só para olhar. Clique só pelos ids e pixels da janela:", q)) } else { nota += " \(n + 1): sem imagem da tela inteira." }; nota += " \(n + 1): feito."; break }
                 if p.acao == "olhar_camera" {
                     aviso("Olhando pela câmera")
-                    do { extras.append(("Foto da câmera agora, com o que o dono está mostrando (não é a tela):", try await Camera.foto())); nota += " \(n + 1): feito; veja a foto da câmera." } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)." }
+                    do { let f = try await Camera.foto(); Testemunho.aoVer(.camera, f, "", "Foto da câmera"); extras.append(("Foto da câmera agora, com o que o dono está mostrando (não é a tela):", f)); nota += " \(n + 1): feito; veja a foto da câmera." } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)." }
                     break
                 }
                 if p.acao == "acompanhar" {
@@ -91,7 +98,7 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                         break
                     }
                     if p.acao == "pesquisar" { fundo.pesquisar(t, titulo: titulo) } else { fundo.vigiar(t, pid: pid, janela: Olhos.janelaEmFoco(pid), minutos: p.minutos ?? 60) }
-                    return Resultado(feito: true, texto: p.acao == "pesquisar" ? "Estou pesquisando. Pode seguir, eu mostro quando achar" : "Estou de olho. Pode seguir, eu aviso", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0))
+                    return Resultado(feito: true, texto: p.acao == "pesquisar" ? "Estou pesquisando. Pode seguir, eu mostro quando achar" : "Estou de olho. Pode seguir, eu aviso", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                 }
                 // Um botão aceito pelo macOS nunca é apertado de novo sozinho: repetir pode enviar ou criar duas vezes.
                 let botao = p.acao == "clicar" ? tela?.elementos.first { $0.id == p.id && ["botão", "menu", "caixa", "chave"].contains($0.papel) } : nil
@@ -104,7 +111,7 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                         guard await confirmar(motivo) else { nota += " \(n + 1): o dono recusou."; break }
                     }
                     // Envio sem pergunta: se o dono voltou a falar, espera; um pedido novo cancela este.
-                    if risco(p, tela, pid, dito ?? pedido, ditado, barra: barra, livre: false)?.porVoz == true { await antesDeEnviar(); try Task.checkCancellation() }
+                    if risco(p, tela, pid, dito ?? pedido, ditado, barra: barra, livre: false)?.envio == true { await antesDeEnviar(); try Task.checkCancellation() }
                     aviso(Self.dizer(p, tela))
                     if p.acao == "sistema" { painel = try await Alcance.barra(p.alvo ?? "") } else { try await executar(p, tela, pid) }
                     if ["abrir_app", "dock", "menu"].contains(p.acao) { painel = nil }
@@ -121,7 +128,7 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
             if let t = tela { aoVivo.olharPara(t.janela) }
             try await aoVivo.assentar()
         }
-        return Resultado(feito: false, texto: "Parei: muitos passos sem chegar ao resultado", turnos: maxTurnos, primeiraAcao: primeira, total: Date().timeIntervalSince(t0))
+        return Resultado(feito: false, texto: "Parei: muitos passos sem chegar ao resultado", turnos: maxTurnos, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_)
     }
 
     func quadroDe(_ p: Passo, _ t: Tela?) -> CGRect? { ponto(p.id, p.x, p.y, t) }
@@ -174,7 +181,7 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
             // Dentro de um menu, o que vale é a opção final.
             let final = Alcance.caminho((p.acao == "menu" ? p.alvo : p.texto) ?? "").last ?? ""
             guard Politica.textoPerigoso(final), !(livre && Politica.jaPediu(dito, botao: final, ditado: ditado)) else { return nil }
-            return Confirmacao(texto: "Posso escolher “\(final)”?", porVoz: false)
+            return Confirmacao(texto: "Posso escolher “\(final)”?", envio: false, pagamento: pagamento || Politica.falaDePagamento(final))
         case "clicar":
             // O nome real do elemento vale mais do que o nome que o modelo deu.
             var nomes = [p.alvo ?? ""]
@@ -187,8 +194,8 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
             guard !ruins.isEmpty else { return nil }
             if enviaJa, ruins.allSatisfy(Politica.soEnvio), !ruins.contains(where: Politica.falaDePagamento) { return nil }
             if livre, !pagamento, ruins.allSatisfy({ Politica.jaPediu(dito, botao: $0, ditado: ditado) }) { return nil }
-            if !pagamento, ruins.allSatisfy(Politica.soEnvio), !ruins.contains(where: Politica.falaDePagamento) { return Confirmacao(texto: envio, porVoz: true) }
-            return Confirmacao(texto: "Posso clicar em “\(nomes.last { !$0.isEmpty } ?? "?")”?", porVoz: false)
+            if !pagamento, ruins.allSatisfy(Politica.soEnvio), !ruins.contains(where: Politica.falaDePagamento) { return Confirmacao(texto: envio, envio: true) }
+            return Confirmacao(texto: "Posso clicar em “\(nomes.last { !$0.isEmpty } ?? "?")”?", envio: false, pagamento: pagamento || ruins.contains(where: Politica.falaDePagamento))
         case "tecla":
             let k = (p.tecla ?? "").lowercased().replacingOccurrences(of: " ", with: "")
             if Politica.teclaLivre(k) { return nil }
@@ -204,13 +211,13 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                 if Politica.disse(dito, ["busc", "procur", "pesquis"], ditado: ditado), t?.elementos.contains(where: { $0.papel == "botão" && Politica.soEnvio($0.nome) }) == false { return nil }
             }
             // Return só conta como envio logo depois de escrever, com o cursor num campo de texto.
-            if ["return", "enter", "cmd+return", "cmd+enter"].contains(k), !digitado.isEmpty, !pagamento, Self.conversas.contains(app) || Maos.focoEmTexto(pid) { return Confirmacao(texto: envio, porVoz: true) }
-            return Confirmacao(texto: "Posso apertar \(p.tecla ?? "?")?", porVoz: false)
+            if ["return", "enter", "cmd+return", "cmd+enter"].contains(k), !digitado.isEmpty, !pagamento, Self.conversas.contains(app) || Maos.focoEmTexto(pid) { return Confirmacao(texto: envio, envio: true) }
+            return Confirmacao(texto: "Posso apertar \(p.tecla ?? "?")?", envio: false, pagamento: pagamento)
         case "digitar":
             let x = p.texto ?? "", terminal = Self.terminais.contains(app), literal = (" " + normal(dito) + " ").contains(" \(normal(x)) ")
             if !x.contains("\n") ? literal : (terminal ? literal && Politica.disse(dito, ["roda", "rode", "execut", "enter"], ditado: [x]) : pediuEnvio) { return nil }
-            return terminal || (p.texto ?? "").contains("\n") ? Confirmacao(texto: "Posso digitar “\(p.texto ?? "")”?", porVoz: false) : nil
-        case "fechar_app": return !Politica.disse(dito, ["fech", "encerr"], ditado: ditado) && Politica.perigosa(Decisao(confianca: 100, acao: p.acao, alvo: p.alvo ?? "")) ? Confirmacao(texto: "Posso fechar \(p.alvo ?? "?")?", porVoz: false) : nil
+            return terminal || (p.texto ?? "").contains("\n") ? Confirmacao(texto: "Posso digitar “\(p.texto ?? "")”?", envio: false) : nil
+        case "fechar_app": return !Politica.disse(dito, ["fech", "encerr"], ditado: ditado) && Politica.perigosa(Decisao(confianca: 100, acao: p.acao, alvo: p.alvo ?? "")) ? Confirmacao(texto: "Posso fechar \(p.alvo ?? "?")?", envio: false) : nil
         default: return nil
         }
     }

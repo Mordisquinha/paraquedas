@@ -2,7 +2,7 @@
 
 Consulta em 28/12/2026. O Skydive **nunca foi testado lado a lado**: esta tabela compara a documentação dele com testes próprios daqui.
 
-| Função | Skydive (documentado) | Paraquedas 0.11 |
+| Função | Skydive (documentado) | Paraquedas 0.12 |
 |---|---|---|
 | Pedir por voz ou texto | Sim | Sim |
 | Clicar, digitar, rolar, arrastar | Sim | Sim, mais Dock, menus e barra do sistema |
@@ -16,8 +16,9 @@ Consulta em 28/12/2026. O Skydive **nunca foi testado lado a lado**: esta tabela
 | Trocar o atalho de teclado | Sim | Não: ⌃⌥Espaço |
 | Windows | Citado na ajuda | Não |
 | Saber sozinho se a fala é para ele, em reunião | Não consta | Sim |
-| Histórico pesquisável | Não consta | Sim |
-| Estalo ou palma para chamar | Não consta | Sim, ainda sem teste com estalo real |
+| Histórico por dia, com áudio e telas, exportável | Não consta | Sim |
+| Resposta em voz alta | Não consta | Sim, com a voz do macOS |
+| Estalo ou palma para chamar | Não consta | Sim, reconhecido uma vez no uso real |
 | Câmera ("olha isso") | Não consta | Sim |
 | Pesquisar ou vigiar em segundo plano | Não consta | Sim |
 

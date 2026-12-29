@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import CoreImage
 
-/// Abre a câmera, tira uma foto e fecha. A luz verde fica acesa só nesse instante, e a foto não é gravada em disco.
+/// Abre a câmera, tira uma foto e fecha. A luz verde fica acesa só nesse instante, e a foto aparece no visor.
 public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     public enum Erro: LocalizedError { case semPermissao, semCamera, escura
         public var errorDescription: String? { switch self { case .semPermissao: "falta a permissão da Câmera em Ajustes do Sistema > Privacidade e Segurança > Câmera"; case .semCamera: "não encontrei uma câmera"; case .escura: "a câmera não entregou imagem" } } }

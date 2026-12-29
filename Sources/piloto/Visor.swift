@@ -11,6 +11,8 @@ import Nucleo
     @Published var ouvi = ""
     @Published var acao: String?
     @Published var escrevendo = false
+    /// A foto que a câmera acabou de tirar: o dono vê o mesmo que ele.
+    @Published var foto: NSImage?
     @Published var rascunho = ""
     var aberto: Bool { escrevendo || !titulo.isEmpty }
 }
@@ -56,6 +58,15 @@ struct VistaVisor: View {
             .buttonStyle(.plain).help("Escrever um pedido (⌃⌥Espaço)").accessibilityLabel(e.fase == .desligado ? "Paraquedas parado. Escrever um pedido" : "Paraquedas ouvindo. Escrever um pedido")
     }
     private var aberta: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let f = e.foto {
+                Image(nsImage: f).resizable().scaledToFit().frame(maxWidth: 380, maxHeight: 280).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(maxWidth: .infinity).padding(.horizontal, 10).padding(.top, 10).accessibilityLabel("Foto que a câmera tirou")
+            }
+            linha
+        }
+    }
+    private var linha: some View {
         HStack(alignment: .center, spacing: 12) {
             Barras(fase: e.fase)
             if e.escrevendo {
@@ -107,7 +118,7 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
     }
     func ajustar() {
         DispatchQueue.main.async { [self] in
-            guard let t = NSScreen.main?.frame else { return }
+            guard ProcessInfo.processInfo.environment["PILOTO_MUDO"] == nil, let t = NSScreen.main?.frame else { return } // ensaio sem aparecer na tela
             let s = vista.fittingSize, l = UserDefaults.standard.array(forKey: "lugarVisor") as? [Double] ?? [0.5, 2 / t.height]
             let x = min(max(t.minX + l[0] * t.width - s.width / 2, t.minX + 6), t.maxX - s.width - 6), y = max(t.maxY - l[1] * t.height - s.height, t.minY + 6)
             ajustando = true; janela.setFrame(.init(x: x, y: y, width: s.width, height: s.height), display: true); janela.invalidateShadow(); ajustando = false
@@ -118,10 +129,10 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
         guard !e.escrevendo else { return } // não apaga o que você está escrevendo
         e.titulo = s; e.fase = fase; e.acao = acao; ajustar()
     }
-    func recolher(ouvindo: Bool) { guard !e.escrevendo else { return }; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
+    func recolher(ouvindo: Bool) { guard !e.escrevendo else { return }; e.foto = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
     func escrever() {
         if e.escrevendo { fecharTexto(); return }
-        e.titulo = ""; e.ouvi = ""; e.acao = nil; e.escrevendo = true; janela.digita = true; ajustar()
+        e.foto = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.escrevendo = true; janela.digita = true; ajustar()
         DispatchQueue.main.async { self.janela.makeKeyAndOrderFront(nil) }
     }
     private func soltar() { e.escrevendo = false; janela.digita = false; janela.orderOut(nil) } // devolve o teclado ao app da frente
@@ -139,6 +150,7 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
             ("4-pergunta", { $0.fase = .pergunta; $0.ouvi = "clica ali do lado"; $0.titulo = "Posso clicar em “Apagar conversa”?"; $0.acao = "Fazer" }),
             ("5-pronto", { $0.fase = .pronto; $0.ouvi = "abre um aplicativo de desenho"; $0.titulo = "Abri Freeform, o mais parecido com “aplicativo de desenho”" }),
             ("6-erro", { $0.fase = .erro; $0.titulo = "Entendi, mas falta permitir Gravação de Tela"; $0.acao = "Permitir" }),
+            ("7-camera", { $0.fase = .pronto; $0.ouvi = "o que é isso aqui?"; $0.titulo = "Um paraquedas roxo e lilás, com um ponto branco na ponta das cordas."; $0.foto = NSImage(contentsOfFile: ProcessInfo.processInfo.environment["PILOTO_CAMERA"] ?? "") }),
         ]
         for (nome, f) in casos {
             let e = EstadoVisor(); f(e); let r = ImageRenderer(content: VistaVisor(e: e).padding(16).background(Color(white: 0.75))); r.scale = 2

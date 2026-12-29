@@ -20,7 +20,8 @@ Por dentro, o processo ainda se chama `Piloto` e o identificador é `local.pilot
 | `.build/debug/piloto bancada opus:medium` | 10 pedidos numa janela que registra o que foi clicado de fato |
 | `python3 avaliacao/avaliar.py avaliacao/prova.jsonl sonnet` | Se o detector separa fala com ele de conversa |
 | `python3 avaliacao/dificeis.py opus:medium` | Pedidos que exigem raciocínio |
+| `python3 avaliacao/complexos.py` | Se ele percebe quando a tarefa é complexa |
 | `python3 avaliacao/camera.py` | Se "olha isso" abre a câmera ou fala da tela |
 | `PILOTO_TESTE="frase 1\|frase 2" .build/debug/piloto` | O caminho do app, sem microfone. **Age de verdade no Mac** |
 
-A bancada e o ensaio usam o mouse e o teclado: não digite enquanto rodam. O ensaio usa um histórico à parte.
+A bancada e o ensaio usam o mouse e o teclado: não digite enquanto rodam. O ensaio usa um histórico à parte. `PILOTO_DIARIO` e `PILOTO_HISTORICO` apontam para outras pastas.

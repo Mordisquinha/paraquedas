@@ -2,33 +2,43 @@
 
 | Dado | Sai do Mac? | Quando |
 |---|---|---|
-| Áudio do microfone | Não | Nunca. Não é gravado |
+| Áudio do microfone | Não | Nunca. Fica gravado só no Mac, se **Gravar tudo** estiver ligado |
 | Texto do que o microfone captou | **Sim** | Sempre que ele está ouvindo, mesmo se a fala não era para ele: é assim que ele decide |
 | Fala dos colegas na chamada | Só o fato de que alguém falou | Durante reuniões. Mas quem fala perto do seu microfone é transcrito como você |
 | Janela em foco (imagem e elementos) | Sim | No modo Agir, durante um pedido |
 | Tela inteira | Sim | Só se o agente precisar olhar fora da janela. Pode incluir outras janelas abertas |
-| Foto da câmera | Sim | Quando você mostra algo ("olha isso"). Não é gravada em disco |
+| Foto da câmera | Sim | Quando você mostra algo ("olha isso"). Fica guardada no Histórico |
 | Nomes dos apps, dos menus e do Dock | Sim | Junto dos pedidos |
 | Histórico de pedidos | Sim, um trecho | Os últimos pedidos e os antigos do mesmo assunto acompanham cada pedido novo |
+| Conversas, áudios, telas e fotos guardados no Histórico | Não | Nunca voltam ao Claude: só os pedidos acompanham os pedidos novos |
 | Perguntas de pesquisa | Sim, para o Claude e a busca na web | Quando a resposta não está na tela |
 
 O destino é a Anthropic, pelo Claude Code instalado no Mac e com o login do dono. As regras de retenção são as da conta dele.
 
 ## O que fica gravado no Mac
-- `~/Library/Application Support/Piloto/historico.jsonl`: pedidos e resultados, até 5.000. Só o dono lê. Apague em **Histórico… > Apagar tudo**.
+- `~/Library/Application Support/Piloto/historico.jsonl`: pedidos e resultados, até 20.000.
+- `~/Library/Application Support/Piloto/Diario/AAAA-MM-DD/`: uma pasta por dia, com as falas (`dia.jsonl`), `audio/`, `telas/` e `camera/`.
+  - Entram também as conversas que não eram com ele, e quem mais o microfone captar.
+  - Entram as telas enviadas ao Claude e, no máximo a cada 10 segundos, a janela em foco quando alguém fala.
+  - Só o usuário do Mac lê. Nada é apagado sozinho; ele para de gravar se restarem menos de 5 GB livres.
+  - Desligue em **Gravar tudo no Histórico**. Apague um dia ou tudo no menu **…** do Histórico.
+- O arquivo exportado não tem senha: quem o abrir vê e ouve tudo.
 - `~/Library/Application Support/Piloto/instrucoes.md`: o que você escreveu em **Minhas instruções…**.
 - O registro do sistema recebe tempos e contagens, nunca o que foi dito.
 
 ## O que ele pergunta antes de fazer
 | Situação | O que acontece |
 |---|---|
-| Pagamento | Pergunta sempre |
+| Pagamento | Pergunta sempre. Por voz, só vale a frase completa: "pode fazer" ou "pode pagar" |
 | Apagar, publicar, sair ou encerrar | Pergunta se isso não estava no seu pedido |
 | Mensagem que você mandou escrever | Envia. Diga "sem enviar" para ele só escrever |
 | E-mail | Envia só se você pediu |
 | Senha, Touch ID e autorizações de segurança | Não faz: é com você |
 
+Quando ele pergunta, "sim", "pode fazer" ou "não" bastam. Em reunião é preciso clicar, porque um "sim" pode ser para outra pessoa.
+
 ## Riscos que continuam existindo
 - Ele pode entender mal e agir. Diga "para" ou aperte Esc.
 - Uma página pode conter texto feito para enganar o agente. Ele é instruído a ignorar e passou no teste feito, mas isso não prova que resiste a todos.
-- Em reunião, avise as pessoas: o que o seu microfone capta vira texto e vai ao Claude.
+- Em reunião, avise as pessoas: o que o seu microfone capta vira texto, vai ao Claude e, com **Gravar tudo** ligado, fica gravado em áudio. Gravar alguém sem avisar pode ser ilegal, conforme o lugar e a situação.
+- Uma tela guardada pode mostrar senha, banco ou dado de cliente que estava aberto. Trate a pasta como confidencial.

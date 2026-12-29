@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.11.1 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.12 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 
 O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o login do Claude Code que já está no computador.
 
@@ -14,12 +14,13 @@ O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, esc
 | "Manda oi pro Bruno" e depois "agora a mesma coisa pra Carla" | Escreve e envia as duas |
 | "Tira o Xadrez do Dock" | Usa o menu do ícone |
 | "Onde eu clico pra exportar?" | Marca o lugar na tela, sem clicar |
-| "Olha isso", mostrando um objeto | Abre a câmera, tira uma foto, responde e fecha |
+| "Olha isso", mostrando um objeto | Abre a câmera, tira uma foto, mostra a você o que viu, responde e fecha |
 | "Me avisa quando o download terminar" | Vigia a janela enquanto você trabalha |
-| "Quanto está o dólar hoje?" | Pesquisa na web e responde no visor |
+| "Quanto está o dólar hoje?" | Pesquisa na web e responde no visor e em voz alta |
+| "Compara os três contratos e me diz o mais arriscado" | Percebe que é complexo e passa para o Opus pensando mais |
 | "O que eu te pedi ontem?" | Consulta o histórico salvo no Mac |
 
-Pegue o mouse e ele espera. Diga "para" ou aperte Esc e ele para. Para escrever em vez de falar, use ⌃⌥Espaço.
+Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pegue o mouse e ele espera. Diga "para" ou aperte Esc e ele para. Para escrever em vez de falar, use ⌃⌥Espaço.
 
 ## Instale em três passos
 1. **Baixe** pelo botão acima, abra o `.zip` e arraste o Paraquedas para Aplicativos. Como o repositório é privado, o download só funciona com o GitHub logado numa conta com acesso.
@@ -31,14 +32,18 @@ Ele começa no modo **Observar**: diz o que faria, sem fazer. Troque para **Agir
 ## O que sai do Mac
 O áudio não sai. **O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e a foto da câmera quando você mostra algo. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
 
-## O histórico fica com você
-![Histórico com busca e opção de apagar tudo](docs/imagens/historico.png)
+## Cada dia fica guardado, e sai quando você quiser
+O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas que ele viu e as fotos da câmera. Tem busca em todos os dias e exporta um dia ou tudo num `.zip` com uma página que abre em qualquer navegador. Para guardar só os pedidos, desligue **Gravar tudo**.
+
+![Histórico separado por dia, com áudio, telas e botão de exportar](docs/imagens/historico.png)
 
 ## O que ele ainda não faz bem
 - **Não é vídeo.** O Mac acompanha a tela ao vivo, mas o Claude recebe imagens.
 - **Voz real em reunião não foi medida.** As provas usam frases escritas.
-- **O estalo de dedos** nunca foi testado com um estalo de verdade.
-- **Gasta bateria enquanto ouve:** cerca de um quarto de um núcleo do M1, quase tudo no cancelamento de eco.
+- **O estalo de dedos** foi reconhecido uma vez no uso real; falta medir quantas vezes falha.
+- **Com o Mac tocando som, ele muda o microfone.** O cancelamento de eco do macOS baixa o microfone de todos os apps; ele entra só com som saindo e deve sair quando outro app grava. A troca ao vivo ainda não foi medida.
+- **A voz é a do macOS**, que soa menos natural. Ele usa a melhor voz em português instalada.
+- **Grava quem estiver por perto.** O microfone não separa pessoas: avise em reuniões ou desligue a gravação.
 - **Alguns apps não descrevem seus botões**; neles, ele depende só da imagem e erra mais.
 - **Senhas, Touch ID e autorizações** são com você.
 - **É de uso pessoal.** Oferecer a outras pessoas exige chave de API própria, pelas regras da Anthropic.

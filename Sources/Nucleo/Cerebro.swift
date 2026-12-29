@@ -5,6 +5,8 @@ public struct Modelo: Sendable, Equatable {
     public var nome: String, esforco: String
     public init(_ nome: String, _ esforco: String) { self.nome = nome; self.esforco = esforco }
     public static let rapido = Modelo("sonnet", "low"), forte = Modelo("opus", "medium")
+    /// Tarefa complexa. "opus" é sempre o Opus mais novo que o Claude Code oferece.
+    public static let maximo = Modelo("opus", "xhigh")
     /// "opus:medium"; sem os dois-pontos, esforço baixo.
     public init(texto t: String) { let p = t.split(separator: ":").map(String.init); self.init(p.first ?? "sonnet", p.count > 1 ? p[1] : "low") }
 }

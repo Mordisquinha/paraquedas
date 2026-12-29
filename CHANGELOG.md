@@ -1,5 +1,14 @@
 # Versões
 
+## 0.12
+- Quando ele pergunta, "sim", "pode", "pode fazer" e "não" respondem por voz, sem clique. Pagamento pede a frase "pode fazer"; em reunião, continua o clique.
+- Corrige o microfone baixo em outros apps enquanto o Paraquedas ouvia.
+- O Histórico guarda falas, áudio, telas e fotos, separados por dia, com busca, filtros e exportação em `.zip`.
+- Mostra a foto que a câmera tirou.
+- Responde perguntas em voz alta, fora de reunião. Falar por cima faz ele se calar.
+- Percebe tarefas complexas e usa o Opus pensando mais.
+- Gravar com OBS, QuickTime ou Gravador não conta mais como reunião.
+
 ## 0.11.1
 - O reconhecimento de estalo só trabalha quando há um barulho súbito, para gastar menos bateria.
 

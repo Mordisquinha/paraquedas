@@ -10,26 +10,44 @@ private func ler<T>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ 
 
 public enum Reuniao {
     /// Há reunião quando outro processo está usando o microfone. Não lê o áudio de ninguém.
-    public static func emCurso() -> Bool { algum(kAudioProcessPropertyIsRunningInput) }
+    public static func emCurso() -> Bool { algum(kAudioProcessPropertyIsRunningInput, fora: gravadores) }
+    /// Qualquer outro app com o microfone aberto, inclusive os que só gravam.
+    public static func outroGravando() -> Bool { algum(kAudioProcessPropertyIsRunningInput) }
+    /// Gravar a tela ou a voz não é reunião: não há outra pessoa na conversa.
+    static let gravadores: Set<String> = ["com.obsproject.obs-studio", "com.apple.QuickTimePlayerX", "com.apple.VoiceMemos", "com.apple.screencaptureui"]
+    /// De fone, o microfone não ouve o que sai do Mac: não há eco a tirar.
+    public static func deFone() -> Bool {
+        let sis = AudioObjectID(kAudioObjectSystemObject); guard let s = ler(sis, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)), s != 0 else { return false }
+        func bt(_ d: AudioObjectID) -> Bool { [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(ler(d, kAudioDevicePropertyTransportType, UInt32(0)) ?? 0) }
+        if bt(s) { return ler(sis, kAudioHardwarePropertyDefaultInputDevice, AudioObjectID(0)).map(bt) ?? false } // caixa de som Bluetooth não tem microfone em uso
+        var e = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDataSource, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain), v: UInt32 = 0, n = UInt32(4)
+        return AudioObjectGetPropertyData(s, &e, 0, nil, &n, &v) == noErr && v == 0x6864706E // 'hdpn'
+    }
     public static func macTocando() -> Bool { algum(kAudioProcessPropertyIsRunningOutput) }
     /// Outro Piloto com o microfone aberto não é reunião.
     private static func nosso(_ p: pid_t) -> Bool { p == getpid() || NSRunningApplication(processIdentifier: p)?.bundleIdentifier == "local.piloto.macos" }
-    private static func algum(_ sel: AudioObjectPropertySelector) -> Bool {
+    private static func algum(_ sel: AudioObjectPropertySelector, fora: Set<String> = []) -> Bool {
         var e = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let sis = AudioObjectID(kAudioObjectSystemObject); var n: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(sis, &e, 0, nil, &n) == noErr else { return false }
         var ids = [AudioObjectID](repeating: 0, count: Int(n) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(sis, &e, 0, nil, &n, &ids) == noErr else { return false }
-        return ids.contains { ler($0, sel, UInt32(0)) == 1 && !nosso(ler($0, kAudioProcessPropertyPID, pid_t(0)) ?? 0) }
+        return ids.contains {
+            guard ler($0, sel, UInt32(0)) == 1, let p = ler($0, kAudioProcessPropertyPID, pid_t(0)), !nosso(p) else { return false }
+            return fora.isEmpty || !fora.contains(NSRunningApplication(processIdentifier: p)?.bundleIdentifier ?? "")
+        }
     }
 }
 
 /// Mede só o volume do que sai do Mac, para saber QUE alguém da chamada falou. Não grava nem transcreve.
 public final class SinalDosOutros: @unchecked Sendable {
     private var tap = AudioObjectID(kAudioObjectUnknown), agregado = AudioObjectID(kAudioObjectUnknown), proc: AudioDeviceIOProcID?
-    private let trava = NSLock(); private var ultima: Date?
+    private let trava = NSLock(); private var ultima: Date?, som: Date?
     public init() {}
     public var ultimaFala: Date? { trava.withLock { ultima } }
+
+    /// Qualquer som saindo do Mac, mesmo baixo.
+    public var ultimoSom: Date? { trava.withLock { som } }
 
     public func iniciar() throws {
         let d = CATapDescription(stereoGlobalTapButExcludeProcesses: []); d.isPrivate = true; d.muteBehavior = .unmuted
@@ -47,7 +65,8 @@ public final class SinalDosOutros: @unchecked Sendable {
                     for i in 0..<q { soma += p[i] * p[i] }
                     n += q
                 }
-                if n > 0, (soma / Float(n)).squareRoot() > 0.01 { self?.trava.withLock { self?.ultima = Date() } }
+                let v = n > 0 ? (soma / Float(n)).squareRoot() : 0
+                if v > 0.002 { self?.trava.withLock { let t = Date(); self?.som = t; if v > 0.01 { self?.ultima = t } } }
             })
             try ok(AudioDeviceStart(agregado, proc))
         } catch { parar(); throw error }
