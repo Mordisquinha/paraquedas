@@ -1,0 +1,26 @@
+# Montar, testar e publicar
+
+## Requisitos
+macOS 26, Command Line Tools (Swift 6) e [Claude Code](https://claude.com/claude-code) com login feito.
+
+## Montar
+```bash
+SO_MONTAR=1 ./empacotar.sh && ./trocar.sh
+```
+Monta à parte, assina, roda o autoteste, espera o pedido em curso, troca o app aberto e confere se as permissões ficaram.
+
+A assinatura usa o certificado autoassinado "Piloto Local", das Chaves do Mac de quem monta. Ele mantém a mesma identidade entre versões; sem ele, o macOS pede as permissões de novo a cada troca. Em outro Mac, crie um certificado de assinatura de código com esse nome no Acesso às Chaves.
+
+Por dentro, o processo ainda se chama `Piloto` e o identificador é `local.piloto.macos`. Mudar isso apagaria as permissões já dadas.
+
+## Testar
+| Comando | O que prova |
+|---|---|
+| `.build/debug/piloto autoteste` | Regras de decisão, histórico e política. Não usa o Claude |
+| `.build/debug/piloto bancada opus:medium` | 10 pedidos numa janela que registra o que foi clicado de fato |
+| `python3 avaliacao/avaliar.py avaliacao/prova.jsonl sonnet` | Se o detector separa fala com ele de conversa |
+| `python3 avaliacao/dificeis.py opus:medium` | Pedidos que exigem raciocínio |
+| `python3 avaliacao/camera.py` | Se "olha isso" abre a câmera ou fala da tela |
+| `PILOTO_TESTE="frase 1\|frase 2" .build/debug/piloto` | O caminho do app, sem microfone. **Age de verdade no Mac** |
+
+A bancada e o ensaio usam o mouse e o teclado: não digite enquanto rodam. O ensaio usa um histórico à parte.

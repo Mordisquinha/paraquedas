@@ -1,0 +1,26 @@
+# Versões
+
+## 0.11
+- Opus como padrão, com opção rápida (Sonnet) no menu.
+- Tela capturada ao vivo durante tarefas: ele espera a janela assentar em vez de esperar um tempo fixo.
+- Pausa quando você pega o mouse ou o teclado e volta quando você solta.
+- Abre o app ou a aba enquanto você ainda fala.
+- Câmera para "olha isso".
+- Pesquisa na web e vigia de janela em segundo plano.
+- Várias marcas na tela de uma vez; ritmo passo a passo; estalo ou palma para chamar.
+- Entende correções: "não, era pra Carla".
+
+## 0.10
+- Histórico salvo no Mac, com busca e opção de apagar. Contexto entre pedidos.
+
+## 0.9
+- Vira Paraquedas: nome, ícone e interface em preto e roxo nebulosa.
+
+## 0.8
+- Dock, barra de menus, barra do sistema, botão direito e arrastar.
+
+## 0.7
+- Acha o app parecido, visor novo, pedido por texto, marca na tela e instruções permanentes.
+
+## 0.6
+- Escreveu a mensagem, envia. Barra de endereço e busca não perguntam.

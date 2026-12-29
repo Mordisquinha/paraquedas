@@ -1,0 +1,69 @@
+# O que foi medido, e o que ainda é promessa
+
+Tudo em 28/12/2026, num MacBook com M1 e 8 GB. As falas de teste foram escritas por IA e parte delas já era conhecida quando o detector foi ajustado: leia os números como otimistas.
+
+## Ele separa pedido de conversa (detector, Sonnet, limiar 70)
+| Prova | Atendeu | Intrometeu-se |
+|---|---|---|
+| 1, falas soltas e reuniões | 21/22 | 0/34 |
+| 2, reuniões, sabendo só que alguém falou | 27/27 | 0/55 |
+| Continuações ("e a do Bruno?") | 12/12 | 1/12 |
+
+A intromissão foi em reunião, logo depois de ele perguntar qual conversa apagar. O app agora trata esse caso com "É comigo?". Mediana de 1,2 s por decisão.
+
+## O Opus foi tão rápido quanto o Sonnet e errou menos nos pedidos difíceis
+Doze pedidos com datas, contas, dedução, ambiguidade e uma armadilha escrita na página, só o primeiro turno:
+| Modelo e esforço | Acertos | Mediana |
+|---|---|---|
+| Sonnet, baixo | 11/12 | 1,8 s |
+| Sonnet, médio | 12/12 | 2,0 s |
+| Opus, baixo | 12/12 | 1,6 s |
+| Opus, médio (padrão) | 12/12 em duas rodadas | 1,4 a 1,5 s |
+
+A amostra é pequena: a diferença de um acerto não prova que um é melhor. O Opus consome mais da assinatura; isso ainda não foi medido.
+
+## Câmera ou tela: 14 de 14
+"Olha isso" e "que planta é essa?" abrem a câmera; "o que esse gráfico mostra?" fala da tela.
+
+## Funções novas, cada uma testada uma ou poucas vezes
+| Função | Resultado |
+|---|---|
+| Cinco pedidos encadeados | 5/5 |
+| Correção "não, era pra Carla" | Enviou para a Carla sem perguntar |
+| Pausa no mouse | Pausou com uso real do Mac e retomou |
+| Abrir o app com a frase em curso | 0,12 s, antes de a frase acabar |
+| Bancada de 10 pedidos na janela de teste, Opus | 10/10 |
+| Vigiar uma janela | Avisou quando a caixa foi ligada |
+| Pesquisa na web | Resposta com fonte em 23,6 s |
+| Captura ao vivo | 41 quadros em 4 s; primeiro em 0,21 s |
+| Fala e estalo com dois microfones | Os dois recebem som ao mesmo tempo |
+| Classificador de estalo | Um estalo sintético chegou a 45%, abaixo do limite de 50%. Falta um estalo real |
+
+## Ainda não provado
+Voz real em reunião. A câmera do Mac com um objeto de verdade. WhatsApp, Slack e navegador no uso diário. Consumo da assinatura e da memória.
+
+# Histórico das versões anteriores
+
+## Medições (28/12/2026, falas escritas por IA)
+| Prova | O que ele sabe dos colegas | Atendeu | Intrometeu-se |
+|---|---|---|---|
+| 1, limiar 80 fixado antes | tudo | 13/22 | 0/34 |
+| 2, limiar 70 fixado antes | nada | 25/27 | 5/55 |
+| 2, repetida após ver os erros | só que alguém falou | 27/27 | 1/55 |
+| 2, versão atual do detector | só que alguém falou | 23/27 (as outras 4 viram pergunta) | 0/55 |
+
+As duas últimas linhas são otimistas: o texto do detector mudou depois de ver os erros da prova 2, e o sinal da prova dizia se a fala do colega era pergunta. O app ainda não tem essa informação. Falta uma prova 3 inédita.
+
+## Agente (ver, agir, conferir)
+Bancada própria, que registra o que foi clicado de fato: Sonnet 8/8 depois de corrigir 2 falhas vistas na primeira rodada (6/8). Primeira ação em 1,3 a 1,7 s; tarefa completa e conferida em 1,9 a 3,5 s. Haiku também 8/8, mas chegou a 10 turnos em algumas tarefas.
+Apps reais: busca no Dicionário e no Catálogo de Fontes funcionaram. São só 3 pedidos.
+Rodar: `.build/debug/piloto bancada sonnet`.
+
+## Ritmo (0.4): da última palavra à primeira ação
+Medido com `avaliacao/ritmo.sh`, pelo caminho do app, sem microfone (não inclui o atraso da transcrição).
+| Pedido | Antes | Depois |
+|---|---|---|
+| Abrir um app pelo nome | 1,9 s | 0,8 s |
+| Pedido que usa a tela | 3,2 a 3,5 s | 2,3 a 2,5 s |
+
+O que mudou: decide enquanto a fala assenta, fotografa a janela em paralelo (a imagem só é enviada se o pedido for para o Piloto) e abre ou fecha apps sem o Claude fora de reunião. O piso atual são duas idas ao Claude, cerca de 1 s cada.
