@@ -20,6 +20,7 @@ import Nucleo
             let r = try await Agente(prompt: promptAgente()).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0.texto); return false })
             print(r.feito ? "feito" : "não feito", String(format: "1ª %.1fs total %.1fs turnos %d |", r.primeiraAcao ?? 0, r.total, r.turnos), r.texto)
         case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet", a.count > 2 ? a[2] : "", a.count > 3 ? Int(a[3]) ?? 1 : 1) // modelo, trecho do pedido, repetições
+        case "icone": try Marca.gerar(a[1])
         case "visor": try Visor.retratos(a[1])
         case "prompt": print(promptDecisor())
         case "apps": // só mostra o que escolheria; não abre nada

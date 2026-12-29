@@ -20,7 +20,7 @@ import ApplicationServices
     /// Nomes dos apps instalados, em português quando houver, para o Claude escolher o mais parecido com o que foi pedido.
     public static func instalados() -> String {
         var n: Set<String> = ["Finder"]
-        for p in pastas { for f in (try? FileManager.default.contentsOfDirectory(atPath: p)) ?? [] where f.hasSuffix(".app") && f != "Piloto.app" {
+        for p in pastas { for f in (try? FileManager.default.contentsOfDirectory(atPath: p)) ?? [] where f.hasSuffix(".app") && f != "Paraquedas.app" {
             let u = URL(fileURLWithPath: p).appendingPathComponent(f); n.insert(nomesEmPortugues(u).first ?? String(f.dropLast(4)))
         } }
         return n.sorted().joined(separator: ", ")

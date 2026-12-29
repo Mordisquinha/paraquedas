@@ -35,7 +35,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
     }
 
-    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows v: Bool) -> Bool { mostrar("Já estou aberto, versão \(Self.versao). Estou na orelha da barra de menus", dura: 5); return false }
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows v: Bool) -> Bool { mostrar("Já estou aberto, versão \(Self.versao). Procure o paraquedas na barra de menus", dura: 5); return false }
 
     /// Passa frases pelo mesmo caminho da voz, sem abrir o microfone, e recusa toda confirmação.
     private func ensaiar(_ frases: [String]) async {
@@ -72,9 +72,9 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
 
     private func menu() {
-        item.button?.image = NSImage(systemSymbolName: ouvindo ? "ear.fill" : "ear.trianglebadge.exclamationmark", accessibilityDescription: ouvindo ? "Piloto ouvindo" : "Piloto parado")
+        item.button?.image = Marca.barra(ouvindo: ouvindo); item.button?.setAccessibilityLabel(ouvindo ? "Paraquedas ouvindo" : "Paraquedas parado")
         let m = NSMenu(); m.delegate = self
-        m.addItem(withTitle: "Piloto \(Self.versao)", action: nil, keyEquivalent: "")
+        m.addItem(withTitle: "\(Marca.nome) \(Self.versao)", action: nil, keyEquivalent: "")
         if agir, let f = falta { let i = NSMenuItem(title: "⚠️ Permitir \(f)…", action: #selector(abrirPermissao), keyEquivalent: ""); i.target = self; m.addItem(i) }
         for (t, s) in [(ouvindo ? "Parar de ouvir" : "Ouvir", #selector(alternar)), (agir ? "Modo: Agir (mudar para Observar)" : "Modo: Observar (mudar para Agir)", #selector(trocarModo)), ("Testar microfone (20 s)", #selector(testar)), ("Ele se intrometeu (\(erros) até agora)", #selector(errou)), ("Escrever um pedido (⌃⌥Espaço)", #selector(escrever)), ("Minhas instruções…", #selector(abrirInstrucoes)), (semEco ? "Cancelar eco: ligado" : "Cancelar eco: desligado", #selector(trocarEco)), ("Sair", #selector(sair))] {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i) }
@@ -96,7 +96,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     /// Pedido escrito: já é para o Piloto, então não passa pelo detector.
     private func pedir(_ t: String) {
-        guard agir else { mostrar("Estou em modo Observar. Mude para Agir na orelha", fase: .erro); return }
+        guard agir else { mostrar("Estou em modo Observar. Mude para Agir no paraquedas da barra de menus", fase: .erro); return }
         historico.append((t, Date())); diario.notice("pedido escrito")
         if let d = Maos.atalho(t) { comecar(d, t, nil); return }
         let pid = pidTeste ?? NSWorkspace.shared.frontmostApplication?.processIdentifier

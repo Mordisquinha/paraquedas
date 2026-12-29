@@ -1,20 +1,20 @@
 #!/bin/zsh
-# Monta e assina em build/novo; build/Piloto.app só é trocado se tudo deu certo.
+# Monta e assina em build/novo; build/Paraquedas.app só é trocado se tudo deu certo.
 # O certificado "Piloto Local" mantém a mesma identidade entre versões, para o macOS não esquecer as permissões.
 # SO_MONTAR=1 deixa a versão em build/novo, sem trocar.
 set -e -o pipefail
 cd "${0:A:h}"; rm -f .build/release/piloto; swift build -c release 2>&1 | grep -E "error|Build"; [[ -x .build/release/piloto ]]
-B=build/novo/Piloto.app; A=$B/Contents; rm -rf build/novo; mkdir -p $A/MacOS $A/Resources
-cp .build/release/piloto $A/MacOS/Piloto; cp Recursos/*.md $A/Resources/
+B=build/novo/Paraquedas.app; A=$B/Contents; rm -rf build/novo; mkdir -p $A/MacOS $A/Resources
+cp .build/release/piloto $A/MacOS/Piloto; cp Recursos/*.md Recursos/Paraquedas.icns $A/Resources/
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.piloto.macos</string><key>CFBundleName</key><string>Piloto</string>
-<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.8</string>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.piloto.macos</string><key>CFBundleName</key><string>Paraquedas</string><key>CFBundleDisplayName</key><string>Paraquedas</string><key>CFBundleIconFile</key><string>Paraquedas</string>
+<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.9</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string><key>LSUIElement</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>O Piloto transcreve sua voz neste Mac para saber quando você fala com ele.</string>
+<key>NSMicrophoneUsageDescription</key><string>O Paraquedas transcreve sua voz neste Mac para saber quando você fala com ele.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>A transcrição acontece neste Mac.</string>
-<key>NSAudioCaptureUsageDescription</key><string>O Piloto mede só o volume da chamada para saber quando outra pessoa falou. Não grava nem transcreve.</string></dict></plist>
+<key>NSAudioCaptureUsageDescription</key><string>O Paraquedas mede só o volume da chamada para saber quando outra pessoa falou. Não grava nem transcreve.</string></dict></plist>
 P
 codesign --force --sign "Piloto Local" --identifier local.piloto.macos $B && codesign --verify --strict $B
 [[ -n "$SO_MONTAR" ]] && { echo "montado: $B"; exit 0; }
-rm -rf build/Piloto.app; mv $B build/Piloto.app; rmdir build/novo; echo "pronto: build/Piloto.app"
+rm -rf build/Paraquedas.app; mv $B build/Paraquedas.app; rmdir build/novo; echo "pronto: build/Paraquedas.app"

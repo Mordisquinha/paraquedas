@@ -15,10 +15,10 @@ import SwiftUI
 }
 
 enum Tinta {
-    static let fundo = Color(red: 0.075, green: 0.07, blue: 0.065), champanhe = Color(red: 0.90, green: 0.79, blue: 0.60)
-    static let ambar = Color(red: 1.0, green: 0.72, blue: 0.30), verde = Color(red: 0.55, green: 0.83, blue: 0.62), coral = Color(red: 0.98, green: 0.52, blue: 0.46)
+    static let fundo = Color(red: 0.035, green: 0.02, blue: 0.065), lilas = Color(red: 0.74, green: 0.58, blue: 1.0)
+    static let orquidea = Color(red: 0.93, green: 0.62, blue: 1.0), nevoa = Color(red: 0.90, green: 0.85, blue: 1.0), coral = Color(red: 1.0, green: 0.56, blue: 0.60)
     static func de(_ f: EstadoVisor.Fase) -> Color {
-        switch f { case .desligado: .white.opacity(0.35); case .ouvindo, .voz, .agindo: champanhe; case .pergunta: ambar; case .pronto: verde; case .erro: coral }
+        switch f { case .desligado: .white.opacity(0.35); case .ouvindo, .voz, .agindo: lilas; case .pergunta: orquidea; case .pronto: nevoa; case .erro: coral }
     }
 }
 
@@ -46,13 +46,13 @@ struct VistaVisor: View {
 
     var body: some View {
         Group { if e.aberto { aberta } else { recolhida } }
-            .background(Tinta.fundo, in: RoundedRectangle(cornerRadius: e.aberto ? 22 : 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: e.aberto ? 22 : 10, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
+            .background { Tinta.fundo.overlay { if e.aberto { Image(nsImage: Marca.fundo).resizable().scaledToFill() } }.overlay(Tinta.fundo.opacity(e.aberto ? 0.55 : 0)).clipShape(RoundedRectangle(cornerRadius: e.aberto ? 22 : 10, style: .continuous)) }
+            .overlay(RoundedRectangle(cornerRadius: e.aberto ? 22 : 10, style: .continuous).strokeBorder(Tinta.lilas.opacity(0.28), lineWidth: 1))
             .fixedSize()
     }
     private var recolhida: some View {
         Button(action: escrever) { Barras(fase: e.fase).padding(.horizontal, 12).frame(height: 20).contentShape(Rectangle()) }
-            .buttonStyle(.plain).help("Escrever um pedido (⌃⌥Espaço)").accessibilityLabel(e.fase == .desligado ? "Piloto parado. Escrever um pedido" : "Piloto ouvindo. Escrever um pedido")
+            .buttonStyle(.plain).help("Escrever um pedido (⌃⌥Espaço)").accessibilityLabel(e.fase == .desligado ? "Paraquedas parado. Escrever um pedido" : "Paraquedas ouvindo. Escrever um pedido")
     }
     private var aberta: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -74,7 +74,7 @@ struct VistaVisor: View {
         }.padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 10)
     }
     private func redondo(_ icone: String, _ nome: String, cheio: Bool = false, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Image(systemName: icone).font(.system(size: 12, weight: .semibold)).foregroundStyle(cheio ? .black : .white.opacity(0.85)).frame(width: 30, height: 30).background(cheio ? Tinta.champanhe : .white.opacity(0.10), in: Circle()) }
+        Button(action: f) { Image(systemName: icone).font(.system(size: 12, weight: .semibold)).foregroundStyle(cheio ? .black : .white.opacity(0.85)).frame(width: 30, height: 30).background(cheio ? Tinta.lilas : .white.opacity(0.10), in: Circle()) }
             .buttonStyle(.plain).help(nome).accessibilityLabel(nome)
     }
 }
@@ -173,7 +173,7 @@ struct VistaAnel: View {
     @ObservedObject var e: EstadoAnel
     var body: some View {
         VStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Tinta.champanhe, lineWidth: 3).shadow(color: .black.opacity(0.45), radius: 3).frame(width: e.tamanho.width, height: e.tamanho.height)
+            RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Tinta.lilas, lineWidth: 3).shadow(color: .black.opacity(0.45), radius: 3).frame(width: e.tamanho.width, height: e.tamanho.height)
             if let t = e.texto { Text(t).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 12).frame(height: 30).background(Tinta.fundo, in: Capsule()) }
         }.padding(4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

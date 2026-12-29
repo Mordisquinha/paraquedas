@@ -1,11 +1,13 @@
-# Piloto
+# Paraquedas
+
+Assistente de voz para macOS (por dentro, o projeto e o processo ainda se chamam Piloto; o identificador `local.piloto.macos` não muda, para o macOS manter as permissões). Identidade: preto e roxo nebulosa, desenhada em `Sources/piloto/Marca.swift`; `piloto icone <pasta>` gera ícone e favicons.
 Assistente de voz para macOS, sem palavra de ativação. Usa o login local do Claude Code, só para uso pessoal.
 
 **Em uma frase:** o Mac ouve e age; o Claude decide se a fala era para ele.
 
     microfone (sem o som do próprio Mac) -> transcrição local -> Claude Sonnet -> agir | sugerir | ignorar
 
-- Abrir: `./empacotar.sh && open build/Piloto.app`. Começa em **Observar**: mostra o que faria, sem fazer.
+- Abrir: `./empacotar.sh && open build/Paraquedas.app`. Começa em **Observar**: mostra o que faria, sem fazer.
 - Vai ao Claude em qualquer modo: texto das falas captadas pelo microfone, nome do app em foco, se há reunião e há quantos segundos alguém falou. O áudio não vai.
 - Vai ao Claude só no modo **Agir**, durante um pedido: a imagem da janela em foco e a lista dos elementos dela. Campos de senha do macOS vão sem o conteúdo na lista.
 - Parar: diga "para", aperte Esc ou use o menu.
@@ -75,4 +77,4 @@ Sem reconhecimento da voz do dono: qualquer voz captada pelo microfone é tratad
 
 ## Trocar de versão
 `SO_MONTAR=1 ./empacotar.sh && ./trocar.sh`: monta à parte, espera o pedido em curso, troca e confere as permissões. O certificado "Piloto Local", nas Chaves deste Mac, mantém a mesma identidade entre versões.
-Ensaio sem microfone: `PILOTO_TESTE="frase 1|frase 2" build/Piloto.app/Contents/MacOS/Piloto`.
+Ensaio sem microfone: `PILOTO_TESTE="frase 1|frase 2" build/Paraquedas.app/Contents/MacOS/Piloto`.
