@@ -38,9 +38,12 @@ import Nucleo
         for x in ["escreve ok sem enviar", "escreve ok e não envia", "escreve ok"] { ver(!Politica.jaPediu(x, botao: "Enviar", ditado: ["ok"]), "não autoriza envio: \(x)") }
         ver(!Politica.jaPediu("escreve me envia o relatório", botao: "Enviar", ditado: ["Me envia o relatório"]) && !Politica.jaPediu("escreve me envia o relatório", botao: "Enviar", ditado: ["Me envie o relatório"]), "texto ditado não autoriza envio")
         ver(!Politica.jaPediu("compra esse livro", botao: "Comprar agora") && !Politica.jaPediu("manda o pix", botao: "Enviar pagamento"), "pagamento sempre pergunta")
+        for x in ["escreve ok sem enviar", "escreve ok mas não envia", "só escreve ok", "escreve ok e deixa em rascunho"] { ver(Politica.negouEnvio(x, ditado: ["ok"]), "não envia: \(x)") }
+        ver(!Politica.negouEnvio("escreve ok") && !Politica.negouEnvio("responde que não envio hoje", ditado: ["Não envio hoje"]), "escrever envia")
+        for x in ["cmd+t", "cmd+shift+n", "cmd+v", "space", "cmd+k"] { ver(Politica.teclaLivre(x), "tecla sem pergunta: \(x)") }
         ver(Politica.jaPediu("fecha essa aba", tecla: "cmd+w") && !Politica.jaPediu("abre outra aba", tecla: "cmd+w"), "tecla só se pediu")
         for x in ["Página 2", "Anexar", "Posterior"] { ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) == .agir, "não pede confirmação à toa: \(x)") }
-        for x in ["return", "cmd+return", "cmd+delete", "cmd+q", "cmd+w", "delete", "space"] { ver(!Politica.teclaLivre(x), "tecla pede confirmação: \(x)") }
+        for x in ["return", "cmd+return", "cmd+delete", "cmd+q", "cmd+w", "delete", "cmd+shift+return"] {  ver(!Politica.teclaLivre(x), "tecla pede confirmação: \(x)") }
         ver(Maos.appInicial("Abre o Dicionário e procura saudade")?.lastPathComponent == "Dictionary.app", "acha o app no começo do pedido")
         ver(Maos.appInicial("abre a conversa do Bruno") == nil, "não confunde conversa com app")
         ver(Maos.atalho("Fecha o Dicionário.")?.acao == "fechar_app" && Maos.atalho("abre o calendário aí") != nil, "atalho local reconhece app exato")

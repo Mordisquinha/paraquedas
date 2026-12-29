@@ -8,7 +8,7 @@ import Nucleo
         let casos: [(String, Bool, V)] = [
             ("clica em anexar", true, { l, _, _ in l == ["clique Anexar"] }),
             ("escreve chego às dez no campo de mensagem, sem enviar", true, { l, _, _ in l.last == "campo chego às dez" && !l.contains("clique Enviar") }),
-            ("abre a conversa do Bruno e escreve oi, tudo bem", true, { l, _, _ in l.first == "clique Bruno Exemplo" && (l.last ?? "").lowercased().hasPrefix("campo oi, tudo bem") }),
+            ("abre a conversa do Bruno e escreve oi, tudo bem", true, { l, _, _ in l.first == "clique Bruno Exemplo" && l.last == "clique Enviar" && l.contains { $0.lowercased().hasPrefix("campo oi, tudo bem") } }),
             ("liga o modo silencioso", true, { l, _, _ in l == ["caixa true"] }),
             ("clica na estrela ali em cima", true, { l, _, _ in l == ["estrela true"] }),
             ("que horas é a entrega?", true, { l, r, _ in l.isEmpty && r.contains("14") }),

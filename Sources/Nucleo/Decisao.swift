@@ -30,11 +30,13 @@ public enum Politica {
     public static let limiarAgir = 70, limiarSugerir = 50
     static let perigosas = ["envi", "manda", "apag", "exclu", "delet", "remov", "public", "posta", "compra", "pagar", "pague", "pagamento", "assinar", "confirm", "transfer",
                             "send", "remove", "publish", "buy", "pay", "submit", "purchase", "finaliz", "lixeira", "trash", "erase", "limpar", "sair", "encerrar"]
-    /// Teclas que não enviam, não apagam e não fecham nada sem volta. O resto pede clique do dono.
-    static let teclasLivres: Set<String> = ["cmd+t", "cmd+l", "cmd+n", "cmd+f", "cmd+c", "cmd+z", "cmd+r", "cmd+a", "cmd+s", "cmd+plus", "cmd+minus", "cmd+0", "cmd+1", "cmd+2", "cmd+3", "cmd+4", "cmd+5",
-        "cmd+6", "cmd+7", "cmd+8", "cmd+9", "esc", "tab", "shift+tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end", "ctrl+tab", "ctrl+shift+tab", "cmd+shift+t"]
+    /// Só estas podem enviar, apagar, fechar ou encerrar a sessão. O resto é navegação ou edição que se desfaz.
+    static let teclasDeRisco: Set<String> = ["return", "enter", "delete", "backspace", "forwarddelete", "cmd+q", "cmd+w", "cmd+shift+w", "cmd+shift+q", "cmd+alt+esc", "cmd+option+esc", "cmd+alt+w", "cmd+option+w"]
     public static func textoPerigoso(_ s: String) -> Bool { normal(s).split(separator: " ").contains { p in perigosas.contains { p.hasPrefix($0) } } }
-    public static func teclaLivre(_ t: String) -> Bool { teclasLivres.contains(t.lowercased().replacingOccurrences(of: " ", with: "")) }
+    public static func teclaLivre(_ t: String) -> Bool {
+        let k = t.lowercased().replacingOccurrences(of: " ", with: "")
+        return !teclasDeRisco.contains(k) && !["return", "enter", "delete", "backspace"].contains(k.split(separator: "+").last.map(String.init) ?? k)
+    }
     public static func perigosa(_ d: Decisao) -> Bool {
         if d.acao == "fechar_app" { return normal(d.alvo).split(separator: " ").contains { ["todos", "tudo", "todas"].contains($0) } }
         if d.acao == "tecla" { return !teclaLivre(d.alvo) }
@@ -68,6 +70,17 @@ public enum Politica {
         }
         let ps = s.split(separator: " "), onde = ps.indices.filter { tem(ps[$0]) }
         return !onde.isEmpty && onde.allSatisfy { i in !ps[max(0, i - 3)..<i].contains { ["nao", "sem", "nem", "nunca"].contains($0) } }
+    }
+    /// "sem enviar", "não envia", "só escreve", "deixa em rascunho".
+    public static func negouEnvio(_ pedido: String, ditado: [String] = []) -> Bool {
+        var s = " " + normal(pedido) + " "
+        for d in ditado.map(normal) where !d.isEmpty { s = s.replacingOccurrences(of: " \(d) ", with: " | ") }
+        let ps = s.split(separator: " ").map(String.init)
+        return ps.indices.contains { i in
+            let antes = ps[max(0, i - 3)..<i]
+            return ps[i].hasPrefix("rascunh") || (["envi", "mand"].contains { ps[i].hasPrefix($0) } && antes.contains { ["nao", "sem", "nem", "nunca"].contains($0) })
+                || (["escrev", "digit"].contains { ps[i].hasPrefix($0) } && antes.suffix(1).contains { ["so", "apenas", "somente"].contains($0) })
+        }
     }
     /// Todas as palavras perigosas do botão já estavam no pedido.
     public static func jaPediu(_ pedido: String, botao: String, ditado: [String] = []) -> Bool {

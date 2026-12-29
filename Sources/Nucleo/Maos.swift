@@ -131,6 +131,20 @@ import ApplicationServices
         if let antes { CGWarpMouseCursorPosition(antes) }
     }
 
+    static let navegadores = ["com.google.Chrome", "com.apple.Safari", "org.mozilla.firefox", "company.thebrowser.Browser", "com.brave.Browser", "com.microsoft.edgemac", "com.vivaldi.Vivaldi"]
+    /// Cursor na barra de endereço (campo do navegador fora da página) ou num campo de busca.
+    static func focoEmBarra(_ pid: pid_t) -> Bool {
+        guard let f = attr(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute) else { return false }
+        var e = f as! AXUIElement
+        if attr(e, kAXSubroleAttribute) as? String == "AXSearchField" { return true }
+        guard focoEmTexto(pid), navegadores.contains(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "") else { return false }
+        for _ in 0..<40 {
+            if attr(e, kAXRoleAttribute) as? String == "AXWebArea" { return false }
+            guard let p = attr(e, kAXParentAttribute) else { return true }
+            e = p as! AXUIElement
+        }
+        return false
+    }
     static func focoEmTexto(_ pid: pid_t) -> Bool {
         guard let f = attr(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute) else { return false }
         return ["AXTextArea", "AXTextField", "AXComboBox"].contains(attr(f as! AXUIElement, kAXRoleAttribute) as? String ?? "")

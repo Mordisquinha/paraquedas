@@ -35,12 +35,12 @@ Medido com `avaliacao/ritmo.sh`, pelo caminho do app, sem microfone (não inclui
 
 O que mudou: decide enquanto a fala assenta, fotografa a janela em paralelo (a imagem só é enviada se o pedido for para o Piloto) e abre ou fecha apps sem o Claude fora de reunião. O piso atual são duas idas ao Claude, cerca de 1 s cada.
 
-## Quando ele pergunta (0.5)
-O que você pediu com as próprias palavras, ele faz sem perguntar: "escreve ok e envia" envia. Ele só pergunta quando o passo arriscado (enviar, apagar, publicar, sair) não estava no pedido.
-- Texto ditado e negação não autorizam: "escreve me envia o relatório" e "escreve ok sem enviar" não enviam.
-- Pagamento sempre pergunta, porque o valor só aparece na tela.
-- Se ele perguntar sobre um envio, "pode enviar" por voz confirma, exceto em reunião.
-- Em reunião, pedido arriscado com menos de 85% de confiança vira "É comigo?".
+## Quando ele pergunta (0.6)
+- Escreveu uma mensagem, envia, sem perguntar. Exceções: você disse "sem enviar", "só escreve" ou "deixa em rascunho"; ou é e-mail, que só vai se você pediu.
+- Barra de endereço, busca e atalhos comuns nunca perguntam.
+- Se você volta a falar antes do envio, ele espera: pode ser o resto do ditado.
+- Pergunta só quando o passo que apaga, publica, fecha ou encerra não estava no pedido, ou quando há pagamento.
+- Em reunião, escrita ou pedido arriscado com menos de 85% de confiança vira "É comigo?".
 
 ## Ainda não provado
 O caminho completo no app: voz real, modo Agir e clique de confirmação. Reunião real. WhatsApp, navegador, Slack e outros apps do dia a dia. Consumo da cota e da memória.
@@ -49,5 +49,5 @@ O caminho completo no app: voz real, modo Agir e clique de confirmação. Reuni�
 Sem reconhecimento da voz do dono: qualquer voz captada pelo microfone é tratada como a dele.
 
 ## Trocar de versão
-`open` sozinho só reativa o Piloto que já está aberto. Depois de compilar: `tccutil reset All local.piloto.macos && open -n build/Piloto.app`. A versão nova encerra a antiga, e o macOS pede as permissões de novo, porque a assinatura local muda a cada compilação.
+`./empacotar.sh` e depois `open -n build/Piloto.app`: a versão nova encerra a antiga. O certificado "Piloto Local", nas Chaves deste Mac, mantém a mesma identidade entre versões.
 Ensaio sem microfone: `PILOTO_TESTE="frase 1|frase 2" build/Piloto.app/Contents/MacOS/Piloto`.
