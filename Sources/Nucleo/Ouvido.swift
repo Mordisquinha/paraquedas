@@ -9,7 +9,10 @@ public final class Ouvido: @unchecked Sendable {
     private var motor: AVAudioEngine?
     private let fila = DispatchQueue(label: "microfone", qos: .userInitiated)
     private var montar: ((AVAudioEngine) throws -> Void)?, aparelho = AudioObjectID(0), aviso: NSObjectProtocol?, vigia: DispatchSourceTimer?, trocas: Aparelhos?
-    private var vistos = 0, mudos = 0, falhas = 0, proxima = Date.distantPast
+    private nonisolated(unsafe) var vez = 0 // qual motor vale: na troca, dois ficam abertos por um instante
+    private var vistos = 0, mudos = 0, falhas = 0, proxima = Date.distantPast, avisos = 0, religadas = 0, reaberturas: [Date] = []
+    /// Quantas vezes o microfone foi aberto de novo. Poucas é bom: cada uma pisca o ícone do macOS.
+    public var vezesReaberto: Int { fila.sync { reaberturas.count } }
     public enum Troca: Sendable { case voltou(aparelho: String, outro: Bool), semMicrofone }
     /// O microfone parou e voltou, ou não há como voltar por enquanto.
     public var aoTrocar: (@Sendable (Troca) -> Void)?
@@ -52,6 +55,7 @@ public final class Ouvido: @unchecked Sendable {
         try await a.start(inputSequence: seq)
         try fila.sync {
         montar = { [self] motor in
+        vez += 1; let minha = vez
         let mic = motor.inputNode
         // Tira do microfone o som que sai do próprio Mac: colegas da chamada, vídeos e música.
         if semEco { try mic.setVoiceProcessingEnabled(true) }
@@ -60,6 +64,7 @@ public final class Ouvido: @unchecked Sendable {
         var conhecido: (origem: AVAudioFormat, mono: AVAudioFormat, conv: AVAudioConverter)?
         // Sem formato fixo: no meio da troca de um fone Bluetooth ele muda, e pedir o errado derruba o app.
         mic.installTap(onBus: 0, bufferSize: 2048, format: nil) { [self] b, quando in
+            guard minha == vez else { return }
             if conhecido?.origem != b.format { conhecido = AVAudioFormat(standardFormatWithSampleRate: b.format.sampleRate, channels: 1).flatMap { m in AVAudioConverter(from: m, to: formato).map { (b.format, m, $0) } } }
             guard let (origem, mono, conv) = conhecido, let m = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength), let de = b.floatChannelData, let para = m.floatChannelData else { return }
             m.frameLength = b.frameLength
@@ -90,24 +95,30 @@ public final class Ouvido: @unchecked Sendable {
 
     // Daqui para baixo, tudo na `fila`.
     private func abrir() throws {
-        largar(); let m = AVAudioEngine(); aparelho = Aparelhos.entrada; guard aparelho != 0 else { throw CocoaError(.featureUnsupported) }
+        let m = AVAudioEngine(), d = Aparelhos.entrada; guard d != 0 else { throw CocoaError(.featureUnsupported) }
         do { try montar?(m); m.prepare(); try m.start() } catch { m.inputNode.removeTap(onBus: 0); m.stop(); throw error }
-        motor = m; aviso = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: m, queue: nil) { [weak self] _ in self?.conferirLogo() }
+        // O novo abre antes de o antigo fechar: um fone Bluetooth sai do modo de chamada quando ninguém o usa, e isso geraria outra troca.
+        largar(); motor = m; aparelho = d; religadas = 0
+        aviso = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: m, queue: nil) { [weak self] _ in self?.conferirLogo() }
     }
     private func largar() { if let aviso { NotificationCenter.default.removeObserver(aviso) }; aviso = nil; motor?.inputNode.removeTap(onBus: 0); motor?.stop(); motor = nil }
-    /// Um fone manda vários avisos seguidos ao entrar: espera assentar e só refaz se precisar.
-    private func conferirLogo() { fila.asyncAfter(deadline: .now() + 0.35) { [weak self] in guard let self, vigia != nil else { return }; if Aparelhos.entrada != aparelho || motor?.isRunning != true { proxima = .distantPast }; conferir(tique: false) } }
-    /// Vale o som chegando, não o que o motor diz de si.
+    /// Um fone manda vários avisos seguidos ao entrar: só o último, depois de meio segundo de sossego, vale.
+    private func conferirLogo() { fila.async { [weak self] in guard let self, vigia != nil else { return }; avisos += 1; let a = avisos; fila.asyncAfter(deadline: .now() + 0.5) { [weak self] in if let self, a == avisos { conferir(tique: false) } } } }
+    /// Vale o som chegando, não o que o motor diz de si. Primeiro religa o mesmo motor; só abre outro se o aparelho mudou ou se religar não bastou.
     private func conferir(tique: Bool = true) {
         guard vigia != nil else { return }
         let n = medida.blocos, outro = Aparelhos.entrada != aparelho
         if tique { mudos = n == vistos ? mudos + 1 : 0; vistos = n }
-        if !outro, motor?.isRunning == true, mudos < 3 { return }
+        if !outro, motor?.isRunning == true, mudos < 3 { if tique, mudos == 0 { religadas = 0; falhas = 0 }; return }
         guard Date() >= proxima else { return }
-        do { let antes = aparelho; try abrir(); mudos = 0; falhas = 0; proxima = Date().addingTimeInterval(3); aoTrocar?(.voltou(aparelho: Aparelhos.nome(aparelho), outro: aparelho != antes)) }
+        if !outro, religadas < 2, let m = motor, !m.isRunning {
+            religadas += 1; proxima = Date().addingTimeInterval(1); m.prepare(); if (try? m.start()) != nil { mudos = 0; aoTrocar?(.voltou(aparelho: Aparelhos.nome(aparelho), outro: false)); return }
+        }
+        // Se está reabrindo demais, espera cada vez mais: ciclo nenhum vale um microfone piscando.
+        reaberturas.append(Date()); let recentes = reaberturas.filter { $0.timeIntervalSinceNow > -30 }.count
+        do { let antes = aparelho; try abrir(); mudos = 0; falhas = 0; proxima = Date().addingTimeInterval(min(20, pow(2, Double(recentes - 1)))); aoTrocar?(.voltou(aparelho: Aparelhos.nome(aparelho), outro: aparelho != antes)) }
         catch { falhas += 1; proxima = Date().addingTimeInterval(min(10, Double(falhas))); if falhas == 3 { aoTrocar?(.semMicrofone) } }
     }
-
     public func parar() async {
         fila.sync { vigia?.cancel(); vigia = nil; trocas = nil; largar(); montar = nil }; fluxo?.finish(); await analisador?.cancelAndFinishNow(); analisador = nil
     }

@@ -33,8 +33,8 @@ func instrucoes() -> String {
     return t.isEmpty ? "" : "\n\nInstruções permanentes do dono:\n" + String(t.prefix(4000))
 }
 @MainActor func promptDecisor() -> String { recurso() + "\n\nApps instalados neste Mac: " + Maos.instalados() }
-/// "maxima" usa o Opus pensando mais; "rapida", o Sonnet.
-func modeloAgente() -> Modelo { UserDefaults.standard.string(forKey: "inteligencia") == "rapida" ? .rapido : .forte }
+/// Sempre o mais rápido. Quando o pedido exige mais, ele mesmo passa para o Opus ("aprofundar").
+func modeloAgente() -> Modelo { .rapido }
 func promptPesquisa() -> String { recurso("pesquisa") + "\nHoje é " + Date().formatted(Date.FormatStyle(date: .complete, time: .shortened, locale: Locale(identifier: "pt_BR"))) + "." + instrucoes() }
 @MainActor func promptAgente() -> String { recurso("agente") + "\n\nApps instalados neste Mac: " + Maos.instalados() + instrucoes() }
 

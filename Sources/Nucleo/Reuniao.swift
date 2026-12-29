@@ -10,7 +10,14 @@ func ler<T>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ inicial:
 
 public enum Reuniao {
     /// Há reunião quando outro processo está usando o microfone. Não lê o áudio de ninguém.
-    public static func emCurso() -> Bool { algum(kAudioProcessPropertyIsRunningInput, fora: gravadores) }
+    public static func emCurso() -> Bool {
+        let t = Date(); if let (v, em) = trava.withLock({ ultimo }), t.timeIntervalSince(em) < 1 { return v } // perguntado a cada pedaço de fala
+        let v = algum(kAudioProcessPropertyIsRunningInput, fora: gravadores); trava.withLock { ultimo = (v, t) }; return v
+    }
+    private static let trava = NSLock()
+    nonisolated(unsafe) private static var ultimo: (Bool, Date)?
+    /// Só tocadores de música soando: não há fala a transcrever.
+    public static func soMusica() -> Bool { algum(kAudioProcessPropertyIsRunningOutput) && !algum(kAudioProcessPropertyIsRunningOutput, fora: ["com.apple.Music", "com.spotify.client", "com.apple.WebKit.GPU.Music", "com.deezer.deezer-desktop", "com.tidal.desktop"]) }
     /// Qualquer outro app com o microfone aberto, inclusive os que só gravam.
     public static func outroGravando() -> Bool { algum(kAudioProcessPropertyIsRunningInput) }
     /// Gravar a tela ou a voz não é reunião: não há outra pessoa na conversa.
@@ -39,7 +46,7 @@ public enum Reuniao {
     }
 }
 
-/// Mede só o volume do que sai do Mac, para saber QUE alguém da chamada falou. Não grava nem transcreve.
+/// Recebe uma cópia do som que sai do Mac: serve para tirar o eco, saber que alguém falou e transcrever os participantes.
 public final class SinalDosOutros: @unchecked Sendable {
     private var tap = AudioObjectID(kAudioObjectUnknown), agregado = AudioObjectID(kAudioObjectUnknown), proc: AudioDeviceIOProcID?
     private let trava = NSLock(); private var ultima: Date?, som: Date?

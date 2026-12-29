@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.28 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.29 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -24,7 +24,8 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | "Manda oi pro Bruno" e depois "agora a mesma coisa pra Carla" | Escreve e envia as duas |
 | "Tira o Xadrez do Dock" | Usa o menu do ícone |
 | "Onde eu clico pra exportar?" | Marca o lugar na tela, sem clicar |
-| "Olha isso", mostrando um objeto | Abre a câmera, tira uma foto, mostra a você o que viu, responde e fecha |
+| "Olha isso", mostrando um objeto | Abre a câmera enquanto você fala, olha sem parar até responder, mostra a você o que está vendo e fecha |
+| Participa de uma ligação | Registra no Histórico a sua fala e a dos outros, em linhas separadas; no Google Meet, tenta pôr o nome de quem falou |
 | "Me avisa quando o download terminar" | Vigia a janela enquanto você trabalha |
 | "Quanto está o dólar hoje?" | Pesquisa na web e responde no visor e em voz alta |
 | "No projeto da loja, corrige o login e roda os testes" | Trabalha num chat do Claude Code só para isso, mostra o progresso num cartão e avisa quando terminar |
@@ -55,7 +56,7 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 ## Um Claude decide se é com ele; outro faz
 **Em palavras simples:** o Mac transforma a sua fala em texto. Um primeiro Claude lê e responde só uma coisa: era comigo? Se era, um segundo olha a janela, escolhe um passo de cada vez e confere o resultado antes de dizer que terminou.
 
-**Para quem programa:** Swift puro, sem dependências externas. `SpeechAnalyzer` transcreve no próprio Mac; `claude -p` em `stream-json` roda o detector (Sonnet, esforço baixo) e o agente (Opus, esforço médio); Acessibilidade, teclado e mouse executam. Os trabalhos em projeto são sessões do Claude Code com `--session-id` próprio. Detalhes em [Arquitetura](docs/ARQUITETURA.md).
+**Para quem programa:** Swift puro, sem dependências externas. `SpeechAnalyzer` transcreve no próprio Mac; `claude -p` em `stream-json` roda o detector (Sonnet, esforço baixo) e o agente (Sonnet, esforço baixo; Opus em esforço muito alto quando o pedido é complexo); Acessibilidade, teclado e mouse executam. Os trabalhos em projeto são sessões do Claude Code com `--session-id` próprio. Detalhes em [Arquitetura](docs/ARQUITETURA.md).
 
 | O que foi medido, num MacBook M1 | Resultado |
 |---|---|
@@ -86,10 +87,10 @@ Depois disso, é só falar: ele faz o que você pede, e **Esc** interrompe. Câm
 No Windows, os passos são outros e nada foi testado num PC: veja [Windows](docs/WINDOWS.md).
 
 ## O áudio fica no Mac; o texto vai ao Claude
-**O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e a foto da câmera quando você mostra algo. Com o chat ao vivo ligado, a conversa de cada tarefa fica também na sua conta do claude.ai. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
+**O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e as imagens da câmera quando você mostra algo. **O que os outros dizem na ligação, captado do som do Mac, não vai ao Claude**: é transcrito e guardado só no seu Mac. Se depois você pedir "resuma a reunião", aí sim o trecho necessário vai. Com o chat ao vivo ligado, a conversa de cada tarefa fica também na sua conta do claude.ai. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
 
 ## Cada dia fica guardado, e sai quando você quiser
-O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas que ele viu e as fotos da câmera. Tem busca em todos os dias e exporta um dia ou tudo num `.zip` com uma página que abre em qualquer navegador. Para guardar só os pedidos, desligue **Gravar tudo**.
+O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participantes das ligações, com áudio, as telas que ele viu e as imagens da câmera. **Avise quem estiver na ligação**: gravar alguém sem avisar pode ser ilegal. Tem busca em todos os dias e exporta um dia ou tudo num `.zip` com uma página que abre em qualquer navegador. Para guardar só os pedidos, desligue **Gravar tudo**.
 
 ![Histórico separado por dia, com áudio, telas e botão de exportar](docs/imagens/historico.png)
 

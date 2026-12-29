@@ -43,6 +43,8 @@ public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
         else if anteriores.count > n { anteriores.removeFirst() }
     }
     public var vivo: Bool { motor.isRunning }
+    /// O mesmo motor de volta, sem fechar o microfone.
+    public func religar() -> Bool { motor.prepare(); return (try? motor.start()) != nil }
     public func parar() { motor.inputNode.removeTap(onBus: 0); motor.stop(); fila.async { self.analise = nil } }
     public func request(_ r: SNRequest, didProduce res: SNResult) {
         guard let c = res as? SNClassificationResult, Date().timeIntervalSince(ultimo) > 1.5 else { return }

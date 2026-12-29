@@ -185,7 +185,7 @@ struct VistaCena: View {
                         Button { aberto.toggle() } label: { Label(aberto ? "Esconder passos" : p.passos.count == 1 ? "Ver 1 passo" : "Ver \(p.passos.count) passos", systemImage: aberto ? "chevron.down" : "chevron.right").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)) }.buttonStyle(.plain)
                         if aberto { ForEach(Array(p.passos.enumerated()), id: \.offset) { i, s in Text("\(i + 1). \(s)").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)) } }
                     }
-                } else { ForEach(c.falas) { f in HStack(alignment: .firstTextBaseline, spacing: 8) { tocar(f); (Text(f.doMac == true ? "Som do Mac  " : "").font(.system(size: 12)).foregroundStyle(Tinta.lilas) + Text(f.texto).font(.system(size: 14)).foregroundStyle(.white.opacity(0.88))) } } }
+                } else { ForEach(c.falas) { f in HStack(alignment: .firstTextBaseline, spacing: 8) { tocar(f); (Text(c.quem(f).map { $0 + "  " } ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(f.doMac == true ? Tinta.lilas : Tinta.nevoa) + Text(f.texto).font(.system(size: 14)).foregroundStyle(.white.opacity(0.88))) } } }
                 if !c.imagens.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 200), spacing: 8)], alignment: .leading, spacing: 8) {
                         ForEach(c.imagens) { m in if let a = m.arquivo { Miniatura(url: pasta.appendingPathComponent(a), nome: m.tipo == .camera ? "Foto da câmera" : "Tela: \(m.app) \(m.texto)", ampliar: ampliar) } }

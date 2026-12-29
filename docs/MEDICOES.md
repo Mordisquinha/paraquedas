@@ -2,6 +2,16 @@
 
 Tudo em 28/12/2026, num MacBook com M1 e 8 GB. As falas de teste foram escritas por IA e parte delas já era conhecida quando o detector foi ajustado: leia os números como otimistas.
 
+## 0.29: os pedidos que ele ignorava, medidos com o histórico de um dia real
+| Prova | Antes | Agora |
+|---|---|---|
+| Pedidos atendidos, casos reais (17) | 14 | 17 |
+| Intromissões, conversa e ditado reais (20) | 3 | 0 |
+| Casos inéditos: pedidos (8) e conversas (8) | não medido | 8 e 0 intromissões |
+| Falas de ligação que iam ao Claude | 106 de 106 | 54 de 106 |
+
+O Haiku foi testado no mesmo papel: 6 de 17 pedidos e 2,0 s de mediana, contra 1,1 s do Sonnet. Por isso o padrão é o Sonnet. Ele também acertou 14 de 14 ao decidir quando passar para o Opus. Os casos são frases escritas a partir da transcrição; a amostra é pequena.
+
 ## Ele separa pedido de conversa (detector, Sonnet, limiar 70)
 | Prova | Atendeu | Intrometeu-se |
 |---|---|---|

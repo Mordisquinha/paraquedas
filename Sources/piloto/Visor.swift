@@ -11,7 +11,7 @@ import Nucleo
     @Published var ouvi = ""
     @Published var acao: String?
     @Published var escrevendo = false
-    /// A foto que a câmera acabou de tirar: o dono vê o mesmo que ele.
+    /// A câmera ao vivo: o dono vê o mesmo que ele.
     @Published var foto: NSImage?
     @Published var rascunho = ""
     /// Chegou fala agora: as barras se mexem mesmo com uma resposta na tela.
@@ -63,7 +63,7 @@ struct VistaVisor: View {
         VStack(alignment: .leading, spacing: 0) {
             if let f = e.foto {
                 Image(nsImage: f).resizable().scaledToFit().frame(maxWidth: 380, maxHeight: 280).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .frame(maxWidth: .infinity).padding(.horizontal, 10).padding(.top, 10).accessibilityLabel("Foto que a câmera tirou")
+                    .frame(maxWidth: .infinity).padding(.horizontal, 10).padding(.top, 10).accessibilityLabel("O que a câmera está vendo")
             }
             linha
         }
@@ -111,8 +111,7 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
         vista = NSHostingView(rootView: VistaVisor(e: e, agir: { [weak self] in self?.aoAgir() }, parar: { [weak self] in self?.aoParar() }, escrever: { [weak self] in self?.escrever() }, enviar: { [weak self] in self?.enviar() }, fechar: { [weak self] in self?.fecharTexto() }))
         janela.level = .statusBar; janela.isOpaque = false; janela.backgroundColor = .clear; janela.hasShadow = true; janela.hidesOnDeactivate = false
         janela.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]; janela.isMovableByWindowBackground = true
-        // Não aparece quando a tela é compartilhada. No ensaio aparece, para dar para fotografar.
-        janela.sharingType = ProcessInfo.processInfo.environment["PILOTO_TESTE"] == nil ? .none : .readOnly
+        janela.sharingType = .readOnly // aparece em prints e quando a tela é compartilhada
         janela.contentView = vista; janela.delegate = self
     }
     /// Durante um clique do Piloto o visor deixa o clique passar, para não ficar na frente do alvo.

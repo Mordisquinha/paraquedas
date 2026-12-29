@@ -43,6 +43,29 @@ import Nucleo
                 r += "\(n): antes da correção \(b.0 - a.0) blocos em 2 s | agora \(b.1 - a.1), \(Int(o.medida.taxa)) Hz | avisos \(b.2)\n" }
             await medir("microfone do Mac"); let mic = Aparelhos.entrada; let falso = try FoneFalso(mic); falso.usar(mic); await medir("fone entrou"); falso.sair(mic); await medir("fone saiu")
             jeitoAntigo.stop(); await o.parar(); let c = trava.withLock { prontos }; try await Task.sleep(for: .seconds(1)); r += "parado de verdade: \(trava.withLock { prontos } == c) | microfone de volta: \(Aparelhos.entrada == mic)"; try r.write(toFile: a[1], atomically: true, encoding: .utf8)
+        case "vaivem": // <saída>: um fone indeciso, que troca o microfone 8 vezes em 4 s. O microfone tem de reabrir poucas vezes e terminar ouvindo
+            let o = Ouvido(); try await o.ouvir { _ in }; try await Task.sleep(for: .seconds(1)); let mic = Aparelhos.entrada, falso = try FoneFalso(mic)
+            for i in 0..<8 { FoneFalso.escolher(i % 2 == 0 ? falso.id : mic); try await Task.sleep(for: .milliseconds(500)) }
+            falso.sair(mic); try await Task.sleep(for: .seconds(5)); let n = o.medida.blocos; try await Task.sleep(for: .seconds(2)); let r = "reabriu \(o.vezesReaberto) vezes para 8 trocas | no fim, \(o.medida.blocos - n) blocos em 2 s | microfone de volta: \(Aparelhos.entrada == mic)"
+            await o.parar(); try r.write(toFile: a[1], atomically: true, encoding: .utf8)
+        case "camera": // <saída>: abre a câmera de verdade e mede em quanto tempo há imagem boa. Não guarda nem mostra imagem nenhuma
+            let t = Date(); try await Camera.uma.ligar(); let abriu = Date().timeIntervalSince(t), a1 = try await Camera.uma.quadros(), util = Date().timeIntervalSince(t); try await Task.sleep(for: .seconds(2)); let b1 = try await Camera.uma.quadros(); Camera.uma.desligar()
+            try String(format: "abriu em %.2f s, imagem boa em %.2f s; %d e %d imagens, %d KB a maior", abriu, util, a1.count, b1.count, (a1 + b1).map(\.count).max()! / 1024).write(toFile: a[1], atomically: true, encoding: .utf8)
+        case "participantes": // <saída> <áudio 16 kHz mono>: toca o arquivo, em tempo real, como se saísse do Mac, e transcreve
+            let f = try AVAudioFile(forReading: URL(fileURLWithPath: a[2])), t = SomTranscrito(), d = Diario(pastaDiario), g = d.gravadorDoMac; var r: [String] = [], eco = EcoDeTexto(); let t0 = Date(); var primeira = 0.0
+            t.aoSom = { g.receber($0) }; t.aoOuvir = { x in Task { @MainActor in if primeira == 0 { primeira = Date().timeIntervalSince(t0) }; eco.ouviu(x.texto, final: x.final); d.ouvirMac(x.texto, final: x.final, app: "Google Chrome", quem: "Ana Souza", reuniao: true); if x.final { r.append(x.texto) } } }
+            t.ligar(); func cpu() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6 }; let c0 = cpu()
+            while f.framePosition < f.length { let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 1600)!; try f.read(into: b, frameCount: 1600); t.receber(b); try await Task.sleep(for: .milliseconds(95)) }
+            let gasto = (cpu() - c0) / Date().timeIntervalSince(t0); try await Task.sleep(for: .seconds(3)); t.desligar(); try await Task.sleep(for: .milliseconds(500)); d.fecharAudio()
+            try (String(format: "primeiro texto em %.1f s, %.0f%% de um núcleo\n", primeira, gasto * 100) + r.joined(separator: "\n") + "\nHistórico: " + d.momentos(Diario.chave(Date())).map { "\($0.quem ?? "-"): \($0.texto) [\($0.arquivo ?? "sem áudio")]" }.joined(separator: " / ")).write(toFile: a[1], atomically: true, encoding: .utf8)
+        case "computador": // <saída> [segundos]: transcreve o que estiver saindo do Mac de verdade, pelo mesmo caminho do app
+            let o = SinalDosOutros(), t = SomTranscrito(); var r: [String] = []; SomDoMac.um.ouvinte = { t.receber($0) }; t.vale = { !Reuniao.soMusica() }; t.aoOuvir = { x in if x.final { Task { @MainActor in r.append(x.texto) } } }
+            try await o.iniciar(); t.ligar(); try "aberto".write(toFile: a[1], atomically: true, encoding: .utf8); try await Task.sleep(for: .seconds(a.count > 2 ? Double(a[2])! : 14)); try "ouviu do Mac: \(r.joined(separator: " "))".write(toFile: a[1], atomically: true, encoding: .utf8); o.parar(); t.desligar()
+        case "filtro": // <dados.json do Histórico exportado>: quantas falas de ligação ainda iriam ao Claude. Só conta
+            let o = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: a[1]))) as! [String: Any], f = (o["momentos"] as! [[String: Any]]).filter { $0["tipo"] as? String == "fala" && $0["reuniao"] as? Bool == true }.map { $0["texto"] as! String }
+            print("falas em ligação: \(f.count) | ainda vão ao Claude: \(f.filter(Politica.podeSerComigo).count)")
+        case "meet": let i = NSImage(contentsOfFile: a[1])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!, t = Date(); print(Chamada.ler(i) ?? "ninguém", String(format: "| %.0f ms", Date().timeIntervalSince(t) * 1000)) // <print da janela>
+        case "reabrir": try Reabertura.agendar(Bundle.main.bundleURL); try await Task.sleep(for: .seconds(1)) // fecha por completo e volta sozinho
         case "nivel": // o que outro app receberia do microfone: só o volume do som ambiente, em dB. nivel <saída> <sozinho|eco|semeco|econoagc>
             var r = ""; let o = Ouvido()
             do {
@@ -55,7 +78,7 @@ import Nucleo
             if a[2] != "sozinho" { await o.parar() }; try "\(a[2]): \(r)".write(toFile: a[1], atomically: true, encoding: .utf8)
         case "pesquisar": let t = Date(); print(try await Fundo(prompt: promptPesquisa, modelo: modeloAgente).buscar(a[1]), String(format: "| %.1fs", Date().timeIntervalSince(t)))
         case "historico": try await JanelaHistorico.retrato(Memoria(arquivoHistorico), Diario(pastaDiario), a[1])
-        case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, voz: true, gravar: true, passo: false, rapida: false, eco: true, erros: 2, falta: a.count > 2 ? "Gravação de Tela" : nil, fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
+        case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, voz: true, gravar: true, passo: false, eco: true, erros: 2, falta: a.count > 2 ? "Gravação de Tela" : nil, fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
         case "atualizar": // <cópia do app> <versão que ela diz ter>: baixa do GitHub, confere e troca a cópia, sem abrir
@@ -344,6 +367,29 @@ import Nucleo
             z.tudo(); await espera { z.pronto && z.atual == nil }; ver(c.pedidas == [.claude] && z.pronto, "Permitir tudo inclui entrar na conta do Claude")
             let y = Mac(); y.e = Dictionary(uniqueKeysWithValues: Permissao.allCases.map { ($0, .ok) }); y.e[.camera] = .falta; y.e[.claude] = .falta; let w = novo(y); await w.olhar(); w.tudo(); await espera { w.estados[.camera] == .ok && w.atual == nil }
             ver(y.pedidas == [.camera] && !w.basta, "sem o Claude instalado: libera o resto e continua avisando")
+        }
+        do { // ligações, participantes e câmera
+            ver(["abrir o aplicativo Muse", "Maximize o vídeo.", "Tá pera Alô abrir YouTube na minha segunda tela", "eu quero uma nota nova", "dê play no vídeo"].allSatisfy(Politica.podeSerComigo), "em ligação, pedido passa pelo filtro local")
+            ver(!["todo mundo ficou ruim mesmo né", "tamo junto valeu", "é talvez, não sei", "boa, mas aí é isso"].contains(where: Politica.podeSerComigo), "em ligação, conversa nem chega ao Claude")
+            ver(["Maximize o vídeo.", "abrir o YouTube", "pause o vídeo", "agora fecha essa aba"].allSatisfy(Politica.pareceOrdem) && !["eu abri o Figma ontem", "não abre", "o vídeo ficou bom"].contains(where: Politica.pareceOrdem), "reconhece a forma de ordem")
+            ver(Politica.mostrando("o que é isso que") && Politica.mostrando("pesquise de onde é este lápis que eu tô te mostrando", reuniao: true) && !Politica.mostrando("olha isso", reuniao: true) && !Politica.mostrando("olha isso na tela"), "câmera abre no meio da frase, e não por qualquer olha isso numa ligação")
+            ver(Politica.confirma("fazer") && Politica.confirma("sim") && !Politica.confirma("fazer o relatório amanhã"), "“fazer” também é sim")
+            let t = Date(); var e = EcoDeTexto(); e.ouviu("então a proposta fica pronta na sexta", final: false, em: t); e.ouviu("então a proposta fica pronta na sexta feira de manhã", final: true, em: t)
+            ver(e.contem("a proposta fica pronta na sexta", em: t.addingTimeInterval(2)) && !e.contem("abre a planilha de orçamento", em: t.addingTimeInterval(2)) && !e.contem("a proposta fica pronta na sexta", em: t.addingTimeInterval(30)), "separa a voz do participante da sua pelo texto")
+            func cena(_ s: Double, _ v: Float, _ nit: Float, _ n: String) -> Cenas.Quadro { .init(s: s, nitidez: nit, miniatura: (0..<576).map { $0 < 200 ? v : 0.4 }, jpeg: Data(n.utf8)) }
+            var c = Cenas(); for i in 0..<6 { c.entrar(cena(Double(i) * 0.25, 0.4, 100, "sala")) }; c.entrar(cena(1.5, 0.55, 12, "borrão")); for i in 0..<5 { c.entrar(cena(1.75 + Double(i) * 0.25, 0.9, i == 2 ? 140 : 80, i == 2 ? "objeto nítido" : "objeto")) }; c.entrar(cena(3.0, 0.6, 9, "borrão")); for i in 0..<4 { c.entrar(cena(3.25 + Double(i) * 0.25, 0.4, 100, "baixou")) }
+            let q = c.escolher().map { String(data: $0.jpeg, encoding: .utf8)! }; ver(q.contains("objeto nítido") && !q.contains("borrão"), "câmera: levantou e baixou, fica o quadro nítido do objeto (\(q.joined(separator: ", ")))")
+            ver(c.escolher(soNovas: true).isEmpty, "câmera: parada, não manda a mesma imagem de novo")
+            let p = FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-canais-\(UUID().uuidString)"), d = Diario(p); defer { try? FileManager.default.removeItem(at: p) }
+            d.ouvir("Bom dia", final: false, app: "Chrome", reuniao: true, em: t); d.ouvirMac("Oi, tudo certo?", final: true, app: "Chrome", quem: "Ana Souza", reuniao: true, em: t.addingTimeInterval(1)); d.ouvir("Bom dia, gente.", final: true, app: "Chrome", reuniao: true, em: t.addingTimeInterval(2)); d.fecharAudio()
+            let ms = d.momentos(Diario.chave(t)), cs = LinhaDoTempo.montar([], ms); ver(ms.count == 2 && cs.count == 1 && cs[0].falas.map { cs[0].quem($0) ?? "" } == ["Você", "Ana Souza"], "histórico: você e cada participante, na mesma conversa e em linhas separadas")
+            func janelaMeet(_ quem: Int?) -> CGImage {
+                let i = NSImage(size: .init(width: 1280, height: 720), flipped: true) { r in NSColor(white: 0.12, alpha: 1).setFill(); r.fill(); NSColor(red: 0.1, green: 0.45, blue: 0.91, alpha: 1).setFill(); NSBezierPath(roundedRect: .init(x: 1100, y: 660, width: 150, height: 40), xRadius: 20, yRadius: 20).fill()
+                    for (n, nome) in ["Ana Souza", "Bruno Lima", "Você"].enumerated() { let q = NSRect(x: 30 + n * 410, y: 160, width: 390, height: 260), b = NSBezierPath(roundedRect: q, xRadius: 14, yRadius: 14); NSColor(red: 0.24, green: 0.25, blue: 0.26, alpha: 1).setFill(); b.fill()
+                        if n == quem { NSColor(red: 0.54, green: 0.71, blue: 0.97, alpha: 1).setStroke(); b.lineWidth = 4; b.stroke() }; (nome as NSString).draw(at: .init(x: q.minX + 14, y: q.maxY - 30), withAttributes: [.font: NSFont.systemFont(ofSize: 14, weight: .medium), .foregroundColor: NSColor.white]) }; return true }
+                let c = CGContext(data: nil, width: 1280, height: 720, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false); i.draw(in: .init(x: 0, y: 0, width: 1280, height: 720)); NSGraphicsContext.restoreGraphicsState(); return c.makeImage()!
+            }
+            let lidos = [0, 1, 2, nil].map { Chamada.ler(janelaMeet($0)) }; ver(lidos == ["Ana Souza", "Bruno Lima", nil, nil], "Meet de ensaio: lê o nome de quem tem o contorno azul (\(lidos.map { $0 ?? "-" }.joined(separator: ", ")))")
         }
         ver(Maos.acharApp("notas") != nil, "acha Notas")
         ver(Maos.acharApp("aplicativo inexistente") == nil, "não inventa app")

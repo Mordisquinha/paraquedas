@@ -6,6 +6,11 @@ public struct Cena: Identifiable, Sendable {
     public var id: String, tipo: Tipo, em: Date, pedido: Registro? = nil, falas: [Momento] = [], imagens: [Momento] = []
     public var texto: String { ([pedido.map { $0.pedido + " " + $0.resultado + " " + $0.app } ?? ""] + (falas + imagens).map { $0.texto + " " + $0.app }).joined(separator: " ") }
     public var reuniao: Bool { falas.contains { $0.reuniao == true } }
+    /// Quem disse cada fala. Só aparece quando a conversa tem mais de um lado.
+    public func quem(_ m: Momento) -> String? {
+        if let q = m.quem { return q }; if m.doMac == true { return reuniao ? "Participante" : "Som do Mac" }
+        return falas.contains { $0.quem != nil || $0.doMac == true } ? "Você" : nil
+    }
 }
 public enum LinhaDoTempo {
     public static func montar(_ rs: [Registro], _ ms: [Momento]) -> [Cena] {

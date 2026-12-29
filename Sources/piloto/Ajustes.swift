@@ -4,8 +4,8 @@ import Nucleo
 
 /// O que se escolhe uma vez e se esquece. Fica fora do menu para o menu ficar curto.
 @MainActor struct Ajustes {
-    enum Acao { case voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir, atalho, vivo, versao }
-    var versao: String, voz: Bool, gravar: Bool, passo: Bool, rapida: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
+    enum Acao { case voz, gravar, passo, eco, testar, errou, instrucoes, permitir, atalho, vivo, versao }
+    var versao: String, voz: Bool, gravar: Bool, passo: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
     /// O que o botão do atalho mostra, e a explicação embaixo.
     var atalho = Tecla.ouvir.texto, gravando = false, recado: String?
     /// Faz a mudança e devolve como ficou.
@@ -25,7 +25,6 @@ struct VistaAjustes: View {
             grupo("Como ele age") {
                 chave("Responder em voz alta", "Em reunião a resposta fica só na tela.", a.voz, .voz); risco
                 chave("Ir passo a passo", "Mais devagar, para você acompanhar.", a.passo, .passo); risco
-                chave("Pensar menos e responder antes", "Usa o Sonnet no lugar do Opus.", a.rapida, .rapida); risco
                 chave("Mostrar o chat das tarefas no Claude", "Ao vivo. A conversa fica também na sua conta.", a.vivo, .vivo); risco
                 acao("Permissões", "O que este Mac já liberou, e o que falta.", "Ver…", .permitir); risco
                 acao("Suas instruções", "Preferências que valem para todo pedido.", "Escrever…", .instrucoes)
@@ -33,7 +32,7 @@ struct VistaAjustes: View {
             grupo("Microfone e Histórico") {
                 HStack { textos("Atalho para ligar e desligar a escuta", a.gravando ? "Aperte as teclas. Esc desiste; ⌫ deixa sem atalho." : a.recado ?? "Vale em qualquer app. Desligar fecha o microfone."); Spacer(); botao(a.gravando ? "Aperte…" : a.atalho, .atalho).accessibilityLabel(a.gravando ? "Aperte as teclas do novo atalho" : "Atalho da escuta: \(a.atalho). Trocar") }.padding(.horizontal, 14).padding(.vertical, 6); risco
                 chave("Ignorar o som do próprio Mac", "Tira do microfone os vídeos, a música e os colegas.", a.eco, .eco); risco
-                chave("Guardar conversas, áudios e telas", "Ficam só neste Mac.", a.gravar, .gravar); risco
+                chave("Guardar conversas, áudios e telas", "Com os participantes das ligações. Ficam só neste Mac.", a.gravar, .gravar); risco
                 acao("Testar o microfone", "Mostra na tela o que ele escuta por 20 segundos.", "Testar", .testar); risco
                 acao("Ele se intrometeu?", a.erros == 0 ? "Marque quando ele responder sem ser chamado." : "Marcado \(a.erros) \(a.erros == 1 ? "vez" : "vezes") até agora.", "Marcar", .errou)
             }

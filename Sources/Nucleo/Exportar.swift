@@ -42,7 +42,7 @@ public enum Exportar {
         for c in LinhaDoTempo.montar(d.registros, d.momentos) {
             s += "<article class=\"\(c.tipo == .pedido ? "pedido" : "")\"><time>\(hora(c.em))</time><div>"
             if let p = c.pedido { s += "<small>Pedido\(p.app.isEmpty ? "" : " · " + limpo(p.app))</small><h2>\(limpo(p.pedido))</h2><p class=\"\(p.feito ? "" : "erro")\">\(limpo(p.resultado))</p>"; if !p.passos.isEmpty { s += "<details><summary>Passos</summary><ol>\(p.passos.map { "<li>\(limpo($0))</li>" }.joined())</ol></details>" } }
-            else if c.tipo == .conversa { s += "<small>\(c.reuniao ? "Conversa em reunião" : "Conversa")\(c.falas[0].app.isEmpty ? "" : " · " + limpo(c.falas[0].app))</small>" + c.falas.map { "<p>\($0.doMac == true ? "<small>Som do Mac</small> " : "")\(limpo($0.texto))</p>" }.joined() }
+            else if c.tipo == .conversa { s += "<small>\(c.reuniao ? "Conversa em reunião" : "Conversa")\(c.falas[0].app.isEmpty ? "" : " · " + limpo(c.falas[0].app))</small>" + c.falas.map { "<p>\(c.quem($0).map { "<small>\(limpo($0))</small> " } ?? "")\(limpo($0.texto))</p>" }.joined() }
             var ja: Set<String> = []; for a in c.falas.compactMap(\.arquivo) where ja.insert(a).inserted { s += "<audio controls preload=\"none\" src=\"\(limpo(a))\"></audio>" }
             if !c.imagens.isEmpty { s += "<div class=\"fotos\">" + c.imagens.compactMap { m in m.arquivo.map { "<a href=\"\(limpo($0))\"><img loading=\"lazy\" src=\"\(limpo($0))\" alt=\"\(limpo(m.tipo == .camera ? "Foto da câmera" : "Tela: \(m.app) \(m.texto)"))\"></a>" } }.joined() + "</div>" }
             s += "</div></article>"

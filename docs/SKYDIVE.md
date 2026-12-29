@@ -2,7 +2,7 @@
 
 Skydive consultado em 28/12/2026. O Skydive **nunca foi testado lado a lado**: esta tabela compara a documentação dele com testes próprios daqui.
 
-| Função | Skydive (documentado) | Paraquedas 0.28 |
+| Função | Skydive (documentado) | Paraquedas 0.29 |
 |---|---|---|
 | Pedir por voz ou texto | Sim | Sim |
 | Clicar, digitar, rolar, arrastar | Sim | Sim, mais Dock, menus e barra do sistema |
@@ -19,7 +19,7 @@ Skydive consultado em 28/12/2026. O Skydive **nunca foi testado lado a lado**: e
 | Histórico por dia, com áudio e telas, exportável | Não consta | Sim |
 | Resposta em voz alta | Não consta | Sim, com voz própria no Mac |
 | Gatilhos por estalo, palma, frase ou horário | Não consta | Sim |
-| Câmera ("olha isso") | Não consta | Sim |
+| Câmera ("olha isso") | Não consta | Sim, contínua até responder |
 | Pesquisar ou vigiar em segundo plano | Não consta | Sim |
 | Trabalhar em projetos do Claude Code, com cartão de progresso | Não consta | Sim |
 

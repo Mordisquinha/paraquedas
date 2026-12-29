@@ -11,12 +11,12 @@ if [[ -f Modelos/voz/vocab_index.json ]]; then cp -Rc Modelos/voz $A/Resources/v
 cat > $A/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.piloto.macos</string><key>CFBundleName</key><string>Paraquedas</string><key>CFBundleDisplayName</key><string>Paraquedas</string><key>CFBundleIconFile</key><string>Paraquedas</string>
-<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>${VERSAO:-0.28}</string>
+<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>${VERSAO:-0.29}</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string><key>LSUIElement</key><true/>
-<key>NSCameraUsageDescription</key><string>Quando você diz algo como “olha isso”, o Paraquedas tira uma foto pela câmera, responde, fecha a câmera e guarda a foto no Histórico.</string><key>NSMicrophoneUsageDescription</key><string>O Paraquedas transcreve sua voz neste Mac para saber quando você fala com ele e guarda falas e áudio no Histórico, só neste Mac. Dá para desligar no menu.</string>
+<key>NSCameraUsageDescription</key><string>Quando você diz algo como “olha isso”, o Paraquedas abre a câmera, olha enquanto responde, fecha e guarda no Histórico as imagens que usou.</string><key>NSMicrophoneUsageDescription</key><string>O Paraquedas transcreve sua voz neste Mac para saber quando você fala com ele e guarda falas e áudio no Histórico, só neste Mac. Dá para desligar no menu.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Para trabalhar nos arquivos e projetos da Mesa quando você pedir.</string><key>NSDocumentsFolderUsageDescription</key><string>Para trabalhar nos arquivos e projetos de Documentos quando você pedir.</string><key>NSDownloadsFolderUsageDescription</key><string>Para usar os arquivos de Downloads quando você pedir.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>A transcrição acontece neste Mac.</string>
-<key>NSAudioCaptureUsageDescription</key><string>O Paraquedas mede só o volume da chamada para saber quando outra pessoa falou. Não grava nem transcreve.</string></dict></plist>
+<key>NSAudioCaptureUsageDescription</key><string>O Paraquedas separa a sua voz do som do Mac e, com o Histórico ligado, grava e transcreve os participantes das ligações, só neste Mac.</string></dict></plist>
 P
 codesign --force --sign "Piloto Local" --identifier local.piloto.macos $B && codesign --verify --strict $B
 [[ -n "$SO_MONTAR" ]] && { echo "montado: $B"; exit 0; }

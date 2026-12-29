@@ -4,6 +4,17 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.29
+- **Ordem clara não é mais ignorada.** "Maximize o vídeo" era descartado porque havia som tocando, e "abra o YouTube" logo depois de uma conversa era tomado por conversa. Repetir uma ordem ignorada agora também conta. Ditar um texto para o Claude deixou de virar pedido.
+- **Sempre o modelo mais rápido.** A escolha entre rápido e lento saiu dos Ajustes: ele mesmo passa para o Opus quando a tarefa é complexa, inclusive nas tarefas de código.
+- **Mais leve em ligações.** Em chamada, só frases com sinal de pedido vão ao Claude, e ele para de fotografar e ler a janela da reunião a cada fala.
+- **Os participantes entram no Histórico**, com áudio e texto, separados da sua fala. No Google Meet, ele tenta ler o nome de quem está falando; sem certeza, escreve "Participante". Fica só no seu Mac. **Avise quem estiver na ligação.** Antes, o som do Mac só era medido em volume.
+- **A câmera olha o tempo todo.** Abre enquanto você fala, mostra a imagem ao vivo e continua aberta até responder. Ele escolhe os quadros nítidos, inclusive de antes de você abaixar o objeto.
+- **Atualizar fecha o app por completo e abre de novo.** Antes as duas versões ficavam abertas juntas, disputando o microfone. Se a nova não ficar de pé, a anterior volta.
+- **O microfone não fica abrindo e fechando** quando o fone oscila.
+- **Ele aparece em prints e no compartilhamento de tela.** Quem vê a sua tela vê o que ele ouviu e respondeu.
+- Em ligação, "sim" por voz vale se ninguém falou junto.
+
 ## 0.28
 - **"Som do Mac" não trava mais a tela de permissões.** O app congelava até a janela do macOS ser respondida, e ela podia estar escondida atrás das outras. O pedido agora é feito sem segurar nada.
 - **Qualquer etapa pode ser pulada.** Se o macOS demorar, a linha avisa que há uma janela esperando resposta.

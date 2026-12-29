@@ -12,8 +12,8 @@ enum Permissao: String, CaseIterable, Identifiable {
         case .claude: "É quem entende e faz, com a sua conta."
         case .idioma: "A Apple baixa uma vez. A transcrição acontece neste Mac."
         case .microfone: "Para ouvir você."
-        case .som: "Para não confundir vídeos e colegas com a sua voz."
-        case .camera: "Só abre quando você diz algo como “olha isso”."
+        case .som: "Para separar a sua voz da dos outros e registrar quem falou nas ligações."
+        case .camera: "Só abre quando você mostra algo, como em “olha isso”."
         case .pastas: "Para trabalhar nos seus arquivos e projetos."
         case .acessibilidade: "Para clicar e digitar por você."
         case .tela: "Para ver a janela em que você está." } }
@@ -212,6 +212,5 @@ struct VistaPreparo: View {
                 try? await Task.sleep(for: .seconds(e.estados[.claude] == .ok ? 2 : 4)) } }
     }
     func windowWillClose(_ n: Notification) { vigia?.cancel(); e?.parar(); janela?.contentView = nil; e = nil; fim() }
-    /// A cópia nova encerra esta ao abrir.
-    static func reabrir() { let c = NSWorkspace.OpenConfiguration(); c.createsNewApplicationInstance = true; NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) }
+    static func reabrir() { guard (try? Reabertura.agendar(Bundle.main.bundleURL)) != nil else { return }; NSApp.terminate(nil) }
 }

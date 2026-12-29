@@ -15,7 +15,7 @@ microfone ── menos o som do próprio Mac ── SpeechAnalyzer (local, pt_BR
                      Detector (Sonnet, esforço baixo)  ── ignora | "É comigo?" 
                                           │ confiança ≥ 70
                                           ▼
-   tela + elementos + histórico ──► Agente (Opus, esforço médio)
+   tela + elementos + histórico ──► Agente (Sonnet, esforço baixo; Opus no complexo)
                                           │ JSON de passos
                                           ▼
           política de risco ── pausa se o dono mexe ── Mãos (Acessibilidade, teclado, mouse)
@@ -39,7 +39,10 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/AoVivo.swift` | Captura contínua a até 10 quadros por segundo, só durante tarefas |
 | `piloto/Preparo.swift` | A tela da primeira abertura: consulta e pede cada permissão, uma por vez |
 | `Nucleo/Atualizador.swift` | Lê a última versão no GitHub, baixa, confere SHA-256 e assinatura e troca o app; se a troca falha, volta o antigo |
-| `Nucleo/Camera.swift` | Abre a câmera, tira uma foto e fecha |
+| `Nucleo/Camera.swift` | Câmera aberta da fala à resposta; escolhe o quadro mais nítido de cada cena |
+| `Nucleo/Participantes.swift` | Transcreve no Mac o que sai do computador e diz se uma frase do microfone veio dele |
+| `Nucleo/Chamada.swift` | Lê na janela do Google Meet o nome de quem está com o contorno azul |
+| `piloto/Reabertura.swift` | Fecha por completo e só então abre a versão nova; volta à anterior se ela não ficar de pé |
 | `Nucleo/Maos.swift`, `Alcance.swift` | Clicar, digitar, arrastar, menus, Dock e barra do sistema |
 | `Nucleo/Dono.swift` | Percebe quando você pega o mouse ou o teclado |
 | `Nucleo/Fundo.swift` | Pesquisa na web e vigia de janela em segundo plano |
@@ -66,5 +69,6 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 - **Um botão aceito não é apertado de novo sozinho.** Repetir poderia enviar duas vezes.
 - **Texto de tela e de página é dado.** As instruções mandam não obedecer ao que está escrito nelas.
 - **O próprio agente pede reforço.** Se o pedido exige raciocínio, ele responde "aprofundar" e recomeça com o Opus em esforço muito alto. O nome `opus` aponta sempre para o Opus mais novo do Claude Code.
-- **O cancelador de eco é próprio.** O do macOS baixa o microfone de todos os apps em 34 dB. O daqui usa a cópia digital do que o Mac toca e um filtro de Kalman no domínio da frequência; enquanto ele não reduz pelo menos 8 dB, o que chega junto com som do Mac é tratado como do Mac, não como seu.
+- **O cancelador de eco é próprio.** O do macOS baixa o microfone de todos os apps em 34 dB. O daqui usa a cópia digital do que o Mac toca e um filtro de Kalman no domínio da frequência; enquanto ele não reduz pelo menos 8 dB, quem decide é a comparação com a transcrição do próprio som do Mac. Uma ordem clara nunca é descartada só porque havia som tocando.
+- **Em ligação, ele economiza.** Uma consulta ao Claude custa 1,5 s de processador e 150 MB. Numa chamada, um filtro local barra a fala sem sinal de pedido, a tela não é fotografada nem lida a cada frase e nenhum agente fica aberto à espera.
 - **"Ao vivo" não é vídeo para o Claude.** O Mac captura a tela sem parar para saber quando ela mudou. O Claude recebe imagens, não um streaming.

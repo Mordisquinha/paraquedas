@@ -118,7 +118,7 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     /// "Resume tudo o que você ouviu ontem": só nesse caso o chat fica sabendo onde está o Histórico.
     static func sobreOPassado(_ dito: String) -> Bool { let s = " " + normal(dito) + " "; return [" ouviu ", " viu ", " falei ", " conversei ", " falamos ", " historico", " pedi ", " mostrei ", " mencionei ", " foi feito "].contains { s.contains($0) } }
     /// Confere o pedido e devolve o trabalho, que roda em segundo plano, com o número do chat dele.
-    func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, avisar: @escaping @MainActor (Andamento) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
+    func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, complexa: Bool = false, avisar: @escaping @MainActor (Andamento) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
         let antiga = modo == .voltar ? tarefas.first { $0.numero == numero } : nil
         if modo == .voltar, antiga == nil { throw Erro("não existe tarefa com esse número; use fazer ou criar") }
         // Ajuste no que acabou de ser feito ("mais escuro") não precisa de verbo de trabalho.
@@ -137,6 +137,8 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
             t = Tarefa(id: id, numero: (tarefas.map(\.numero).max() ?? 0) + 1, nome: nome, pasta: pasta, pedido: dito, resultado: "", usada: Date(), estado: .andando, pid: nil)
             comeco += ["--session-id", id, "--name", nome]
         }
+        // O comum vai no modelo mais rápido; o complexo, no Opus mais novo, pensando mais.
+        comeco += complexa ? ["--model", "opus", "--effort", "xhigh"] : ["--model", "sonnet"]
         let dados = arquivo.deletingLastPathComponent().path
         let fala = abertura + "Fala literal do dono: “\(dito)”\n\nPedido: \(texto)" + (registros.isEmpty ? "" : "\n\nConversas anteriores deste projeto: \(registros)")
             + (Self.sobreOPassado(dito) ? "\n\nO dono falou do que já aconteceu. Os pedidos dele ao Paraquedas estão em \(dados)/historico.jsonl, um por linha, e o que o Paraquedas ouviu e viu em \(dados)/Diario/AAAA-MM-DD/dia.jsonl. Leia só o trecho de que este pedido precisa; as falas podem ser de outras pessoas." : "")
@@ -177,7 +179,7 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
                     let r = try await withTaskCancellationHandler { try await c.fazer(fala, limite: 3600, avisar) } onCancel: { c.matar() }
                     try Task.checkCancellation(); let fim = concluir(atual.id, r.texto); await atualizar(); return fim
                 } catch Codigo.Falha.semSessao where !Task.isCancelled && extra.contains("--resume") { // a conversa antiga foi apagada: a tarefa ganha outro chat
-                    tarefas.removeAll { $0.id == atual.id }; atual.mostrado = nil; atual.remoto = nil; atual.id = UUID().uuidString.lowercased(); extra = ["--session-id", atual.id, "--name", atual.nome]
+                    tarefas.removeAll { $0.id == atual.id }; atual.mostrado = nil; atual.remoto = nil; atual.id = UUID().uuidString.lowercased(); extra = ["--session-id", atual.id, "--name", atual.nome] + (extra.firstIndex(of: "--model").map { Array(extra[$0...]) } ?? [])
                 } catch { terminar(atual.id, "", Task.isCancelled ? .parada : .falhou); throw error }
             }
         } catch { if tarefas.first(where: { $0.id == t.id })?.estado == .andando { terminar(t.id, "", Task.isCancelled ? .parada : .falhou) }; throw error }

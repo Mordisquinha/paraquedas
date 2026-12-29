@@ -7,6 +7,8 @@ public struct Fala: Codable, Sendable {
 
 public struct Contexto: Encodable, Sendable {
     public var reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]?, em_andamento: String?
+    /// O Mac tocava algo e não deu para saber se a frase saiu dele.
+    public var som_do_mac: Bool?
     public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]? = nil, em_andamento: String? = nil) {
         self.reuniao = reuniao; self.app = app; self.historico = historico; self.fala = fala; self.desde_acao_s = desde_acao_s; self.ultimas_acoes = ultimas_acoes; self.em_andamento = em_andamento
     }
@@ -57,7 +59,7 @@ public enum Politica {
     }
     /// O caminho rápido não usa a tela nem mais uma ida ao Claude.
     public static func rapida(_ d: Decisao) -> Bool { d.simples == true && ["abrir_app", "fechar_app", "volume"].contains(d.acao) }
-    static let afirma: Set<String> = ["sim", "pode", "faz", "faca", "ok", "okay", "beleza", "claro", "confirmo", "confirma", "confirmado", "aham", "uhum", "isso", "certo", "perfeito", "positivo", "manda", "envia", "vai", "bora"]
+    static let afirma: Set<String> = ["fazer", "faca", "sim", "pode", "faz", "faca", "ok", "okay", "beleza", "claro", "confirmo", "confirma", "confirmado", "aham", "uhum", "isso", "certo", "perfeito", "positivo", "manda", "envia", "vai", "bora"]
     static let acompanha: Set<String> = ["fazer", "enviar", "mandar", "apagar", "excluir", "fechar", "publicar", "clicar", "abrir", "escolher", "apertar", "digitar", "continuar", "seguir", "ir", "mesmo", "ver", "com", "certeza", "por", "favor", "tudo", "bem", "ta", "bom", "e", "ai", "la", "paraquedas"]
     /// A resposta inteira tem de ser um "sim". "Pode enviar o relatório amanhã" fala de outra coisa e não confirma nada.
     /// Pagamento pede a frase completa ("pode fazer", "pode pagar"): um "sim" solto pode ser para outra pessoa.
@@ -130,6 +132,25 @@ public enum Politica {
         let r = ps[0] == "nao" ? Array(ps.dropFirst()) : ps.starts(with: ["na", "verdade"]) || ps.starts(with: ["quer", "dizer"]) ? Array(ps.dropFirst(2)) : []
         guard let p = r.first, ["a", "o", "as", "os", "na", "no", "pra", "para", "era", "e", "esse", "essa"].contains(p) else { return false }
         return r.count > 1 && !r.contains { ["precisa", "deixa", "esquece", "cancela", "nada"].contains($0) }
+    }
+    static let verbos = ["abr", "fech", "clic", "cliqu", "escrev", "digit", "mostr", "volt", "rol", "suba", "sobe", "desc", "busc", "busq", "procur", "pesquis", "toc", "toqu", "paus", "mand", "envi", "respond", "apag", "remov", "tir", "coloc", "coloq", "bota", "crie", "cria", "mude", "muda", "troc", "troq", "lig", "deslig", "maximi", "minimi", "aument", "diminu", "abaix", "copi", "cola", "cole", "colh", "salv", "desenvolv", "faca", "faz", "agend", "marqu", "anot", "arrast", "traduz", "resum", "atualiz", "baix", "instal", "corrig", "arrum", "ajust", "particip", "confir", "calcul", "compar", "organiz", "lembr", "avis", "cancel", "leia", "veja", "olhe", "olha", "reproduz", "repit", "test", "verific", "public", "mov"]
+    static func verbo(_ p: String) -> Bool { p == "de" ? false : verbos.contains { p.hasPrefix($0) } }
+    /// Tem forma de ordem: o verbo vem logo no começo, sem contar "tá", "agora", "alô".
+    public static func pareceOrdem(_ s: String) -> Bool {
+        let p = normal(s).split(separator: " ").map(String.init).drop { ["ta", "ai", "agora", "alo", "pera", "perai", "entao", "e", "ok", "paraquedas", "por", "favor", "pode", "voce", "me", "nao", "de"].contains($0) && $0 != "nao" }
+        guard let v = p.first, p.count <= 40 else { return false }; return verbo(v) || v == "play" || v == "quero" || p.starts(with: ["eu", "quero"])
+    }
+    /// Filtro barato, no próprio Mac, para ligações: sem nenhum sinal de pedido, a fala nem vai ao Claude.
+    public static func podeSerComigo(_ s: String) -> Bool {
+        let p = normal(s).split(separator: " ").map(String.init), t = p.joined(separator: " ")
+        return p.contains { verbo($0) || ["play", "quero", "paraquedas", "preciso"].contains($0) } || ["qual", "quais", "quanto", "quantos", "quantas", "quem", "onde", "quando", "que", "como"].contains(p.first ?? "") || t.hasPrefix("de que") || t.hasPrefix("de qual") || t.hasPrefix("o que") || mostrando(s)
+    }
+    /// Está mostrando algo para a câmera. Vale já no meio da frase, para a câmera abrir enquanto a pessoa fala. Em ligação, só frases que não servem para um colega.
+    public static func mostrando(_ s: String, reuniao: Bool = false) -> Bool {
+        let t = " " + normal(s) + " "; if ["na tela", "nessa tela", "nessa aba", "nesse site", "nessa pagina", "nesse arquivo", "nessa janela", "desse video", "esse email", "esse e mail"].contains(where: { t.contains(" \($0) ") }) { return false }
+        let certas = ["que eu to te mostrando", "que eu estou te mostrando", "que estou te mostrando", "que to te mostrando", "que eu to mostrando", "que eu estou mostrando", "que eu tenho na mao", "aqui na minha mao", "na minha mao", "pela camera", "na camera", "abre a camera e"]
+        if certas.contains(where: { t.contains(" \($0) ") }) { return true }; if reuniao { return false }
+        return ["olha isso", "olhe isso", "olha esse", "olha essa", "ve isso", "veja isso", "o que e isso", "o que que e isso", "que que e isso", "o que esta na sua frente", "o que ta na sua frente", "o que voce esta vendo", "o que voce ta vendo", "le esse papel", "leia esse papel", "como eu estou", "como eu to"].contains { t.contains(" \($0) ") }
     }
     public static func arriscada(_ fala: String) -> Bool { textoPerigoso(fala) }
     public static func falaDePagamento(_ s: String) -> Bool { normal(s).split(separator: " ").contains { p in dePagamento.contains { p.hasPrefix($0) } } }

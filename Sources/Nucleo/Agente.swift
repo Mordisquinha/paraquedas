@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 
-public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]?, operacao: String?, titulo: String?, evento: String?, valor: String? }
+public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]?, operacao: String?, titulo: String?, complexa: Bool?, evento: String?, valor: String? }
 public struct Marca: Decodable, Sendable { public var id: Int?, x: Double?, y: Double?, texto: String?, forma: String? }
 /// Onde desenhar na tela. Coordenadas com origem no alto.
 public struct Desenho: Sendable { public let quadro: CGRect, texto: String?, forma: String }
@@ -32,7 +32,10 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     /// Avisa onde agiu (texto nil) ou para onde apontar. Coordenadas com origem no alto da tela.
     public var aoMirar: ([Desenho], Bool) -> Void = { _, _ in }
     public init(prompt: String, modelo: Modelo = .rapido) { self.prompt = prompt; self.modelo = modelo }
-    public func aquecer() { if pronta?.viva != true { pronta = try? Sessao(prompt: prompt, modelo: modelo) } }
+    /// Numa ligação, a memória do Mac é da ligação: nada fica aberto à espera.
+    public var economia = false { didSet { if economia, !oldValue { pronta?.matar(); pronta = nil } else if !economia, oldValue { aquecer() } } }
+    public func aquecer() { if !economia { esquentar() } }
+    private func esquentar() { if pronta?.viva != true { pronta = try? Sessao(prompt: prompt, modelo: modelo) } }
     /// Instruções do dono mudaram: a sessão pronta com o texto antigo não serve mais.
     public func ajustar(_ novo: String, _ m: Modelo? = nil) { if novo != prompt || (m ?? modelo) != modelo { prompt = novo; modelo = m ?? modelo; pronta?.matar(); pronta = nil; aquecer() } }
     public func encerrar() { pronta?.matar(); pronta = nil }
@@ -40,9 +43,9 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     /// `dito` é só a fala do dono, sem o contexto anterior: é ela que autoriza. `pidFixo` prende o agente a um app; sem ele, segue a janela em foco.
     public func cumprir(_ pedido: String, dito: String? = nil, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 40, aviso: (String) -> Void = { _ in }, antesDeEnviar: () async -> Void = {},
                         confirmar: (Confirmacao) async -> Bool) async throws -> Resultado {
-        let t0 = Date(); aquecer()
+        let t0 = Date(); esquentar()
         guard var s = pronta else { throw Cerebro.Erro.semClaude }
-        pronta = nil; defer { s.matar(); aquecer(); aoVivo.desligar() }
+        pronta = nil; defer { s.matar(); aquecer(); aoVivo.desligar(); if !Task.isCancelled { Camera.uma.desligar() } }
         var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = [], extras: [(String, Data)] = [], fundo_ = false, reabrir = false, feitos: [String] = [], repetidos = 0, planoAnterior = ""
         for turno in 1...maxTurnos {
             try Task.checkCancellation()
@@ -51,9 +54,14 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
             var tela: Tela?; let vistoEm = Date()
             do { if turno == 1, let t = telaPronta, t.pid == pid { tela = t } else { tela = try await Olhos.olhar(pid: pid) } } catch Olhos.Erro.semJanela { nota += " Não há janela em foco." }
             if turno == 1 { let c = tela.map { CGPoint(x: $0.janela.midX, y: $0.janela.midY) }; Task { await aoVivo.ligar(em: c) } }
+            // Com a câmera aberta, cada turno já vem com o que ela viu de novo.
+            if Camera.uma.ligada {
+                if turno == 1 { aviso("Olhando pela câmera") }
+                if let fs = try? await Camera.uma.quadros(turno == 1 ? 3 : 2, soNovas: turno > 1), !fs.isEmpty { anexar(fs, &extras) }
+            }
             var bloco: [[String: Any]] = []
             if let tela { Testemunho.aoVer(.tela, tela.jpeg, tela.app, tela.titulo); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": tela.jpeg.base64EncodedString()]]) }
-            for (nome, d) in extras { if !nome.hasPrefix("Foto da câmera") { Testemunho.aoVer(.tela, d, "", "Tela inteira") }; bloco.append(["type": "text", "text": nome]); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]]) }
+            for (nome, d) in extras { if !nome.hasPrefix("Câmera") { Testemunho.aoVer(.tela, d, "", "Tela inteira") }; bloco.append(["type": "text", "text": nome]); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]]) }
             extras = []
             let abre = turno == 1 || reabrir; if reabrir, !feitos.isEmpty { nota = " (o que já foi feito antes) " + feitos.suffix(20).joined(separator: " ") }; reabrir = false
             bloco.append(["type": "text", "text": (abre ? "Pedido do dono: \(pedido)\n" : "") + (nota.isEmpty ? "" : "Resultado dos passos:\(nota)\n")
@@ -95,7 +103,7 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                             guard let t = projetos.tarefas.first(where: { $0.numero == p.id }) else { nota += " \(n + 1): falhou, não existe tarefa com esse número."; break }
                             aoMostrarChat(t); return Resultado(feito: true, texto: t.estado == .andando && t.mostrado != true ? "\(t.nome) ainda está andando. O chat só abre no Claude quando terminar; até lá, veja no cartão ao lado" : "Abri o chat \(t.nome)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                         }
-                        let (t, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, numero: p.id, titulo: p.titulo, texto: p.texto ?? pedido, dito: dito ?? pedido) { avisa($0) }
+                        let (t, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, numero: p.id, titulo: p.titulo, texto: p.texto ?? pedido, dito: dito ?? pedido, complexa: p.complexa == true) { avisa($0) }
                         // Pedido completado no meio do trabalho: o mesmo chat para, lê o complemento e segue.
                         if let i = fundo.itens.first(where: { $0.chat == t.id }) { fundo.parar(i.id) }
                         fundo.projeto(t.nome, chat: t.id) { a in avisa = a; return try await trabalho() }
@@ -111,7 +119,7 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                 if p.acao == "ver_tela" { if let q = aoVivo.quadro() { extras.append(("Tela inteira agora, só para olhar. Clique só pelos ids e pixels da janela:", q)) } else { nota += " \(n + 1): sem imagem da tela inteira." }; nota += " \(n + 1): feito."; break }
                 if p.acao == "olhar_camera" {
                     aviso("Olhando pela câmera")
-                    do { let f = try await Camera.foto(); Testemunho.aoVer(.camera, f, "", "Foto da câmera"); extras.append(("Foto da câmera agora, com o que o dono está mostrando (não é a tela):", f)); nota += " \(n + 1): feito; veja a foto da câmera." } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)." }
+                    do { let ja = Camera.uma.ligada; try await Camera.uma.ligar(); if ja { try await Task.sleep(for: .milliseconds(700)) }; anexar(try await Camera.uma.quadros(), &extras); nota += " \(n + 1): feito; veja as imagens da câmera. Ela continua aberta." } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)." }
                     break
                 }
                 if p.acao == "acompanhar" {
@@ -159,6 +167,9 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
         return Resultado(feito: false, texto: "Parei: muitos passos sem chegar ao resultado", turnos: maxTurnos, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_)
     }
 
+    private func anexar(_ fs: [Data], _ extras: inout [(String, Data)]) {
+        for (i, f) in fs.enumerated() { Testemunho.aoVer(.camera, f, "", "Câmera"); extras.append(("Câmera ao vivo, imagem \(i + 1) de \(fs.count), em ordem (é o que o dono está mostrando, não é a tela):", f)) }
+    }
     func quadroDe(_ p: Passo, _ t: Tela?) -> CGRect? { ponto(p.id, p.x, p.y, t) }
     func ponto(_ id: Int?, _ x: Double?, _ y: Double?, _ t: Tela?) -> CGRect? {
         if let id { return t?.elementos.first { $0.id == id }.map { Olhos.quadro($0.ax) ?? $0.quadro } }

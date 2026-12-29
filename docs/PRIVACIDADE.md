@@ -7,7 +7,8 @@
 | Fala dos colegas na chamada | Só o fato de que alguém falou | Durante reuniões. Mas quem fala perto do seu microfone é transcrito como você |
 | Janela em foco (imagem e elementos) | Sim | Durante um pedido |
 | Tela inteira | Sim | Só se o agente precisar olhar fora da janela. Pode incluir outras janelas abertas |
-| Foto da câmera | Sim | Quando você mostra algo ("olha isso"). Fica guardada no Histórico |
+| Imagens da câmera | Sim | Quando você mostra algo ("olha isso"), só as que ele usou. Ficam guardadas no Histórico |
+| Voz dos participantes, captada do som do Mac | Não | Vira texto e áudio no Histórico, só neste Mac. Vai ao Claude só se você pedir algo sobre a conversa, como um resumo |
 | Nomes dos apps, dos menus e do Dock | Sim | Junto dos pedidos |
 | Histórico de pedidos | Sim, um trecho | Os últimos pedidos e os antigos do mesmo assunto acompanham cada pedido novo |
 | Conversas, áudios, telas e fotos guardados no Histórico | Não | Nunca voltam ao Claude: só os pedidos acompanham os pedidos novos |
@@ -44,10 +45,11 @@ Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiv
 | E-mail | Envia só se você pediu |
 | Senha, Touch ID e autorizações de segurança | Não faz: é com você |
 
-Quando ele pergunta, "sim", "pode fazer" ou "não" bastam. Em reunião é preciso clicar, porque um "sim" pode ser para outra pessoa.
+Quando ele pergunta, "sim", "pode fazer" ou "não" bastam. Em reunião também, se ninguém falou nos últimos 3 segundos; se alguém falou junto, ele pede de novo ou um clique.
 
 ## Riscos que continuam existindo
 - Ele pode entender mal e agir. Diga "para" ou aperte Esc.
 - Uma página pode conter texto feito para enganar o agente. Ele é instruído a ignorar e passou no teste feito, mas isso não prova que resiste a todos.
-- Em reunião, avise as pessoas: o que o seu microfone capta vira texto, vai ao Claude e, com **Gravar tudo** ligado, fica gravado em áudio. Gravar alguém sem avisar pode ser ilegal, conforme o lugar e a situação.
+- Em reunião, avise as pessoas: o que o seu microfone capta vira texto e o que tem sinal de pedido vai ao Claude, com as suas falas logo antes. Com **Guardar conversas, áudios e telas** ligado, a sua voz e a dos participantes ficam gravadas em áudio neste Mac.
+- O visor e os cartões aparecem em prints e no compartilhamento de tela: quem vê a sua tela vê o que ele ouviu e respondeu. Gravar alguém sem avisar pode ser ilegal, conforme o lugar e a situação.
 - Uma tela guardada pode mostrar senha, banco ou dado de cliente que estava aberto. Trate a pasta como confidencial.

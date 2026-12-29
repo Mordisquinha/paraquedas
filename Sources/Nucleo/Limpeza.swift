@@ -20,6 +20,8 @@ final class Fita: @unchecked Sendable {
 public final class SomDoMac: @unchecked Sendable {
     public static let um = SomDoMac()
     let fita = Fita(); private let fila = DispatchQueue(label: "som do mac", qos: .userInitiated); private var conv: AVAudioConverter?, de: AVAudioFormat?
+    /// Quem mais quer este som, já convertido.
+    public var ouvinte: (@Sendable (AVAudioPCMBuffer) -> Void)?
     static let alvo = AVAudioFormat(standardFormatWithSampleRate: Eco.taxa, channels: 1)!
     func receber(_ v: [Float], taxa: Double, hora: UInt64) {
         fila.async { [self] in
@@ -27,7 +29,7 @@ public final class SomDoMac: @unchecked Sendable {
             guard let de, let conv, let b = AVAudioPCMBuffer(pcmFormat: de, frameCapacity: AVAudioFrameCount(v.count)), let o = AVAudioPCMBuffer(pcmFormat: Self.alvo, frameCapacity: AVAudioFrameCount(Double(v.count) * Eco.taxa / taxa) + 32) else { return }
             b.frameLength = AVAudioFrameCount(v.count); v.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress!, count: v.count) }
             var dado = false; conv.convert(to: o, error: nil) { _, s in if dado { s.pointee = .noDataNow; return nil }; dado = true; s.pointee = .haveData; return b }
-            if o.frameLength > 0 { fita.gravar(Array(UnsafeBufferPointer(start: o.floatChannelData![0], count: Int(o.frameLength))), em: Fita.posicao(hora)) }
+            if o.frameLength > 0 { ouvinte?(o); fita.gravar(Array(UnsafeBufferPointer(start: o.floatChannelData![0], count: Int(o.frameLength))), em: Fita.posicao(hora)) }
         }
     }
 }

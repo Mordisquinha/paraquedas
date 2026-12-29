@@ -169,7 +169,7 @@ struct VistaCartoes: View {
         vista = NSHostingView(rootView: VistaCartoes(e: e, parar: { [weak self] in self?.aoParar($0) }, ver: { [weak self] in self?.aoVer($0) }, chat: { [weak self] in self?.aoChat($0) }, tirar: { [weak self] in self?.tirar($0) }))
         janela.level = .statusBar; janela.isOpaque = false; janela.backgroundColor = .clear; janela.hasShadow = true; janela.hidesOnDeactivate = false
         janela.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]; janela.isMovableByWindowBackground = true
-        janela.sharingType = ProcessInfo.processInfo.environment["PILOTO_TESTE"] == nil ? .none : .readOnly
+        janela.sharingType = .readOnly // aparece em prints e quando a tela é compartilhada
         janela.contentView = vista; janela.delegate = self
         mudancas = e.objectWillChange.sink { [weak self] in self?.ajustar() }
     }
