@@ -44,10 +44,13 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
 
     private var marca: Date? // primeira ação desde a última fala, só para medir
     private func marcar() { if marca == nil { marca = Date() } }
+    private var pedindoPermissao = false
     private var falta: String? { !AXIsProcessTrusted() ? "Acessibilidade" : !CGPreflightScreenCaptureAccess() ? "Gravação de Tela" : nil }
     @discardableResult private func avisarFalta() -> Bool {
         guard let f = falta else { return false }
-        mostrar("Não consigo agir: falta permitir \(f)", dura: 8); return true
+        diario.notice("bloqueado: falta \(f, privacy: .public)")
+        mostrar("Entendi, mas falta permitir \(f)", dura: 600)
+        pedindoPermissao = true; botao.title = "Permitir"; botao.isHidden = false; return true
     }
     /// O pedido é o que faz o Piloto aparecer nas listas dos Ajustes.
     private func pedirPermissoes() {
@@ -187,6 +190,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         }
     }
     @objc private func confirmar() {
+        if pedindoPermissao { aviso.orderOut(nil); pedindoPermissao = false; abrirPermissao(); return }
         if resposta != nil { responder(true); return }
         guard let d = pendente else { return }; let f = falaPendente; pendente = nil; comecar(d, f, nil)
     }
@@ -205,6 +209,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var falaPendente = ""
     private func mostrar(_ s: String, _ d: Decisao? = nil, _ fala: String = "", dura: Double? = nil) {
         if roteiro != nil { print("   [aviso] \(s)") }
+        pedindoPermissao = false; botao.title = "Fazer"
         pendente = d; falaPendente = fala; rotulo.stringValue = s; botao.isHidden = d == nil
         if let t = NSScreen.main?.visibleFrame { aviso.setFrameOrigin(.init(x: t.midX - 210, y: t.minY + 24)) }
         aviso.orderFrontRegardless(); sumir?.cancel()
