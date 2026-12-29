@@ -6,7 +6,7 @@ import Nucleo
 private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") // só números, nunca o que foi dito
 
 /// Barra de menus + aviso discreto. Começa em modo Observar: mostra o que faria, sem fazer.
-@MainActor final class Painel: NSObject, NSApplicationDelegate {
+@MainActor final class Painel: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var ouvido = Ouvido()
     private let outros = SinalDosOutros(), cerebro = Cerebro(prompt: recurso()), agente = Agente(prompt: recurso("agente"))
@@ -15,17 +15,52 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var ouvindo = false, agir = UserDefaults.standard.bool(forKey: "agir"), pendente: Decisao?
     private var aviso: NSPanel!, rotulo = NSTextField(labelWithString: ""), botao = NSButton(title: "Fazer", target: nil, action: nil), sumir: Task<Void, Never>?
 
-    func applicationDidFinishLaunching(_ n: Notification) { montarAviso(); menu(); alternar()
+    static let versao = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    private let roteiro = ProcessInfo.processInfo.environment["PILOTO_TESTE"]?.split(separator: "|").map(String.init)
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        montarAviso()
+        if let roteiro { agir = true; Task { await ensaiar(roteiro) }; return }
+        // Só um Piloto por vez: a versão que acabou de abrir encerra a anterior.
+        for a in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "") where a.processIdentifier != getpid() {
+            a.terminate(); Task { try? await Task.sleep(for: .seconds(2)); if !a.isTerminated { a.forceTerminate() } } }
+        menu(); alternar()
+        if agir { agente.aquecer(); avisarFalta() }
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
+    }
+
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows v: Bool) -> Bool { mostrar("Já estou aberto, versão \(Self.versao). Estou na orelha da barra de menus", dura: 5); return false }
+
+    /// Passa frases pelo mesmo caminho da voz, sem abrir o microfone, e recusa toda confirmação.
+    private func ensaiar(_ frases: [String]) async {
+        ouvindo = true; await cerebro.aquecer(); agente.aquecer(); try? await Task.sleep(for: .seconds(1))
+        for f in frases {
+            print("» \(f)"); let t0 = Date(); parcial = ""; chegou(.init(texto: f, final: true))
+            for _ in 0..<250 { try? await Task.sleep(for: .milliseconds(100)); if resposta != nil { responder(false) }; if Date().timeIntervalSince(t0) > 4, tarefa == nil { break } }
+        }
+        await cerebro.encerrar(); agente.encerrar(); exit(0)
+    }
+
+    private var falta: String? { !AXIsProcessTrusted() ? "Acessibilidade" : !CGPreflightScreenCaptureAccess() ? "Gravação de Tela" : nil }
+    @discardableResult private func avisarFalta() -> Bool {
+        guard let f = falta else { return false }
+        mostrar("Não consigo agir: falta permitir \(f)", dura: 8); return true
+    }
+    @objc private func abrirPermissao() {
+        let p = falta == "Gravação de Tela" ? "Privacy_ScreenCapture" : "Privacy_Accessibility"
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(p)")!)
     }
 
     private func menu() {
         item.button?.image = NSImage(systemSymbolName: ouvindo ? "ear.fill" : "ear.trianglebadge.exclamationmark", accessibilityDescription: ouvindo ? "Piloto ouvindo" : "Piloto parado")
-        let m = NSMenu()
+        let m = NSMenu(); m.delegate = self
+        m.addItem(withTitle: "Piloto \(Self.versao)", action: nil, keyEquivalent: "")
+        if agir, let f = falta { let i = NSMenuItem(title: "⚠️ Permitir \(f)…", action: #selector(abrirPermissao), keyEquivalent: ""); i.target = self; m.addItem(i) }
         for (t, s) in [(ouvindo ? "Parar de ouvir" : "Ouvir", #selector(alternar)), (agir ? "Modo: Agir (mudar para Observar)" : "Modo: Observar (mudar para Agir)", #selector(trocarModo)), ("Testar microfone (20 s)", #selector(testar)), ("Ele se intrometeu (\(erros) até agora)", #selector(errou)), (semEco ? "Cancelar eco: ligado" : "Cancelar eco: desligado", #selector(trocarEco)), ("Sair", #selector(sair))] {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i) }
         item.menu = m
     }
+    func menuDidClose(_ m: NSMenu) { DispatchQueue.main.async { self.menu() } } // permissões podem ter mudado
     @objc private func trocarModo() {
         agir.toggle(); UserDefaults.standard.set(agir, forKey: "agir"); menu()
         if agir { agente.aquecer(); CGRequestScreenCaptureAccess(); AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
@@ -90,7 +125,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         let reuniao = Reuniao.emCurso()
         let c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: fala, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) })
         guard let d = try? await cerebro.decidir(c), g == geracao, ouvindo else { return }
-        diario.notice("decisao confianca=\(d.confianca, privacy: .public) segundos=\(Date().timeIntervalSince(agora), privacy: .public) reuniao=\(reuniao, privacy: .public)")
+        diario.notice("decisao confianca=\(d.confianca, privacy: .public) acao=\(d.acao, privacy: .public) simples=\(d.simples == true, privacy: .public) segundos=\(Date().timeIntervalSince(agora), privacy: .public) reuniao=\(reuniao, privacy: .public)")
         var v = Politica.julgar(d); if semSinal, reuniao, v == .agir { v = .sugerir }
         switch v {
         case .ignorar: return
@@ -108,6 +143,13 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             let t0 = Date(); var fim = ""
             do {
                 if Politica.rapida(d) { fim = try await Maos.fazer(d) } else {
+                    guard !avisarFalta() else { tarefa = nil; return }
+                    // "Abre X e faz Y": abre já, sem mandar ao Claude a janela que estava na frente.
+                    if let u = Maos.appInicial(fala) ?? (d.acao == "abrir_app" ? Maos.acharApp(d.alvo) : nil) {
+                        mostrar(try await Maos.fazer(Decisao(confianca: 100, acao: "abrir_app", alvo: u.deletingPathExtension().lastPathComponent)), dura: 15)
+                        for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.bundleURL?.standardizedFileURL != u.standardizedFileURL { try await Task.sleep(for: .milliseconds(50)) }
+                        try await Task.sleep(for: .milliseconds(300))
+                    }
                     var pedido = fala
                     if let a = anterior, Date().timeIntervalSince(a.em) < 60 { pedido = "\(fala)\n(Pedido anterior, só para contexto: “\(a.pedido)”. Resultado: \(a.fim))" }
                     let r = try await agente.cumprir(pedido, aviso: { self.mostrar($0.prefix(1).uppercased() + $0.dropFirst() + "…", dura: 15) }, confirmar: perguntar)
@@ -144,6 +186,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     private var falaPendente = ""
     private func mostrar(_ s: String, _ d: Decisao? = nil, _ fala: String = "", dura: Double? = nil) {
+        if roteiro != nil { print("   [aviso] \(s)") }
         pendente = d; falaPendente = fala; rotulo.stringValue = s; botao.isHidden = d == nil
         if let t = NSScreen.main?.visibleFrame { aviso.setFrameOrigin(.init(x: t.midX - 210, y: t.minY + 24)) }
         aviso.orderFrontRegardless(); sumir?.cancel()

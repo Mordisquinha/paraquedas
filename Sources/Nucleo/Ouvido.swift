@@ -3,7 +3,8 @@ import Speech
 
 /// Transcrição no próprio Mac (SpeechAnalyzer). O áudio não é gravado nem sai daqui.
 public final class Ouvido: @unchecked Sendable {
-    public struct Trecho: Sendable { public let texto: String; public let final: Bool }
+    public struct Trecho: Sendable { public let texto: String; public let final: Bool
+        public init(texto: String, final: Bool) { self.texto = texto; self.final = final } }
     private let motor = AVAudioEngine()
     private var analisador: SpeechAnalyzer?
     private var fluxo: AsyncStream<AnalyzerInput>.Continuation?

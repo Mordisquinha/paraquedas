@@ -27,6 +27,15 @@ import ApplicationServices
         return lista.first { $0.0 == q }?.1 ?? lista.filter { $0.0.hasSuffix(" " + q) || $0.0.hasPrefix(q + " ") }.min { $0.0.count < $1.0.count }?.1
     }
 
+    /// "abre o Dicionário e procura X" -> Dicionário. Resolve no Mac, sem mostrar ao Claude a janela da frente.
+    public static func appInicial(_ fala: String) -> URL? {
+        var p = normal(fala).split(separator: " ").map(String.init)
+        guard let v = p.first, ["abre", "abra", "abrir"].contains(v) else { return nil }
+        p.removeFirst(); if let a = p.first, ["o", "a", "os", "as", "meu", "minha"].contains(a) { p.removeFirst() }
+        for n in stride(from: min(4, p.count), through: 1, by: -1) { if let u = acharApp(p.prefix(n).joined(separator: " ")) { return u } }
+        return nil
+    }
+
     /// O nome em português vem do próprio app, seja qual for o idioma do Mac ("Calendar" -> "Calendário").
     static func nomesEmPortugues(_ app: URL) -> [String] {
         let r = app.appendingPathComponent("Contents/Resources")

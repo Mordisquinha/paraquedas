@@ -37,6 +37,8 @@ import Nucleo
         ver(Politica.julgar(.init(confianca: 99, acao: "fechar_app", alvo: "todos os aplicativos")) != .agir, "pede confirmação: fechar tudo")
         for x in ["Página 2", "Anexar", "Posterior"] { ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) == .agir, "não pede confirmação à toa: \(x)") }
         for x in ["return", "cmd+return", "cmd+delete", "cmd+q", "cmd+w", "delete", "space"] { ver(!Politica.teclaLivre(x), "tecla pede confirmação: \(x)") }
+        ver(Maos.appInicial("Abre o Dicionário e procura saudade")?.lastPathComponent == "Dictionary.app", "acha o app no começo do pedido")
+        ver(Maos.appInicial("abre a conversa do Bruno") == nil, "não confunde conversa com app")
         ver(Politica.ordemDeParar("Para!") && !Politica.ordemDeParar("para o Bruno"), "entende ordem de parar")
         ver(!Politica.rapida(.init(confianca: 99, acao: "abrir_app", alvo: "Notas", simples: false)), "pedido composto vai ao agente")
         ver(Politica.julgar(.init(confianca: 95, acao: "nenhuma")) == .ignorar, "nenhuma nunca age")

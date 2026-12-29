@@ -1,3 +1,4 @@
+import AppKit
 import CoreAudio
 import Foundation
 
@@ -11,13 +12,15 @@ public enum Reuniao {
     /// Há reunião quando outro processo está usando o microfone. Não lê o áudio de ninguém.
     public static func emCurso() -> Bool { algum(kAudioProcessPropertyIsRunningInput) }
     public static func macTocando() -> Bool { algum(kAudioProcessPropertyIsRunningOutput) }
+    /// Outro Piloto com o microfone aberto não é reunião.
+    private static func nosso(_ p: pid_t) -> Bool { p == getpid() || NSRunningApplication(processIdentifier: p)?.bundleIdentifier == "local.piloto.macos" }
     private static func algum(_ sel: AudioObjectPropertySelector) -> Bool {
         var e = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let sis = AudioObjectID(kAudioObjectSystemObject); var n: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(sis, &e, 0, nil, &n) == noErr else { return false }
         var ids = [AudioObjectID](repeating: 0, count: Int(n) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(sis, &e, 0, nil, &n, &ids) == noErr else { return false }
-        return ids.contains { ler($0, sel, UInt32(0)) == 1 && ler($0, kAudioProcessPropertyPID, pid_t(0)) != getpid() }
+        return ids.contains { ler($0, sel, UInt32(0)) == 1 && !nosso(ler($0, kAudioProcessPropertyPID, pid_t(0)) ?? 0) }
     }
 }
 

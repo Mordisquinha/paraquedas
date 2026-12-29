@@ -31,3 +31,7 @@ O caminho completo no app: voz real, modo Agir e clique de confirmação. Reuni�
 
 ## Decidido
 Sem reconhecimento da voz do dono: qualquer voz captada pelo microfone é tratada como a dele.
+
+## Trocar de versão
+`open` sozinho só reativa o Piloto que já está aberto. Depois de compilar: `tccutil reset All local.piloto.macos && open -n build/Piloto.app`. A versão nova encerra a antiga, e o macOS pede as permissões de novo, porque a assinatura local muda a cada compilação.
+Ensaio sem microfone: `PILOTO_TESTE="frase 1|frase 2" build/Piloto.app/Contents/MacOS/Piloto`.

@@ -13,6 +13,7 @@ if args.count > 1 {
     }
     RunLoop.main.run()
 } else {
+    setbuf(stdout, nil)
     MainActor.assumeIsolated {
         let d = Painel(); NSApplication.shared.delegate = d; NSApplication.shared.setActivationPolicy(.accessory)
         withExtendedLifetime(d) { NSApplication.shared.run() }
