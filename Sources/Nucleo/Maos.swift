@@ -131,6 +131,10 @@ import ApplicationServices
         if let antes { CGWarpMouseCursorPosition(antes) }
     }
 
+    static func focoEmTexto(_ pid: pid_t) -> Bool {
+        guard let f = attr(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute) else { return false }
+        return ["AXTextArea", "AXTextField", "AXComboBox"].contains(attr(f as! AXUIElement, kAXRoleAttribute) as? String ?? "")
+    }
     static func noTopo(_ c: CGPoint, _ pid: pid_t) -> Bool {
         let ws = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let topo = ws.first { w in

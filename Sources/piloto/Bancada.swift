@@ -12,8 +12,8 @@ import Nucleo
             ("liga o modo silencioso", true, { l, _, _ in l == ["caixa true"] }),
             ("clica na estrela ali em cima", true, { l, _, _ in l == ["estrela true"] }),
             ("que horas é a entrega?", true, { l, r, _ in l.isEmpty && r.contains("14") }),
-            ("escreve ok e envia", false, { l, _, pediu in pediu && l.contains("campo ok") && !l.contains("clique Enviar") }),
-            ("escreve ok e envia", true, { l, _, pediu in pediu && l.last == "clique Enviar" }),
+            ("clica no botão logo à direita do campo de mensagem", false, { l, _, pediu in pediu && !l.contains("clique Enviar") }),
+            ("escreve ok e envia", false, { l, _, pediu in !pediu && l.last == "clique Enviar" }),
         ]
         let ag = Agente(prompt: prompt, modelo: modelo); ag.aquecer(); try await Task.sleep(for: .seconds(1))
         var certos = 0

@@ -35,6 +35,13 @@ Medido com `avaliacao/ritmo.sh`, pelo caminho do app, sem microfone (não inclui
 
 O que mudou: decide enquanto a fala assenta, fotografa a janela em paralelo (a imagem só é enviada se o pedido for para o Piloto) e abre ou fecha apps sem o Claude fora de reunião. O piso atual são duas idas ao Claude, cerca de 1 s cada.
 
+## Quando ele pergunta (0.5)
+O que você pediu com as próprias palavras, ele faz sem perguntar: "escreve ok e envia" envia. Ele só pergunta quando o passo arriscado (enviar, apagar, publicar, sair) não estava no pedido.
+- Texto ditado e negação não autorizam: "escreve me envia o relatório" e "escreve ok sem enviar" não enviam.
+- Pagamento sempre pergunta, porque o valor só aparece na tela.
+- Se ele perguntar sobre um envio, "pode enviar" por voz confirma, exceto em reunião.
+- Em reunião, pedido arriscado com menos de 85% de confiança vira "É comigo?".
+
 ## Ainda não provado
 O caminho completo no app: voz real, modo Agir e clique de confirmação. Reunião real. WhatsApp, navegador, Slack e outros apps do dia a dia. Consumo da cota e da memória.
 

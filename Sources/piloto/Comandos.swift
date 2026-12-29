@@ -17,7 +17,7 @@ import Nucleo
         case "diagnostico": await Diagnostico.rodar(a[1])
         case "agente": // agente <bundle id> <pedido>; recusa toda confirmação
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: a[1]).first else { print("app fechado"); return }
-            let r = try await Agente(prompt: recurso("agente")).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0); return false })
+            let r = try await Agente(prompt: recurso("agente")).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0.texto); return false })
             print(r.feito ? "feito" : "não feito", String(format: "1ª %.1fs total %.1fs turnos %d |", r.primeiraAcao ?? 0, r.total, r.turnos), r.texto)
         case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet")
         case "reuniao": print(Reuniao.emCurso())
@@ -32,15 +32,23 @@ import Nucleo
         ver(Politica.julgar(.init(confianca: 49, acao: "abrir_app")) == .ignorar, "abaixo de 50 ignora")
         ver(Politica.julgar(.init(confianca: 60, acao: "abrir_app")) == .sugerir, "entre 50 e 69 só sugere")
         ver(Politica.julgar(.init(confianca: 85, acao: "abrir_app", alvo: "Notas")) == .agir, "acima de 70 age")
-        for x in ["Enviar", "Apagar conversa", "Excluir", "Publicar", "Pagar agora", "Finalizar compra"] {
-            ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) != .agir, "pede confirmação: \(x)") }
-        ver(Politica.julgar(.init(confianca: 99, acao: "fechar_app", alvo: "todos os aplicativos")) != .agir, "pede confirmação: fechar tudo")
+        for x in ["Enviar", "Apagar conversa", "Comprar agora", "Publicar"] { ver(!Politica.jaPediu("clica ali do lado", botao: x), "pergunta o que não foi pedido: \(x)") }
+        ver(Politica.jaPediu("escreve ok e envia", botao: "Enviar", ditado: ["ok"]) && Politica.jaPediu("manda oi pro Bruno", botao: "Enviar", ditado: ["oi"]), "não pergunta envio já pedido")
+        ver(Politica.jaPediu("apaga essa nota", botao: "Apagar") && !Politica.jaPediu("envia isso", botao: "Apagar"), "apagar só se pediu apagar")
+        for x in ["escreve ok sem enviar", "escreve ok e não envia", "escreve ok"] { ver(!Politica.jaPediu(x, botao: "Enviar", ditado: ["ok"]), "não autoriza envio: \(x)") }
+        ver(!Politica.jaPediu("escreve me envia o relatório", botao: "Enviar", ditado: ["Me envia o relatório"]) && !Politica.jaPediu("escreve me envia o relatório", botao: "Enviar", ditado: ["Me envie o relatório"]), "texto ditado não autoriza envio")
+        ver(!Politica.jaPediu("compra esse livro", botao: "Comprar agora") && !Politica.jaPediu("manda o pix", botao: "Enviar pagamento"), "pagamento sempre pergunta")
+        ver(Politica.jaPediu("fecha essa aba", tecla: "cmd+w") && !Politica.jaPediu("abre outra aba", tecla: "cmd+w"), "tecla só se pediu")
         for x in ["Página 2", "Anexar", "Posterior"] { ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) == .agir, "não pede confirmação à toa: \(x)") }
         for x in ["return", "cmd+return", "cmd+delete", "cmd+q", "cmd+w", "delete", "space"] { ver(!Politica.teclaLivre(x), "tecla pede confirmação: \(x)") }
         ver(Maos.appInicial("Abre o Dicionário e procura saudade")?.lastPathComponent == "Dictionary.app", "acha o app no começo do pedido")
         ver(Maos.appInicial("abre a conversa do Bruno") == nil, "não confunde conversa com app")
         ver(Maos.atalho("Fecha o Dicionário.")?.acao == "fechar_app" && Maos.atalho("abre o calendário aí") != nil, "atalho local reconhece app exato")
         for x in ["abre a janela aí então", "fecha o navegador e abre de novo", "abre a porta", "abre o calendário na semana que vem", "Paula, abre o Dicionário", "fecha a janela, então"] { ver(Maos.atalho(x) == nil, "atalho ignora: \(x)") }
+        ver(Politica.confirmaEnvio("Pode enviar.") && Politica.confirmaEnvio("sim, pode enviar"), "voz confirma envio")
+        for x in ["pode enviar o relatório amanhã", "pode", "envia", "acho que pode enviar", "não pode enviar"] { ver(!Politica.confirmaEnvio(x), "voz não confirma com: \(x)") }
+        ver(Politica.recusa("não envia") && Politica.recusa("cancela"), "voz recusa")
+        ver(Politica.soEnvio("Enviar") && !Politica.soEnvio("Enviar pagamento") && !Politica.soEnvio("Apagar") && !Politica.soEnvio("Enviar e excluir"), "só envio puro aceita voz")
         ver(Politica.ordemDeParar("Para!") && !Politica.ordemDeParar("para o Bruno"), "entende ordem de parar")
         ver(!Politica.rapida(.init(confianca: 99, acao: "abrir_app", alvo: "Notas", simples: false)), "pedido composto vai ao agente")
         ver(Politica.julgar(.init(confianca: 95, acao: "nenhuma")) == .ignorar, "nenhuma nunca age")
