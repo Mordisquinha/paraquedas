@@ -3,7 +3,10 @@ import ApplicationServices
 
 /// Trabalho que não ocupa o mouse nem o teclado: pesquisar na web e vigiar uma janela.
 @MainActor public final class Fundo {
-    public struct Item: Identifiable, Sendable { public let id: UUID, titulo: String, tipo: String, inicio: Date; public internal(set) var etapa = "", chat: String? }
+    public struct Item: Identifiable, Sendable { public let id: UUID, titulo: String, tipo: String, inicio: Date; public internal(set) var etapa = "", chat: String?
+        /// Etapas que ele listou, em qual está, o que corre em paralelo e as últimas ações.
+        public internal(set) var plano: [String] = [], passo = 0, ramos: [Ramo] = [], ultimos: [String] = []
+        public init(id: UUID = UUID(), titulo: String, tipo: String, inicio: Date = Date()) { self.id = id; self.titulo = titulo; self.tipo = tipo; self.inicio = inicio } }
     public private(set) var itens: [Item] = []
     private var tarefas: [UUID: Task<Void, Never>] = [:]
     /// (item, texto, deu certo)
@@ -19,11 +22,11 @@ import ApplicationServices
     public func pesquisar(_ pergunta: String, titulo: String) { comecar(titulo, "pesquisa") { try await self.buscar(pergunta) } }
 
     /// Trabalho num projeto do Claude Code. `f` recebe por onde contar a etapa em que está.
-    func projeto(_ titulo: String, chat: String? = nil, _ f: @escaping (@escaping @MainActor (String) -> Void) async throws -> String) {
-        let id = UUID(); comecar(titulo, "projeto", id, chat) { try await f { [weak self] e in guard let self, let k = self.itens.firstIndex(where: { $0.id == id }) else { return }; self.itens[k].etapa = e } }
+    func projeto(_ titulo: String, chat: String? = nil, _ f: @escaping (@escaping @MainActor (Andamento) -> Void) async throws -> String) {
+        let id = UUID(); comecar(titulo, "projeto", id, chat) { try await f { [weak self] e in guard let self, let k = self.itens.firstIndex(where: { $0.id == id }) else { return }; self.itens[k].andar(e); self.aoMudar() } }
     }
     /// Para responder "como está indo?".
-    public var resumo: String { itens.isEmpty ? "" : "\nEm segundo plano agora:" + itens.map { "\n- \($0.tipo): \($0.titulo), há \(Int(Date().timeIntervalSince($0.inicio) / 60)) min" + ($0.etapa.isEmpty ? "" : "; agora: \($0.etapa)") }.joined() }
+    public var resumo: String { itens.isEmpty ? "" : "\nEm segundo plano agora:" + itens.map { "\n- \($0.tipo): \($0.titulo), há \(Int(Date().timeIntervalSince($0.inicio) / 60)) min" + ($0.plano.isEmpty ? "" : "; etapa \($0.passo) de \($0.plano.count): \($0.plano[$0.passo - 1])") + ($0.etapa.isEmpty ? "" : "; agora: \($0.etapa)") }.joined() }
 
     /// Olha a janela de tempos em tempos e só consulta o Claude quando ela mudou.
     func vigiar(_ condicao: String, pid: pid_t, janela: AXUIElement?, minutos: Double) {
@@ -58,7 +61,8 @@ import ApplicationServices
             var r = "", bem = true
             do { r = try await f() } catch is CancellationError { return } catch { r = error is Aviso || error is Projetos.Erro ? error.localizedDescription : "Não consegui terminar: \(titulo)"; bem = false }
             guard !Task.isCancelled else { return }
-            self.itens.removeAll { $0.id == i.id }; self.tarefas[i.id] = nil; self.aoMudar(); self.aoTerminar(i, r, bem)
+            let u = self.itens.first { $0.id == i.id } ?? i
+            self.itens.removeAll { $0.id == i.id }; self.tarefas[i.id] = nil; self.aoTerminar(u, r, bem); self.aoMudar()
         }
         aoMudar()
     }

@@ -28,6 +28,8 @@ Por dentro, o processo ainda se chama `Piloto` e o identificador é `local.pilot
 | `python3 avaliacao/dificeis.py opus:medium` | Pedidos que exigem raciocínio |
 | `python3 avaliacao/gatilhos.py` | Se ele entende pedidos sobre gatilhos |
 | `piloto menu [foto.png]`, `piloto ajustes foto.png` | Mostra o menu e a janela de Ajustes |
+| `piloto cartoes foto.png`, `piloto cartoes 10` | Fotografa os cartões, ou mostra na tela por 10 s |
+| `piloto simultaneos <casa> <fotos> <pedido>...` | Trabalhos de verdade ao mesmo tempo numa pasta de teste; sem pedidos, retoma o que ficou andando |
 | `python3 avaliacao/pausas.py` | Se ele junta um pedido dito em pedaços |
 | `python3 avaliacao/projetos.py` | Se ele entende pedidos de trabalho em projetos |
 | `python3 avaliacao/complexos.py` | Se ele percebe quando a tarefa é complexa |

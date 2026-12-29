@@ -49,6 +49,17 @@ import Nucleo
         case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, agir: true, voz: true, gravar: true, passo: false, rapida: false, eco: true, erros: 2, falta: a.count > 2 ? "Gravação de Tela" : nil, fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
+        case "cartoes": // <foto.png>: o desenho dos cartões, com o primeiro aberto. <segundos>: os mesmos na tela, para ver girar e medir o gasto
+            if let s = Double(a[1]) { let c = Cartoes(); c.e.v = Cartoes.exemplos(); if a.count > 2 { try await Task.sleep(for: .seconds(1.2)); c.fotografar(a[2]) }; try await Task.sleep(for: .seconds(s)); break }
+            let e = EstadoCartoes(); e.v = Cartoes.exemplos(); e.aberto = e.v[0].id; let r = ImageRenderer(content: VistaCartoes(e: e).padding(16).background(Color(white: 0.75)).environment(\.fotografando, true)); r.scale = 2
+            try NSBitmapImageRep(cgImage: r.cgImage!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
+        case "simultaneos": // <casa de teste> <pasta das fotos> <pedido>...: trabalhos de verdade ao mesmo tempo, com foto dos cartões a cada mudança de etapa
+            let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: NSHomeDirectory() + "/.claude/projects"), casa: a[1]), f = Fundo(prompt: promptPesquisa, modelo: modeloAgente), c = Cartoes(), t0 = Date(); var visto = "", n = 0
+            f.aoMudar = { c.atualizar(f.itens) }; f.aoTerminar = { c.terminou($0, $1, $2); print(String(format: "%.0fs", Date().timeIntervalSince(t0)), $0.titulo, $2 ? "ok" : "FALHOU", $1) }; p.aoAbrirChat = { print("   chat pronto para mostrar:", $0.nome, $0.estado.rawValue) }
+            if a.count > 3 { try p.ensaiar(Array(a.dropFirst(3)), f) } else { p.reencontrar(f) } // sem pedidos: retoma o que ficou andando, como o app ao reabrir
+            while !f.itens.isEmpty { try await Task.sleep(for: .milliseconds(300))
+                let agora = f.itens.map { "\($0.titulo) \($0.passo)/\($0.plano.count) paralelos \($0.ramos.filter { $0.bem == nil }.count) de \($0.ramos.count)" }.joined(separator: " | "); guard agora != visto else { continue }; visto = agora; n += 1; print(String(format: "%.0fs", Date().timeIntervalSince(t0)), agora)
+                c.e.aberto = c.e.v.last?.id; let r = ImageRenderer(content: VistaCartoes(e: c.e).padding(12).background(Color(white: 0.75)).environment(\.fotografando, true)); if let i = r.cgImage { try NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: a[2] + "/\(n).png")) } }
         case "menu": // [foto.png]: abre o menu por um instante e fotografa só o pedaço dele
             let m = NSMenu(); m.autoenablesItems = false; for i in Painel().linhas() { print(i.isSeparatorItem ? "———" : i.title); m.addItem(i) }
             if a.count > 1 {
@@ -178,6 +189,12 @@ import Nucleo
             ver(Projetos.pediu("muda a cor do botão da loja") && !Projetos.pediu("que horas são"), "só mexe em projeto se a fala pediu trabalho")
             ver(p.recusa("loja", "fazer", dito: "que horas são") && p.recusa("banco", "fazer", dito: "corrige o banco") && p.recusa("blog", "criar", dito: "cria o blog"), "recusa sem pedido, projeto desconhecido e nome repetido")
             ver(Projetos.ocupado(c + "/registros/a") && !Projetos.ocupado(c + "/registros/a", agora: Date().addingTimeInterval(120)), "espera outra sessão que está trabalhando ali")
+            var it = Fundo.Item(titulo: "x", tipo: "projeto"); it.andar(.etapa("Lendo a.html")); ver(it.fracao == nil, "sem etapas listadas, o cartão só gira: nada de porcentagem inventada")
+            Projetos.lerLinhas(["{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"**Etapas: ler | montar | testar | abrir**\"}]}}", "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Etapa 3\"},{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"description\":\"Testar a página\"}}]}}",
+                "{\"type\":\"system\",\"subtype\":\"task_started\",\"task_type\":\"local_agent\",\"tool_use_id\":\"t1\",\"description\":\"Testar no celular\"}", "{\"type\":\"system\",\"subtype\":\"task_started\",\"task_type\":\"local_bash\",\"owned_by_subagent\":true,\"tool_use_id\":\"t2\",\"description\":\"sleep\"}", "{\"type\":\"assistant\",\"parent_tool_use_id\":\"t1\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"/a/b.png\"}}]}}"]).forEach { it.andar($0) }
+            ver(it.fracao == 0.5 && it.plano.count == 4 && it.etapa == "Comando: Testar a página", "etapas e ação do cartão vêm do que o Claude Code conta")
+            ver(it.ramos.count == 1 && it.ramos[0].etapa == "Lendo b.png" && it.ramos[0].bem == nil, "cada subagente ganha cartão próprio, sem os comandos internos dele")
+            Projetos.lerLinhas(["{\"type\":\"system\",\"subtype\":\"task_notification\",\"tool_use_id\":\"t1\",\"status\":\"failed\"}"]).forEach { it.andar($0) }; it.andar(.passo(9)); ver(it.ramos[0].bem == false && it.passo == 3, "subagente que falhou aparece como falha; etapa fora da lista é ignorada")
             ver(Projetos.pediu("Faça um resumo de tudo que você ouviu e viu ontem e crie um MD com esse resumo.") && Projetos.pediu("agora deixa azul"), "pedido partido por pausas e ajuste curto valem como trabalho")
             // Uma tarefa = um chat: o número sai antes de começar, fica no disco e é o mesmo na volta.
             let alvo = URL(fileURLWithPath: c + "/tarefas.json"); func novo() -> Projetos { let x = Projetos(alvo, raiz: URL(fileURLWithPath: c + "/registros"), casa: c); x.atualizarJa(); return x }

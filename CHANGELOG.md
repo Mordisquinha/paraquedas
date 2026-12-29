@@ -4,6 +4,14 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.18
+- **Cartões na lateral da tela.** Cada trabalho em segundo plano tem o seu, com anel girando, etapa atual, tempo e botão de parar. O que corre em paralelo dentro dele ganha um cartão menor.
+- O anel só enche quando o Claude Code listou as etapas ("3/4"). Sem lista ele apenas gira: não há porcentagem inventada.
+- **O chat entra no app do Claude quando o trabalho termina, já completo.** Antes entrava vazio, com um `/usage` no lugar do pedido, e ficava parado na tela.
+- Se você está usando o Claude, ele espera você sair antes de abrir o chat novo.
+- Corrige trabalho com subtarefas em paralelo encerrado na primeira resposta parcial.
+- Se o app fechar no meio, o cartão volta na etapa certa.
+
 ## 0.17
 - **Corrige pedidos ignorados em silêncio.** Quando a versão final da transcrição mudava só a pontuação, a decisão em curso era descartada e o pedido sumia.
 - Pedido dito em pedaços, com pausas, vira um pedido só. O que já foi concluído fica de fora, para não ser feito duas vezes.

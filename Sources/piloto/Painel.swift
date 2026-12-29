@@ -16,7 +16,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var tarefa: Task<Void, Never>?, resposta: CheckedContinuation<Bool, Never>?, exigeFrase = false, antesDaPergunta = "", ultimoFinal = true, enunciado = 0
     private var historico: [(texto: String, em: Date, n: Int)] = [], ultimaAcao: Date?, parcial = "", espera: Task<Void, Never>?, geracao = 0
     private var ouvindo = false, agir = UserDefaults.standard.bool(forKey: "agir"), pendente: Decisao?
-    private let visor = Visor(), anel = Anel(), memoria = Memoria(arquivoHistorico), janelaHistorico = JanelaHistorico(), diario_ = Diario(pastaDiario), voz = Voz(modelo: pastaVoz), gatilhos = Gatilhos(arquivoGatilhos), projetos = Projetos(arquivoProjetos, raiz: ProcessInfo.processInfo.environment["PILOTO_CASA"].map { URL(fileURLWithPath: $0 + "/registros") }, casa: ProcessInfo.processInfo.environment["PILOTO_CASA"] ?? NSHomeDirectory())
+    private let visor = Visor(), cartoes = Cartoes(), anel = Anel(), memoria = Memoria(arquivoHistorico), janelaHistorico = JanelaHistorico(), diario_ = Diario(pastaDiario), voz = Voz(modelo: pastaVoz), gatilhos = Gatilhos(arquivoGatilhos), projetos = Projetos(arquivoProjetos, raiz: ProcessInfo.processInfo.environment["PILOTO_CASA"].map { URL(fileURLWithPath: $0 + "/registros") }, casa: ProcessInfo.processInfo.environment["PILOTO_CASA"] ?? NSHomeDirectory())
     private var emCurso: (fala: String, passos: [String], inicio: Date, n: Int)?
     /// Ele terminou com uma pergunta; a próxima fala pode ser a resposta.
     private var duvida: (dito: String, em: Date)?
@@ -30,13 +30,14 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     func applicationDidFinishLaunching(_ n: Notification) {
         Maos.prepararCatalogo()
         visor.aoAgir = { [weak self] in self?.confirmar() }; visor.aoParar = { [weak self] in self?.interromper() }; visor.aoEnviar = { [weak self] in self?.pedir($0) }
-        Maos.aoClicar = { [weak self] in self?.visor.atravessar($0) }
+        Maos.aoClicar = { [weak self] in self?.visor.atravessar($0); self?.cartoes.atravessar($0) }
+        cartoes.aoParar = { [weak self] in self?.encerrarFundo($0) }; cartoes.aoChat = { [weak self] in self?.irAoChat($0) }
         agente.aoMirar = { [weak self] ds, fica in self?.marcar(); self?.anel.marcar(ds, fica: fica) }
         agente.projetos = projetos; Task { await projetos.atualizar() }
-        projetos.aoAbrirChat = { [weak self] in await self?.mostrarChat($0, forcar: false) }; agente.aoMostrarChat = { [weak self] t in Task { await self?.mostrarChat(t, forcar: true) } }
+        projetos.aoAbrirChat = { [weak self] t in Task { await self?.mostrarChat(t, forcar: false) } }; agente.aoMostrarChat = { [weak self] t in Task { await self?.mostrarChat(t, forcar: true) } }
         agente.gatilhos = gatilhos; gatilhos.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu(); self?.ouvirSons() } }
         agente.fundo = fundo; agente.vez = { [weak self] em in try await self?.darVez(em) ?? false }; agente.folga = passoAPasso ? 0.8 : 0
-        fundo.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu() } }
+        fundo.aoMudar = { [weak self] in guard let self else { return }; cartoes.atualizar(fundo.itens) }
         fundo.aoTerminar = { [weak self] i, t, bem in self?.chegouDoFundo(i, t, bem) }
         diario_.ligado = gravarTudo
         diario_.aoLigar = { [weak self] v in UserDefaults.standard.set(v, forKey: "gravarTudo"); self?.menu() }
@@ -115,20 +116,22 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(p)")!)
     }
 
-    /// Cada tarefa é um chat do Claude Code. Ele aparece no app do Claude antes de o trabalho começar.
+    /// Cada tarefa é um chat do Claude Code. O app do Claude só importa um chat parado e não atualiza na tela o que outro programa escreve:
+    /// por isso ele entra lá quando o trabalho acaba, já completo. Até então, quem mostra o andamento é o cartão.
     private var chatDoAviso: String?
     private static let claude = "com.anthropic.claudefordesktop"
     private func mostrarChat(_ t: Tarefa, forcar: Bool) async {
         if roteiro != nil { print("   [chat] \(t.nome)"); if ProcessInfo.processInfo.environment["PILOTO_CHAT"] == nil { return } }
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.claude), let u = Projetos.link(t.id, mostrado: t.mostrado == true) else { diario.notice("sem o app do Claude"); return }
-        let naFrente = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.claude
-        // Já está na lista e você está usando o Claude: não troca a conversa da sua tela.
-        if !forcar, naFrente, t.mostrado == true { return }
+        // Importar troca a conversa que está aberta: se você está usando o Claude, espera você sair dele.
+        if !forcar { while NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.claude { try? await Task.sleep(for: .seconds(3)) } }
+        guard let x = projetos.tarefas.first(where: { $0.id == t.id }), forcar || x.mostrado != true else { return }
+        if x.estado == .andando, x.mostrado != true { cartoes.abrir(chat: x.id); return }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.claude), let u = Projetos.link(x.id, mostrado: x.mostrado == true) else { diario.notice("sem o app do Claude"); return }
         let c = NSWorkspace.OpenConfiguration(); c.activates = forcar
         guard (try? await NSWorkspace.shared.open([u], withApplicationAt: app, configuration: c)) != nil else { diario.error("não abriu o chat"); return }
-        // O app só importa um chat parado: dá um instante antes de o trabalho começar.
-        if t.mostrado != true { try? await Task.sleep(for: .seconds(2)); projetos.foiMostrada(t.id) }; diario.notice("abriu chat")
+        projetos.foiMostrada(x.id); diario.notice("abriu chat")
     }
+    private func irAoChat(_ id: String) { if let t = projetos.tarefas.first(where: { $0.id == id }) { Task { await mostrarChat(t, forcar: true) } } }
 
     private lazy var barra: NSMenu = { let m = NSMenu(); m.delegate = self; m.autoenablesItems = false; return m }()
     private func menu() {
@@ -147,7 +150,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         var v: [NSMenuItem] = []
         if agir, let f = falta { v += [linha("Permitir \(f)…", "exclamationmark.triangle", #selector(abrirPermissao)), .separator()] }
         for f in fundo.itens {
-            let i = linha(String(f.titulo.prefix(44)), "circle.dotted", filhos: (f.chat == nil ? [] : [linha("Ver o chat", nil, #selector(verChat(_:)), f.chat)]) + [linha("Parar", nil, #selector(pararFundo(_:)), f.id)])
+            let i = linha(String(f.titulo.prefix(44)), "circle.dotted", filhos: [linha("Parar", nil, #selector(pararFundo(_:)), f.id)])
             if !f.etapa.isEmpty { i.subtitle = String(f.etapa.prefix(52)) }; v.append(i)
         }
         if !fundo.itens.isEmpty { v.append(.separator()) }
@@ -166,7 +169,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         let e = switch t.estado { case .andando: "Andando"; case .pronta: "Pronta"; case .perguntou: "Espera sua resposta"; case .parada: "Parada no meio"; case .falhou: "Falhou" }
         return "\(e), \(f.localizedString(for: t.usada, relativeTo: Date()))"
     }
-    @objc private func verChat(_ i: NSMenuItem) { if let t = projetos.tarefas.first(where: { $0.id == i.representedObject as? String }) { Task { await mostrarChat(t, forcar: true) } } }
+    @objc private func verChat(_ i: NSMenuItem) { if let id = i.representedObject as? String { irAoChat(id) } }
     private let janelaAjustes = JanelaAjustes()
     @objc private func abrirAjustes() { janelaAjustes.abrir(ajustes()) }
     private func ajustes() -> Ajustes {
@@ -189,7 +192,8 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var passoAPasso: Bool { UserDefaults.standard.bool(forKey: "passoAPasso") }
     @objc private func trocarInteligencia() { UserDefaults.standard.set(modeloAgente() == .forte ? "rapida" : "maxima", forKey: "inteligencia"); agente.ajustar(promptAgente(), modeloAgente()); menu() }
     @objc private func trocarRitmo() { UserDefaults.standard.set(!passoAPasso, forKey: "passoAPasso"); agente.folga = passoAPasso ? 0.8 : 0; menu() }
-    @objc private func pararFundo(_ i: NSMenuItem) { if let id = i.representedObject as? UUID { let c = fundo.itens.first { $0.id == id }?.chat; fundo.parar(id); if let c { projetos.parou(c) } } }
+    @objc private func pararFundo(_ i: NSMenuItem) { if let id = i.representedObject as? UUID { encerrarFundo(id) } }
+    private func encerrarFundo(_ id: UUID) { let c = fundo.itens.first { $0.id == id }?.chat; fundo.parar(id); if let c { projetos.parou(c) } }
     /// Estalo e palma só existem para os gatilhos: sem um gatilho desses ligado, este microfone nem abre.
     private func ouvirSons() {
         guard ouvindo, roteiro == nil, gatilhos.tem("estalo") || gatilhos.tem("palma") else { sons?.parar(); sons = nil; return }
@@ -234,6 +238,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         return true
     }
     private func chegouDoFundo(_ i: Fundo.Item, _ t: String, _ bem: Bool) {
+        cartoes.terminou(i, t, bem)
         guardar(Registro(pedido: "(\(i.tipo) em segundo plano) \(i.titulo)", resultado: t, feito: bem)); diario.notice("fundo \(i.tipo, privacy: .public) ok=\(bem, privacy: .public) segundos=\(Date().timeIntervalSince(i.inicio), privacy: .public)")
         // Terminou perguntando: a próxima fala é a resposta, e volta para o mesmo projeto.
         if i.tipo == "projeto", bem, t.hasSuffix("?") { duvida = ("tarefa \(i.titulo)", Date()) }

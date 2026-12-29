@@ -127,3 +127,12 @@ Medido com `avaliacao/ritmo.sh`, pelo caminho do app, sem microfone (não inclui
 | Pedido que usa a tela | 3,2 a 3,5 s | 2,3 a 2,5 s |
 
 O que mudou: decide enquanto a fala assenta, fotografa a janela em paralelo (a imagem só é enviada se o pedido for para o Piloto) e abre ou fecha apps sem o Claude fora de reunião. O piso atual são duas idas ao Claude, cerca de 1 s cada.
+
+## Cartões de progresso
+| O quê | Resultado |
+|---|---|
+| Processador com quatro cartões e subtarefas na tela | 107% de um núcleo desenhando em SwiftUI; 0,1 a 1,1% com a animação no servidor gráfico |
+| Dois trabalhos reais ao mesmo tempo, um com dois subagentes | Os dois terminaram, em 5 s e 22 s; o segundo esperou os subagentes e conferiu os arquivos |
+| App encerrado à força no meio de um trabalho de três etapas | Reabriu em 2/3 e acompanhou até o fim |
+
+São poucas execuções, com tarefas pequenas.

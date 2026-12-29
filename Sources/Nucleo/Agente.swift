@@ -82,16 +82,16 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                 }
                 if p.acao == "projeto", let projetos, let fundo {
                     do {
-                        var avisa: @MainActor (String) -> Void = { _ in }; let voltar = p.operacao == "voltar"
+                        var avisa: @MainActor (Andamento) -> Void = { _ in }; let voltar = p.operacao == "voltar"
                         if p.operacao == "abrir" {
                             guard let t = projetos.tarefas.first(where: { $0.numero == p.id }) else { nota += " \(n + 1): falhou, não existe tarefa com esse número."; break }
-                            aoMostrarChat(t); return Resultado(feito: true, texto: "Abri o chat \(t.nome)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
+                            aoMostrarChat(t); return Resultado(feito: true, texto: t.estado == .andando && t.mostrado != true ? "\(t.nome) ainda está andando. O chat entra no Claude quando terminar; até lá, veja no cartão ao lado" : "Abri o chat \(t.nome)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                         }
                         let (t, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, numero: p.id, titulo: p.titulo, texto: p.texto ?? pedido, dito: dito ?? pedido) { avisa($0) }
                         // Pedido completado no meio do trabalho: o mesmo chat para, lê o complemento e segue.
                         if let i = fundo.itens.first(where: { $0.chat == t.id }) { fundo.parar(i.id) }
                         fundo.projeto(t.nome, chat: t.id) { a in avisa = a; return try await trabalho() }
-                        return Resultado(feito: true, texto: voltar ? "Voltei ao chat \(t.nome). Pode seguir, eu aviso" : "Abri o chat \(t.nome) no Claude Code. Pode seguir, eu aviso", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
+                        return Resultado(feito: true, texto: voltar ? "Voltei à tarefa \(t.nome). Acompanhe no cartão ao lado" : "Comecei \(t.nome). Acompanhe no cartão ao lado", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                     } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
                 }
                 if p.acao == "apontar" {

@@ -17,8 +17,8 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     struct Erro: LocalizedError { let t: String; init(_ t: String) { self.t = t }; var errorDescription: String? { t } }
     public private(set) var itens: [Projeto] = []
     public private(set) var tarefas: [Tarefa] = []
-    /// O chat existe no disco e nada roda nele: é a hora de mostrar no app do Claude, que recusa importar um chat em andamento.
-    public var aoAbrirChat: (Tarefa) async -> Void = { _ in }, aoMudar: () -> Void = {}
+    /// O trabalho acabou e o chat está completo no disco. Antes disso o app do Claude recusa importar, e o que ele já importou não se atualiza na tela.
+    public var aoAbrirChat: (Tarefa) -> Void = { _ in }, aoMudar: () -> Void = {}
     private var ocupados: Set<String> = []
     private let arquivo: URL, raiz: URL, casa: String
     /// `raiz`: onde o Claude Code guarda as conversas. `casa`: a pasta do dono.
@@ -99,7 +99,8 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     - Siga as instruções e memórias do projeto. As conversas anteriores do dono neste projeto estão nos arquivos .jsonl da pasta informada: consulte as mais recentes (pelo fim, com grep ou tail) quando o pedido depender delas.
     - Faça só o que foi pedido. Rode os testes que o projeto tiver.
     - Não faça commit, push, publicação, deploy nem envie nada a ninguém, a não ser que a fala peça isso. Não apague o que você não criou.
-    - Descreva cada comando em português, em até seis palavras: o dono vê isso como andamento.
+    - O dono acompanha por um cartão na tela. Se o trabalho tiver mais de um passo, sua primeira mensagem começa com uma linha assim, com duas a seis etapas de até cinco palavras: "Etapas: entender o pedido | montar a página | testar no navegador". Ao começar cada uma, escreva numa linha só "Etapa 2", com o número dela, junto da próxima ação. Nunca marque uma etapa antes de chegar nela.
+    - Descreva cada comando em português, em até seis palavras, e dê a cada subagente um título em português, também curto: ele vê os dois ao vivo.
     - Se faltar algo que só o dono pode decidir, termine com uma única pergunta curta.
     - A última mensagem será lida em voz alta: no máximo três frases em português, sem marcação, dizendo o que mudou, o que testou e o que ficou faltando. Se algo falhou ou foi bloqueado, diga.
     """
@@ -108,7 +109,7 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     /// "Resume tudo o que você ouviu ontem": só nesse caso o chat fica sabendo onde está o Histórico.
     static func sobreOPassado(_ dito: String) -> Bool { let s = " " + normal(dito) + " "; return [" ouviu ", " viu ", " falei ", " conversei ", " falamos ", " historico", " pedi ", " mostrei ", " mencionei ", " foi feito "].contains { s.contains($0) } }
     /// Confere o pedido e devolve o trabalho, que roda em segundo plano, com o número do chat dele.
-    func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, avisar: @escaping @MainActor (String) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
+    func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, avisar: @escaping @MainActor (Andamento) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
         let antiga = modo == .voltar ? tarefas.first { $0.numero == numero } : nil
         if modo == .voltar, antiga == nil { throw Erro("não existe tarefa com esse número; use fazer ou criar") }
         // Ajuste no que acabou de ser feito ("mais escuro") não precisa de verbo de trabalho.
@@ -133,19 +134,26 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
         t.estado = .andando; t.usada = Date(); gravar(t); let pronta = t
         return (pronta, { try await self.trabalhar(pronta, registros, criar: modo == .criar, comeco, fala, avisar) })
     }
-    public func ensaio(_ alvo: String, _ modo: String, _ pedido: String, _ avisar: @escaping @MainActor (String) -> Void) async throws -> String { try await preparar(alvo, Modo(rawValue: modo) ?? .fazer, numero: Int(alvo), titulo: modo == "voltar" ? nil : "Ensaio \(alvo)", texto: pedido, dito: pedido, avisar: avisar).trabalho() }
+    public func ensaio(_ alvo: String, _ modo: String, _ pedido: String, _ avisar: @escaping @MainActor (Andamento) -> Void) async throws -> String { try await preparar(alvo, Modo(rawValue: modo) ?? .fazer, numero: Int(alvo), titulo: modo == "voltar" ? nil : "Ensaio \(alvo)", texto: pedido, dito: pedido, avisar: avisar).trabalho() }
+    public static func lerLinhas(_ l: [String]) -> [Andamento] { l.flatMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]).map(Andamento.ler) ?? [] } }
+    /// Vários trabalhos de verdade ao mesmo tempo, cada um na sua pasta de teste.
+    public func ensaiar(_ pedidos: [String], _ fundo: Fundo) throws {
+        for (n, x) in pedidos.enumerated() { var avisa: @MainActor (Andamento) -> Void = { _ in }
+            let (t, trabalho) = try preparar("ensaio \(n + 1) \(UUID().uuidString.prefix(4))", .criar, titulo: "Ensaio \(n + 1)", texto: x, dito: x) { avisa($0) }
+            fundo.projeto(t.nome, chat: t.id) { a in avisa = a; return try await trabalho() } }
+    }
     public func recusa(_ alvo: String, _ modo: String, dito: String) -> Bool { (try? preparar(alvo, Modo(rawValue: modo) ?? .fazer, numero: Int(alvo), texto: "x", dito: dito) { _ in }) == nil }
     /// Outra conversa está escrevendo ali agora? As das próprias tarefas só contam se alguém mexeu nelas depois.
     private func emUso(_ registros: String) -> Bool {
         let nossas = Dictionary(tarefas.map { ($0.id, $0.usada) }) { a, _ in a }
         return Self.conversas(registros).contains { c in Date().timeIntervalSince(c.em) < 60 && nossas[c.id].map { c.em > $0.addingTimeInterval(5) } ?? true }
     }
-    private func trabalhar(_ t: Tarefa, _ registros: String, criar: Bool, _ comeco: [String], _ fala: String, _ avisar: @escaping @MainActor (String) -> Void) async throws -> String {
+    private func trabalhar(_ t: Tarefa, _ registros: String, criar: Bool, _ comeco: [String], _ fala: String, _ avisar: @escaping @MainActor (Andamento) -> Void) async throws -> String {
         do {
             // Um pedido por vez em cada projeto; e não entra no meio de outra sessão do Claude Code que está escrevendo ali.
             let limite = Date().addingTimeInterval(1800); var avisei = false
             while ocupados.contains(t.pasta) || emUso(registros) {
-                if !avisei, Date() > limite.addingTimeInterval(-1798) { avisei = true; avisar("Esperando o Claude Code terminar o que está fazendo aí") }
+                if !avisei, Date() > limite.addingTimeInterval(-1798) { avisei = true; avisar(.etapa("Esperando o Claude Code terminar o que está fazendo aí")) }
                 guard Date() < limite else { throw Erro("Desisti: outra sessão do Claude Code ficou meia hora trabalhando nesse projeto.") }; try await Task.sleep(for: .milliseconds(500))
             }
             ocupados.insert(t.pasta); defer { ocupados.remove(t.pasta) }
@@ -153,17 +161,12 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
             let volta = await Self.guardarPonto(t.pasta), regras = Self.regras + (volta.map { "\n- Antes de você começar, o estado do projeto foi guardado em \($0). Se o dono pedir para desfazer, recupere dali só os arquivos que você mudou." } ?? "")
             var atual = t, extra = comeco
             while true {
-                if atual.mostrado != true {
-                    // Cria o chat com um comando local, que não chama o modelo nem gasta a assinatura; depois o trabalho entra nele.
-                    if let k = extra.firstIndex(of: "--session-id"), !extra.contains("--resume"), await Codigo.criarChat(t.pasta, extra) { extra.removeSubrange(k...); extra = ["--resume", atual.id] }
-                    if !extra.contains("--fork-session"), !extra.contains("--session-id") { await aoAbrirChat(atual); if let x = tarefas.first(where: { $0.id == atual.id }) { atual.mostrado = x.mostrado } }
-                } else { await aoAbrirChat(atual) }
                 try Task.checkCancellation()
                 let c = try Codigo(pasta: t.pasta, regras: regras, extra: extra); atual.pid = c.pid; atual.estado = .andando; atual.usada = Date(); gravar(atual)
                 do {
                     let r = try await withTaskCancellationHandler { try await c.fazer(fala, limite: 3600, avisar) } onCancel: { c.matar() }
                     try Task.checkCancellation(); terminar(atual.id, r.texto, r.texto.hasSuffix("?") ? .perguntou : .pronta); await atualizar()
-                    if let x = tarefas.first(where: { $0.id == atual.id }), x.mostrado != true { await aoAbrirChat(x) } // ramo de uma conversa sua: só dá para mostrar parado
+                    if let x = tarefas.first(where: { $0.id == atual.id }), x.mostrado != true { aoAbrirChat(x) }
                     return r.texto
                 } catch Codigo.Falha.semSessao where !Task.isCancelled && extra.contains("--resume") { // a conversa antiga foi apagada: a tarefa ganha outro chat
                     tarefas.removeAll { $0.id == atual.id }; atual.mostrado = nil; atual.id = UUID().uuidString.lowercased(); extra = ["--session-id", atual.id, "--name", atual.nome]
@@ -184,12 +187,27 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     public func reencontrar(_ fundo: Fundo) {
         for t in tarefas where t.estado == .andando {
             fundo.projeto(t.nome, chat: t.id) { avisar in
-                if let p = t.pid { avisar("Continuando depois que o app reabriu"); while await Self.vivo(p, t.id) { try await Task.sleep(for: .seconds(2)) } }
+                if let p = t.pid {
+                    avisar(.etapa("Continuando depois que o app reabriu")); var lido: UInt64 = 0; let raiz = self.raiz
+                    while await Self.vivo(p, t.id) {
+                        let ate = lido, (novos, fim) = await Task.detached { Self.acompanhar(raiz, t.id, desde: ate) }.value
+                        lido = fim; novos.forEach(avisar); try await Task.sleep(for: .seconds(2))
+                    }
+                }
                 try Task.checkCancellation()
                 guard let r = self.desfecho(t.id) else { self.terminar(t.id, "", .parada); throw Erro("A tarefa \(t.nome) parou no meio quando o app fechou. Diga “continua” que eu volto ao mesmo chat.") }
-                self.terminar(t.id, r, r.hasSuffix("?") ? .perguntou : .pronta); return r
+                self.terminar(t.id, r, r.hasSuffix("?") ? .perguntou : .pronta); if let x = self.tarefas.first(where: { $0.id == t.id }), x.mostrado != true { self.aoAbrirChat(x) }; return r
             }
         }
+    }
+    /// Sem o canal direto, lê do arquivo da conversa o que foi escrito desde a última olhada, só linhas inteiras.
+    nonisolated static func acompanhar(_ raiz: URL, _ id: String, desde: UInt64) -> ([Andamento], UInt64) {
+        for d in (try? FileManager.default.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil)) ?? [] {
+            guard let h = try? FileHandle(forReadingFrom: d.appendingPathComponent(id + ".jsonl")) else { continue }; defer { try? h.close() }
+            try? h.seek(toOffset: desde); let novo = (try? h.readToEnd()) ?? Data(); guard let f = novo.lastIndex(of: 10) else { return ([], desde) }
+            return (novo[...f].split(separator: 10).flatMap { l in (try? JSONSerialization.jsonObject(with: Data(l)) as? [String: Any]).map(Andamento.ler) ?? [] }, desde + UInt64(novo.distance(from: novo.startIndex, to: f)) + 1)
+        }
+        return ([], desde)
     }
     /// O número do processo pode ter sido reaproveitado: confere se é mesmo o desta conversa.
     nonisolated static func vivo(_ p: Int32, _ id: String) async -> Bool { kill(p, 0) == 0 ? await rodar("/bin/ps", ["-o", "command=", "-p", "\(p)"], "/")?.contains(id) == true : false }
@@ -243,36 +261,35 @@ final class Codigo: @unchecked Sendable {
         p.arguments = ["-p", "--permission-mode", "auto", "--input-format", "text", "--output-format", "stream-json", "--verbose", "--append-system-prompt", regras] + extra
         p.environment = Self.ambiente(); p.standardInput = entrada; p.standardOutput = saida; p.standardError = FileHandle.nullDevice; try p.run()
     }
-    /// Cria a conversa vazia, com nome, sem chamar o modelo.
-    static func criarChat(_ pasta: String, _ extra: [String]) async -> Bool {
-        guard let bin = Cerebro.claude else { return false }
-        return await Task.detached { let p = Process(); p.executableURL = URL(fileURLWithPath: bin); p.currentDirectoryURL = URL(fileURLWithPath: pasta); p.arguments = ["-p"] + extra + ["/cost"]; p.environment = ambiente()
-            p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; guard (try? p.run()) != nil else { return false }
-            let ate = Date().addingTimeInterval(12); while p.isRunning, Date() < ate { try? await Task.sleep(for: .milliseconds(50)) }; if p.isRunning { p.terminate(); return false }; return p.terminationStatus == 0 }.value
-    }
     /// Um app aberto pelo Finder não herda o PATH do terminal: sem isto faltariam git, node, gh.
     static func ambiente() -> [String: String] {
         var e = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") && !$0.key.hasPrefix("CLAUDE") }
         let casa = NSHomeDirectory(); e["PATH"] = ["\(casa)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", e["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"].joined(separator: ":"); return e
     }
-    func fazer(_ pedido: String, limite: Double, _ avisar: @escaping @MainActor (String) -> Void) async throws -> (texto: String, sessao: String) {
+    func fazer(_ pedido: String, limite: Double, _ avisar: @escaping @MainActor (Andamento) -> Void) async throws -> (texto: String, sessao: String) {
         try entrada.fileHandleForWriting.write(contentsOf: Data(pedido.utf8)); try entrada.fileHandleForWriting.close()
         let vigia = Task { try await Task.sleep(for: .seconds(limite)); self.matar() }; defer { vigia.cancel(); matar() }
-        var viu = false
+        var viu = false, correndo: Set<String> = [], dividiu = false, ultimo: (texto: String, sessao: String)?, quieto: Task<Void, Error>?; defer { quieto?.cancel() }
         for try await l in saida.fileHandleForReading.bytes.lines {
             guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any] else { continue }
             if o["type"] as? String == "assistant", let c = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] {
-                viu = true; if let u = c.last(where: { $0["type"] as? String == "tool_use" }) { let s = Self.dizer(u["name"] as? String ?? "", u["input"] as? [String: Any] ?? [:]); await avisar(s) }
+                viu = viu || !c.isEmpty
             }
+            quieto?.cancel()
+            for a in Andamento.ler(o) { if case .ramo(let id, _) = a { correndo.insert(id); dividiu = true }; if case .ramoFim(let id, _) = a { correndo.remove(id) }; await avisar(a) }
+            // Com trabalho em paralelo, a primeira resposta pode ser só "espero os dois terminarem": vale a última, quando nada mais corre.
+            if ultimo != nil, dividiu, correndo.isEmpty { quieto = Task { try await Task.sleep(for: .seconds(15)); self.matar() } }
             guard o["type"] as? String == "result" else { continue }
             guard let s = o["session_id"] as? String, let r = o["result"] as? String, o["is_error"] as? Bool != true else { if !viu { throw Falha.semSessao }; throw Cerebro.Erro.respostaInvalida }
-            return (r.trimmingCharacters(in: .whitespacesAndNewlines), s)
+            ultimo = (r.trimmingCharacters(in: .whitespacesAndNewlines), s); if !dividiu { return ultimo! }
+            if correndo.isEmpty { quieto?.cancel(); quieto = Task { try await Task.sleep(for: .seconds(15)); self.matar() } }
         }
+        if let ultimo, !Task.isCancelled { return ultimo }
         try Task.checkCancellation(); if !viu { throw Falha.semSessao }; throw Cerebro.Erro.tempoEsgotado
     }
     static func dizer(_ n: String, _ i: [String: Any]) -> String {
         let f = ((i["file_path"] as? String ?? "") as NSString).lastPathComponent
-        switch n { case "Edit", "Write", "NotebookEdit": return "Mudando \(f)"; case "Read": return "Lendo \(f)"; case "Bash": return (i["description"] as? String).map { "Comando: \($0.prefix(60))" } ?? "Rodando um comando"; case "Grep", "Glob": return "Procurando no projeto"; case "WebSearch", "WebFetch": return "Pesquisando"; default: return "Trabalhando" }
+        switch n { case "Edit", "Write", "NotebookEdit": return "Mudando \(f)"; case "Read": return "Lendo \(f)"; case "Bash": return (i["description"] as? String).map { "Comando: \($0.prefix(60))" } ?? "Rodando um comando"; case "Grep", "Glob": return "Procurando no projeto"; case "WebSearch", "WebFetch": return "Pesquisando"; case "Agent", "Task": return "Dividindo o trabalho em paralelo"; default: return "Trabalhando" }
     }
     func matar() { if p.isRunning { p.terminate() } }
 }
