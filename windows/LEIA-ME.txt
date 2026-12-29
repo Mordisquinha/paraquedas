@@ -1,4 +1,4 @@
-﻿PARAQUEDAS PARA WINDOWS 0.1 (EXPERIMENTAL, NUNCA TESTADO NUM WINDOWS)
+﻿PARAQUEDAS PARA WINDOWS 0.2 (EXPERIMENTAL, NUNCA TESTADO NUM WINDOWS)
 
 O app foi montado num Mac. As regras de segurança e o entendimento dos pedidos
 passaram em testes. Ouvir, falar, ler a tela, clicar e digitar nunca foram testados.
@@ -15,6 +15,7 @@ Use primeiro num PC sem nada importante aberto.
 Ele começa no modo Observar: diz quando entendeu, sem mexer em nada. Para ele fazer o
 que você pede, clique com o botão direito no ícone e escolha Agir.
 
+Ctrl+Alt+P liga e desliga a escuta. Para trocar a combinação, use o ícone.
 Esc interrompe o que ele estiver fazendo. Para sair, use o botão direito no ícone.
 Seus dados ficam em %LOCALAPPDATA%\Paraquedas. Se algo falhar, o motivo está em
 paraquedas.log, nessa pasta. Para remover tudo, apague essa pasta e a pasta do app.

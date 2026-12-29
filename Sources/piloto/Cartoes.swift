@@ -10,7 +10,8 @@ struct Cartao: Identifiable { var item: Fundo.Item, fim: (texto: String, bem: Bo
 @MainActor final class EstadoCartoes: ObservableObject {
     @Published var v: [Cartao] = []
     @Published var aberto: UUID?
-    var escondidos: Set<UUID> = []
+    /// Minimizado: só os anéis, encostados no canto de baixo. Fica assim até você clicar, mesmo com tarefa nova.
+    @Published var noCanto = UserDefaults.standard.bool(forKey: "cartoesNoCanto") { didSet { UserDefaults.standard.set(noCanto, forKey: "cartoesNoCanto") } }
     static let maximo = 5
 }
 
@@ -60,7 +61,8 @@ struct AnelDeProgresso: View {
 struct VistaCartoes: View {
     @ObservedObject var e: EstadoCartoes
     var parar: (UUID) -> Void = { _ in }, ver: (UUID) -> Void = { _ in }, chat: (String) -> Void = { _ in }, tirar: (UUID) -> Void = { _ in }
-    var body: some View {
+    var body: some View { if e.noCanto { canto } else { coluna } }
+    private var coluna: some View {
         VStack(alignment: .trailing, spacing: 8) {
             ForEach(e.v.prefix(EstadoCartoes.maximo)) { c in
                 if c.miudo { miudo(c) } else { cartao(c) }
@@ -68,6 +70,18 @@ struct VistaCartoes: View {
             }
             if e.v.count > EstadoCartoes.maximo { Text("e mais \(e.v.count - EstadoCartoes.maximo)").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.8)).padding(.horizontal, 12).frame(height: 24).background(Tinta.fundo, in: Capsule()) }
         }.fixedSize()
+    }
+    /// Um anel por trabalho, no máximo três. A cor diz se um deles terminou, perguntou ou falhou.
+    private var canto: some View {
+        let v = Array(e.v.prefix(3)), fala = e.v.map { "\($0.item.titulo): \(Self.linha($0))" }.joined(separator: "\n")
+        return Button { e.noCanto = false } label: {
+            VStack(spacing: 7) {
+                ForEach(v) { AnelDeProgresso(fracao: $0.item.fracao, dentro: nil, fim: $0.fim?.bem, pergunta: $0.pergunta, lado: 20) }
+                if e.v.count > 3 { Text("+\(e.v.count - 3)").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.8)) }
+            }.padding(.vertical, 8).padding(.leading, 7).padding(.trailing, 6)
+                .background { Tinta.fundo.clipShape(UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, style: .continuous)) }
+                .overlay(UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, style: .continuous).strokeBorder(Tinta.lilas.opacity(0.35), lineWidth: 1)).contentShape(Rectangle())
+        }.buttonStyle(.plain).fixedSize().help(fala).accessibilityLabel("Mostrar cartões. \(fala)")
     }
     private func placa<V: View>(_ v: V, raio: CGFloat, _ borda: Color) -> some View {
         v.background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill()).overlay(Tinta.fundo.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: raio, style: .continuous)) }
@@ -95,7 +109,10 @@ struct VistaCartoes: View {
                 }.buttonStyle(.plain).accessibilityLabel("\(i.titulo). \(Self.linha(c)). \(aberto ? "Recolher" : "Ver detalhes")")
                 if c.ver { Button { ver(c.id) } label: { Text("Ver").font(.system(size: 12, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 28).background(Tinta.lilas, in: Capsule()) }.buttonStyle(.plain).accessibilityLabel("Ver \(i.titulo)") }
                 if c.fim != nil { Button { tirar(c.id) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.7)).frame(width: 24, height: 24).background(.white.opacity(0.1), in: Circle()) }.buttonStyle(.plain).help("Fechar").accessibilityLabel("Fechar cartão") }
-                else { Text(i.inicio, style: .timer).font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.trailing).frame(width: 44, alignment: .trailing) }
+                else {
+                    Text(i.inicio, style: .timer).font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.trailing).frame(width: 40, alignment: .trailing)
+                    Button { e.noCanto = true } label: { Image(systemName: "minus").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.7)).frame(width: 24, height: 24).background(.white.opacity(0.1), in: Circle()).contentShape(Circle()) }.buttonStyle(.plain).help("Minimizar para o canto da tela").accessibilityLabel("Minimizar cartões")
+                }
             }
             if aberto { detalhes(c).padding(.top, 12) }
         }.padding(12).frame(width: 316), raio: 18, cor)
@@ -123,7 +140,7 @@ struct VistaCartoes: View {
             }
             HStack(spacing: 8) {
                 if c.fim != nil, let id = i.chat { botao("Ver chat") { chat(id) } }
-                if c.fim == nil { botao("Parar") { parar(c.id) }; botao("Ocultar") { tirar(c.id) } }
+                if c.fim == nil { botao("Parar") { parar(c.id) } }
             }.padding(.top, 4)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -159,25 +176,25 @@ struct VistaCartoes: View {
     func atravessar(_ v: Bool) { janela.ignoresMouseEvents = v }
     func atualizar(_ itens: [Fundo.Item]) {
         var v = e.v.compactMap { c -> Cartao? in if c.fim != nil { return c }; return itens.first { $0.id == c.id }.map { Cartao(item: $0) } } // sumiu sem terminar: foi parado
-        for i in itens where !v.contains(where: { $0.id == i.id }) && !e.escondidos.contains(i.id) {
+        for i in itens where !v.contains(where: { $0.id == i.id }) {
             if let c = i.chat { v.removeAll { $0.fim != nil && $0.item.chat == c } } // voltou à mesma tarefa
             v.insert(Cartao(item: i), at: 0)
         }
-        e.escondidos.formIntersection(itens.map(\.id)); e.v = v
+        e.v = v
     }
     func terminou(_ i: Fundo.Item, _ t: String, _ bem: Bool, ver: Bool = false) {
-        let c = Cartao(item: i, fim: (t, bem, Date()), ver: ver); e.escondidos.remove(i.id)
+        let c = Cartao(item: i, fim: (t, bem, Date()), ver: ver)
         if let k = e.v.firstIndex(where: { $0.id == i.id }) { e.v[k] = c } else { e.v.insert(c, at: 0) }
         guard bem, !c.pergunta else { return }
         // Com algo para ver, encolhe e espera você; sem nada para ver, sai.
         Task { try? await Task.sleep(for: .seconds(60)); while e.aberto == i.id { try? await Task.sleep(for: .seconds(5)) }
             if ver, let k = e.v.firstIndex(where: { $0.id == i.id }) { e.v[k].miudo = true } else { tirar(i.id) } }
     }
-    func tirar(_ id: UUID) { if e.v.contains(where: { $0.id == id && $0.fim == nil }) { e.escondidos.insert(id) }; e.v.removeAll { $0.id == id }; if e.aberto == id { e.aberto = nil } }
+    func tirar(_ id: UUID) { e.v.removeAll { $0.id == id }; if e.aberto == id { e.aberto = nil } }
     func vista(chat: String) { e.v.removeAll { $0.fim != nil && $0.item.chat == chat } }
-    func abrir(chat: String) { if let c = e.v.first(where: { $0.item.chat == chat }) { e.aberto = c.id } }
+    func abrir(chat: String) { if let c = e.v.first(where: { $0.item.chat == chat }) { e.noCanto = false; e.aberto = c.id } }
     func windowDidMove(_ n: Notification) {
-        guard !ajustando, NSEvent.pressedMouseButtons != 0, let t = janela.screen?.frame else { return }
+        guard !e.noCanto, !ajustando, NSEvent.pressedMouseButtons != 0, let t = janela.screen?.frame else { return }
         UserDefaults.standard.set([(janela.frame.maxX - t.minX) / t.width, (t.maxY - janela.frame.maxY) / t.height], forKey: "lugarCartoes")
     }
     private func ajustar() {
@@ -188,6 +205,7 @@ struct VistaCartoes: View {
             let t = tela.frame, u = tela.visibleFrame, s = vista.fittingSize, novo = !janela.isVisible
             // No meio da lateral direita: as notificações do macOS ficam com o canto de cima.
             var x = u.maxX - s.width - 12, y = u.midY - s.height / 2
+            if e.noCanto { let q = NSRect(x: t.maxX - s.width, y: u.minY + 16, width: s.width, height: s.height); ajustando = true; janela.alphaValue = 1; janela.setFrame(q, display: true); janela.invalidateShadow(); ajustando = false; janela.orderFrontRegardless(); return }
             if let l = UserDefaults.standard.array(forKey: "lugarCartoes") as? [Double], l.count == 2 { x = t.minX + l[0] * t.width - s.width; y = t.maxY - l[1] * t.height - s.height }
             x = min(max(x, u.minX + 6), u.maxX - s.width - 6); y = min(max(y, u.minY + 6), u.maxY - s.height - 6)
             let q = NSRect(x: x.rounded(), y: y.rounded(), width: s.width, height: s.height); ajustando = true

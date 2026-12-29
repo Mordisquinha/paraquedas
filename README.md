@@ -1,9 +1,9 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.19 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
-<p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.1/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
-<p align="center">Windows 0.1 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
+<p align="center">Versão 0.20 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.2/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
+<p align="center">Windows 0.2 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
 O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o login do Claude Code que já está no computador.
 
@@ -26,7 +26,7 @@ O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, esc
 | "Compara os três contratos e me diz o mais arriscado" | Percebe que é complexo e passa para o Opus pensando mais |
 | "O que eu te pedi ontem?" | Consulta o histórico salvo no Mac |
 
-Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquanto ele responde: ele se cala e atende. Pegue o mouse e ele espera. Diga "para" ou aperte Esc e ele para. Para escrever em vez de falar, use ⌃⌥Espaço.
+Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquanto ele responde: ele se cala e atende. **⌃⌥P** liga e desliga a escuta (Ctrl+Alt+P no Windows). Pegue o mouse e ele espera. Diga "para" ou aperte Esc e ele para. Para escrever em vez de falar, use ⌃⌥Espaço.
 
 ## Instale em três passos
 1. **Baixe** pelo botão acima, abra o `.zip` e arraste o Paraquedas para Aplicativos. Como o repositório é privado, o download só funciona com o GitHub logado numa conta com acesso.

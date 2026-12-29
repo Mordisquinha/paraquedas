@@ -36,7 +36,9 @@ public sealed class Corte
 public sealed class Ouvido : IDisposable
 {
     WaveInEvent? mic; WhisperFactory? fabrica; WhisperProcessor? w; readonly Corte corte = new(); readonly Channel<float[]> fila = Channel.CreateBounded<float[]>(new BoundedChannelOptions(6) { FullMode = BoundedChannelFullMode.DropOldest }); readonly CancellationTokenSource fim = new(); Task? laco;
-    public Action<string> AoOuvir = _ => { }; public Action AoCaptar = () => { }; public Func<bool> Surdo = () => false; bool sujo; MMDevice? saida; int conta;
+    public Action<string> AoOuvir = _ => { }; public Action AoCaptar = () => { }; public Func<bool> Surdo = () => false; bool sujo; MMDevice? saida; int conta; TaskCompletionSource<bool> som = new();
+    /// O microfone já está entregando som?
+    public async Task<bool> Chegou(int ms) => await Task.WhenAny(som.Task, Task.Delay(ms)) == som.Task;
     public static string Modelo => Environment.GetEnvironmentVariable("PARAQUEDAS_MODELO") ?? Path.Combine(AppContext.BaseDirectory, "Modelo", "ggml-small-q5_1.bin");
     public void Carregar()
     {
@@ -56,10 +58,10 @@ public sealed class Ouvido : IDisposable
     public void Ouvir()
     {
         if (WaveInEvent.DeviceCount == 0) throw new Aviso("Não encontrei um microfone neste PC."); laco ??= Task.Run(Laco); try { saida = new MMDeviceEnumerator().GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia); } catch { saida = null; }
-        var resto = new List<float>(); mic = new WaveInEvent { WaveFormat = new WaveFormat(Corte.Taxa, 16, 1), BufferMilliseconds = 60 };
+        var resto = new List<float>(); var primeiro = som = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); mic = new WaveInEvent { WaveFormat = new WaveFormat(Corte.Taxa, 16, 1), BufferMilliseconds = 60 };
         mic.DataAvailable += (_, e) =>
         {
-            if (Surdo()) { corte.Limpar(); resto.Clear(); sujo = false; return; } for (var i = 0; i + 1 < e.BytesRecorded; i += 2) resto.Add(BitConverter.ToInt16(e.Buffer, i) / 32768f);
+            primeiro.TrySetResult(true); if (Surdo()) { corte.Limpar(); resto.Clear(); sujo = false; return; } for (var i = 0; i + 1 < e.BytesRecorded; i += 2) resto.Add(BitConverter.ToInt16(e.Buffer, i) / 32768f);
             while (resto.Count >= Corte.Bloco)
             {
                 var b = resto.GetRange(0, Corte.Bloco).ToArray(); resto.RemoveRange(0, Corte.Bloco); var dentro = corte.Falando; var f = corte.Receber(b); if (corte.Falando && !dentro) { sujo = false; AoCaptar(); }

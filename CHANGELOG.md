@@ -4,6 +4,19 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.20
+- **⌃⌥P liga e desliga a escuta**, em qualquer app. Desligar fecha o microfone; o que já está em andamento continua.
+- Um som que sobe avisa que ligou, e outro que desce avisa que desligou. O de ligar só toca quando o microfone já está ouvindo.
+- Dá para trocar a combinação em **Ajustes**. As que quebrariam outros apps, como ⌘C, são recusadas.
+- **O cartão minimiza.** O botão "–" guarda tudo numa aba pequena no canto de baixo da tela, só com os anéis. Clique nela para voltar.
+- Religar o microfone leva cerca de 0,2 s.
+
+## Windows 0.2, experimental
+- **Ctrl+Alt+P liga e desliga a escuta**, com som e ícone sem cor quando está parado. Dá para trocar no ícone perto do relógio.
+- Desligar a escuta não cancela mais o que ele estava fazendo.
+- Se o microfone não abrir ou não entregar som, ele avisa e continua parado.
+- Continua **sem teste num Windows**.
+
 ## 0.19
 - **Nada abre sozinho na sua frente.** Quando uma tarefa termina, ele diz "Pronto: página do biscoito. Quer ver?" e espera. "Quero ver" abre; "não", "depois" ou silêncio deixam quieto.
 - O cartão pronto ganha o botão **Ver**. Depois de um minuto ele encolhe e continua lá. O resultado também fica em **Tarefas**, no menu, e atende a "me mostra a página do biscoito".

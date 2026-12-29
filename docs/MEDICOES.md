@@ -141,3 +141,6 @@ São poucas execuções, com tarefas pequenas.
 Três trabalhos reais em pasta de teste, com a resposta em texto no lugar da voz: "quero ver" abriu a página; "depois eu vejo" não abriu nada; "que horas são" virou outro pedido e a pergunta caiu. Uma tentativa anterior, com vários testes juntos no mesmo Mac, passou de 60 s sem começar, e a causa não foi achada.
 
 Na escolha da tarefa certa, 24 de 24. "Desfaz isso", repetido: 8 de 12 na versão 0.18 e 16 de 16 na 0.19.
+
+## Atalho da escuta
+Cinco religadas no app aberto, com a tecla apertada por programa: 0,19 a 0,21 s até o primeiro som chegar. Ao abrir o app, 0,74 s. Apertar de novo enquanto o microfone abre deixa a escuta desligada.

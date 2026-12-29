@@ -49,9 +49,13 @@ import Nucleo
         case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, agir: true, voz: true, gravar: true, passo: false, rapida: false, eco: true, erros: 2, falta: a.count > 2 ? "Gravação de Tela" : nil, fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
+        case "atalho": // <segundos>: registra ⌃⌥P e conta quantas vezes foi apertado
+            var n = 0; print("registrou", Atalho.ligar(.ouvir, .ouvir) { n += 1; print("apertou", n) }); let t = Date().addingTimeInterval(Double(a[1])!)
+            let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching()
+            while Date() < t { if let e = app.nextEvent(matching: .any, until: Date().addingTimeInterval(0.05), inMode: .default, dequeue: true) { app.sendEvent(e) }; try await Task.sleep(for: .milliseconds(5)) }; print("total", n)
         case "cartoes": // <foto.png>: o desenho dos cartões, com o primeiro aberto. <segundos>: os mesmos na tela, para ver girar e medir o gasto
-            if let s = Double(a[1]) { let c = Cartoes(); c.e.v = Cartoes.exemplos(); if a.count > 2 { try await Task.sleep(for: .seconds(1.2)); c.fotografar(a[2]) }; try await Task.sleep(for: .seconds(s)); break }
-            let e = EstadoCartoes(); e.v = Cartoes.exemplos(); e.aberto = e.v[0].id; let r = ImageRenderer(content: VistaCartoes(e: e).padding(16).background(Color(white: 0.75)).environment(\.fotografando, true)); r.scale = 2
+            if let s = Double(a[1]) { let c = Cartoes(); c.e.v = Cartoes.exemplos(); c.e.noCanto = a.count > 3; if a.count > 2 { try await Task.sleep(for: .seconds(1.2)); c.fotografar(a[2]) }; try await Task.sleep(for: .seconds(s)); break }
+            let e = EstadoCartoes(); e.v = Cartoes.exemplos(); e.noCanto = a.count > 2; e.aberto = e.v[0].id; let r = ImageRenderer(content: VistaCartoes(e: e).padding(16).background(Color(white: 0.75)).environment(\.fotografando, true)); r.scale = 2
             try NSBitmapImageRep(cgImage: r.cgImage!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
         case "simultaneos": // <casa de teste> <pasta das fotos> <pedido>...: trabalhos de verdade ao mesmo tempo, com foto dos cartões a cada mudança de etapa
             let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: NSHomeDirectory() + "/.claude/projects"), casa: a[1]), f = Fundo(prompt: promptPesquisa, modelo: modeloAgente), c = Cartoes(), t0 = Date(); var visto = "", n = 0
@@ -260,6 +264,12 @@ import Nucleo
             ver(t.count > 4 && t.allSatisfy { $0.unicodeScalars.count <= 64 } && t.joined(separator: " ").filter { $0 != " " } == Pronuncia.fonemas(l + ". Sim? Não!").filter { $0 != " " }, "frase comprida é dividida sem perder nada"); ver(Santa.trechos("👍 …").isEmpty, "só emoji não vira som") }
         for x in ["a da Carla", "sim", "Bruno", "a segunda"] { ver(Politica.completa(x), "completa a dúvida: \(x)") }
         for x in ["abre a conversa do Bruno", "não", "não, deixa", "esquece", "cancela"] { ver(!Politica.completa(x), "não herda autorização: \(x)") }
+        let T = { (c: UInt32, m: UInt32, n: String) in Tecla(codigo: c, modos: m, nome: n) }
+        ver(Tecla.ouvir.texto == "⌃⌥P" && Tecla.ouvir.recusa == nil && T(101, Tecla.ctrl, "F9").recusa == nil && T(35, Tecla.cmd | Tecla.shift, "P").recusa == nil, "atalho da escuta: ⌃⌥P e outros bons são aceitos")
+        ver([T(8, Tecla.cmd, "C"), T(35, Tecla.opcao, "P"), T(35, Tecla.opcao | Tecla.shift, "P"), T(35, 0, "P"), T(101, 0, "F9"), T(49, Tecla.ctrl | Tecla.opcao, "Espaço")].allSatisfy { $0.recusa != nil }, "atalho que quebraria outros apps é recusado")
+        ver(Tecla.nome(35, "p") == "P" && Tecla.nome(49, " ") == "Espaço" && Tecla.nome(101, nil) == "F9" && Tecla.nome(53, "\u{1b}") == nil, "tecla tem nome")
+        ver(NSSound(data: Toque.onda(ligou: true)).map { abs($0.duration - 0.17) < 0.01 } == true && Toque.onda(ligou: true) != Toque.onda(ligou: false), "som de ligar e de desligar")
+        ver(!Atalho.doSistema(.ouvir), "o macOS não usa ⌃⌥P")
         ver(Maos.acharApp("notas") != nil, "acha Notas")
         ver(Maos.acharApp("aplicativo inexistente") == nil, "não inventa app")
         print(falhas == 0 ? "TUDO OK" : "\(falhas) FALHAS"); if falhas > 0 { exit(1) }

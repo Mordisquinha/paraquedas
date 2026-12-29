@@ -53,8 +53,10 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             a.terminate(); Task { try? await Task.sleep(for: .seconds(2)); if !a.isTerminated { a.forceTerminate() } } }
         // Trocar de versão ou desligar o Mac encerra por sinal: fecha o áudio antes, para o arquivo não ficar cortado.
         signal(SIGTERM, SIG_IGN); let f = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main); f.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.diario_.fecharAudio(); self?.agente.encerrar() }; exit(0) }; f.resume(); fimPorSinal = f
-        menu(); visor.recolher(ouvindo: false); alternar(); projetos.reencontrar(fundo)
-        if !Atalho.ligar({ [weak self] in self?.visor.escrever() }) { diario.notice("atalho de teclado ocupado") }
+        menu(); visor.recolher(ouvindo: false); escutar(true, som: false); projetos.reencontrar(fundo)
+        if !Atalho.ligar(.escrever, .escrever, { [weak self] in self?.visor.escrever() }) { diario.notice("atalho de teclado ocupado") }
+        if !ligarAtalho() { mostrar("Outro programa já usa \(teclaOuvir?.texto ?? ""). Troque o atalho em Ajustes", dura: 8, fase: .erro) }
+        janelaAjustes.aoSair = { [weak self] in guard let self, gravador != nil else { return }; largarAtalho(); DispatchQueue.main.async { self.janelaAjustes.atualizar(self.ajustes()) } }
         if agir { agente.aquecer(); pedirPermissoes(); avisarFalta() }
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
     }
@@ -163,7 +165,9 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             if !f.etapa.isEmpty { i.subtitle = String(f.etapa.prefix(52)) }; v.append(i)
         }
         if !fundo.itens.isEmpty { v.append(.separator()) }
-        v.append(linha(ouvindo ? "Parar de ouvir" : "Voltar a ouvir", ouvindo ? "mic.slash" : "mic", #selector(alternar))); v.append(.separator())
+        let ouvir = linha(ouvindo ? "Parar de ouvir" : "Voltar a ouvir", ouvindo ? "mic.slash" : "mic", #selector(alternar))
+        if let t = teclaOuvir, t.nome.count == 1 { ouvir.keyEquivalent = t.nome.lowercased(); ouvir.keyEquivalentModifierMask = [t.modos & Tecla.ctrl != 0 ? .control : [], t.modos & Tecla.opcao != 0 ? .option : [], t.modos & Tecla.shift != 0 ? .shift : [], t.modos & Tecla.cmd != 0 ? .command : []] }
+        v.append(ouvir); v.append(.separator())
         v.append(linha("Histórico", "clock", #selector(abrirHistorico)))
         let correndo = Set(fundo.itens.compactMap(\.chat)), ts = projetos.tarefas.filter { !correndo.contains($0.id) }.sorted { $0.usada > $1.usada }.prefix(8)
         if !ts.isEmpty { v.append(linha("Tarefas", "bubble.left.and.text.bubble.right", filhos: ts.map { t in let i = t.paraVer == nil ? linha(t.nome, nil, #selector(verChat(_:)), t.id) : linha(t.nome, nil, filhos: [linha("Ver resultado", nil, #selector(verTarefa(_:)), t.id), linha("Ver chat", nil, #selector(verChat(_:)), t.id)]); i.subtitle = Self.dizer(t); return i })) }
@@ -181,11 +185,11 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     @objc private func verChat(_ i: NSMenuItem) { if let id = i.representedObject as? String { irAoChat(id) } }
     @objc private func verTarefa(_ i: NSMenuItem) { if let t = projetos.tarefas.first(where: { $0.id == i.representedObject as? String }) { verResultado(t) } }
     private let janelaAjustes = JanelaAjustes()
-    @objc private func abrirAjustes() { janelaAjustes.abrir(ajustes()) }
+    @objc private func abrirAjustes() { recado = nil; janelaAjustes.abrir(ajustes()) }
     private func ajustes() -> Ajustes {
-        Ajustes(versao: Self.versao, agir: agir, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, rapida: modeloAgente() == .rapido, eco: semEco, erros: erros, falta: falta,
+        Ajustes(versao: Self.versao, agir: agir, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, rapida: modeloAgente() == .rapido, eco: semEco, erros: erros, falta: falta, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
                 fazer: { [weak self] a in guard let self else { return nil }
-                    switch a { case .agir: trocarModo(); case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .rapida: trocarInteligencia(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao() }
+                    switch a { case .agir: trocarModo(); case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .rapida: trocarInteligencia(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho() }
                     return ajustes() })
     }
     @objc private func trocarModo() {
@@ -303,16 +307,65 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var appDaFrente: String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "" }
     private func responder(_ v: Bool) { let r = resposta; resposta = nil; pergunta = nil; exigeFrase = false; r?.resume(returning: v) }
     @objc private func sair() { tarefa?.cancel(); fundo.parar(); sons?.parar(); agente.encerrar(); outros.parar(); Task { await ouvido.parar(); await cerebro.encerrar(); NSApp.terminate(nil) } }
-    @objc private func alternar() {
-        if ouvindo { ouvindo = false; espera?.cancel(); geracao += 1; outros.parar(); sons?.parar(); sons = nil; visor.recolher(ouvindo: false); let o = ouvido; ouvido = Ouvido(); diario_.fecharAudio(); diario_.gravador.limpar(); Task { await o.parar() }; menu(); return }
-        Task {
-            guard await AVCaptureDevice.requestAccess(for: .audio) else { mostrar("Falta a permissão do Microfone"); return }
-            do {
-                await cerebro.aquecer(); try await abrirMicrofone()
-                ouvindo = true; ouvirSons(); vigiarHora(); menu(); mostrar(agir ? "Ouvindo" : "Ouvindo. Só observo, não mexo em nada")
-                do { try outros.iniciar() } catch { mostrar("Sem o sinal dos colegas: em reunião, só vou sugerir") ; semSinal = true }
-            } catch { mostrar("Não consegui ouvir: \(error.localizedDescription)") }
+    private var ligando = false, desistiu = false, fechando: Task<Void, Never>?
+    /// Menu e atalho. Apertar de novo enquanto o microfone ainda abre desiste de abrir.
+    @objc private func alternar() { escutar(!(ouvindo || ligando && !desistiu)) }
+    /// Desligar fecha o microfone de verdade; o que já foi pedido continua.
+    private func escutar(_ v: Bool, som: Bool = true) {
+        guard v else {
+            if ligando { desistiu = true; return }; guard ouvindo else { return }
+            ouvindo = false; espera?.cancel(); geracao += 1; convite = nil; outros.parar(); sons?.parar(); sons = nil
+            let o = ouvido, antes = fechando; ouvido = Ouvido(); diario_.fecharAudio(); diario_.gravador.limpar(); fechando = Task { await antes?.value; await o.parar() }; menu(); diario.notice("escuta desligada")
+            if som { tocar(false) }
+            if tarefa == nil, resposta == nil, pendente == nil { visor.recolher(ouvindo: false); if som { mostrar("Parei de ouvir. O microfone está fechado", dura: 2.5) } }
+            return
         }
+        if ligando { desistiu = false; return }; guard !ouvindo else { return }
+        ligando = true; desistiu = false; let t0 = Date()
+        Task {
+            guard await AVCaptureDevice.requestAccess(for: .audio) else { ligando = false; mostrar("Falta a permissão do Microfone"); return }
+            Task { await cerebro.aquecer() }; await fechando?.value; let o = ouvido
+            do {
+                try await abrirMicrofone(); ouvindo = true
+                // Só avisa quando o som já está chegando: o que você disser depois do toque é ouvido.
+                for _ in 0..<150 where o.medida.blocos == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+                ligando = false; diario.notice("escuta ligada em \(Date().timeIntervalSince(t0), privacy: .public)s, som=\(o.medida.blocos > 0, privacy: .public)")
+                if desistiu { escutar(false, som: som); return }
+                if som { tocar(true) }; ouvirSons(); vigiarHora(); menu()
+                if tarefa == nil, resposta == nil, pendente == nil { mostrar(agir ? "Ouvindo" : "Ouvindo. Só observo, não mexo em nada") }
+                do { try outros.iniciar() } catch { mostrar("Sem o sinal dos colegas: em reunião, só vou sugerir") ; semSinal = true }
+            } catch { ligando = false; ouvindo = false; ouvido = Ouvido(); fechando = Task { await o.parar() }; menu(); mostrar("Não consegui ouvir: \(error.localizedDescription)", dura: 6, fase: .erro) }
+        }
+    }
+    private let toques = [true, false].map { NSSound(data: Toque.onda(ligou: $0)) }
+    private func tocar(_ ligou: Bool) { guard roteiro == nil else { return }; toques.forEach { $0?.stop() }; toques[ligou ? 0 : 1]?.play() }
+
+    /// Sem nada gravado, vale ⌃⌥P. Gravado vazio, a pessoa preferiu ficar sem atalho.
+    private var teclaOuvir: Tecla? {
+        get { guard let d = UserDefaults.standard.data(forKey: "atalhoOuvir") else { return .ouvir }; return d.isEmpty ? nil : (try? JSONDecoder().decode(Tecla.self, from: d)) ?? .ouvir }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: "atalhoOuvir") }
+    }
+    private var gravador: Any?, recado: String?
+    @discardableResult private func ligarAtalho() -> Bool {
+        guard let t = teclaOuvir else { Atalho.desligar(.ouvir); return true }
+        let ok = Atalho.ligar(.ouvir, t) { [weak self] in self?.alternar() }; if !ok { diario.notice("atalho de teclado ocupado") }; return ok
+    }
+    private func trocarAtalho() {
+        if gravador != nil { largarAtalho(); return }
+        recado = nil; Atalho.desligar(.ouvir) // para a combinação atual também poder ser apertada
+        gravador = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in self?.gravarAtalho(e); return nil }
+    }
+    private func largarAtalho() { if let g = gravador { NSEvent.removeMonitor(g); gravador = nil }; ligarAtalho(); menu() }
+    private func gravarAtalho(_ e: NSEvent) {
+        let f = e.modifierFlags, m = (f.contains(.control) ? Tecla.ctrl : 0) | (f.contains(.option) ? Tecla.opcao : 0) | (f.contains(.shift) ? Tecla.shift : 0) | (f.contains(.command) ? Tecla.cmd : 0)
+        if e.isARepeat { return }
+        if m == 0, e.keyCode == 53 { recado = nil } else if m == 0, e.keyCode == 51 { teclaOuvir = nil; recado = "Sem atalho. Use o menu para ligar e desligar." }
+        else if let n = Tecla.nome(UInt32(e.keyCode), e.charactersIgnoringModifiers) {
+            let nova = Tecla(codigo: UInt32(e.keyCode), modos: m, nome: n), velha = teclaOuvir
+            if let r = nova.recusa { recado = r } else if Atalho.doSistema(nova) { recado = "O macOS já usa \(nova.texto). Escolha outra." }
+            else { teclaOuvir = nova; if ligarAtalho() { recado = "Pronto: \(nova.texto) liga e desliga a escuta." } else { teclaOuvir = velha; recado = "Outro programa já usa \(nova.texto). Escolha outra." } }
+        } else { recado = "Essa tecla não serve. Tente uma letra, como ⌃⌥P." }
+        largarAtalho(); janelaAjustes.atualizar(ajustes())
     }
     private func abrirMicrofone() async throws {
         let g = diario_.gravador; ouvido.aoSom = { g.receber($0) }
@@ -341,7 +394,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     @objc private func trocarEco() {
         semEco.toggle(); UserDefaults.standard.set(semEco, forKey: "semEco"); menu()
-        if ouvindo { alternar(); Task { try? await Task.sleep(for: .seconds(1)); if !ouvindo { alternar() } } }
+        if ouvindo { escutar(false, som: false); escutar(true, som: false) }
     }
 
     /// Uma fala termina quando o texto fica parado por um instante. Texto novo cancela a decisão em curso.

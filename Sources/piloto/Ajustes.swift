@@ -1,10 +1,13 @@
 import AppKit
 import SwiftUI
+import Nucleo
 
 /// O que se escolhe uma vez e se esquece. Fica fora do menu para o menu ficar curto.
 @MainActor struct Ajustes {
-    enum Acao { case agir, voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir }
+    enum Acao { case agir, voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir, atalho }
     var versao: String, agir: Bool, voz: Bool, gravar: Bool, passo: Bool, rapida: Bool, eco: Bool, erros: Int, falta: String?
+    /// O que o botão do atalho mostra, e a explicação embaixo.
+    var atalho = Tecla.ouvir.texto, gravando = false, recado: String?
     /// Faz a mudança e devolve como ficou.
     var fazer: (Acao) -> Ajustes?
 }
@@ -26,6 +29,7 @@ struct VistaAjustes: View {
                 acao("Suas instruções", "Preferências que valem para todo pedido.", "Escrever…", .instrucoes)
             }
             grupo("Microfone e Histórico") {
+                HStack { textos("Atalho para ligar e desligar a escuta", a.gravando ? "Aperte as teclas. Esc desiste; ⌫ deixa sem atalho." : a.recado ?? "Vale em qualquer app. Desligar fecha o microfone."); Spacer(); botao(a.gravando ? "Aperte…" : a.atalho, .atalho).accessibilityLabel(a.gravando ? "Aperte as teclas do novo atalho" : "Atalho da escuta: \(a.atalho). Trocar") }.padding(.horizontal, 14).padding(.vertical, 10); risco
                 chave("Ignorar o som do próprio Mac", "Tira do microfone os vídeos, a música e os colegas.", a.eco, .eco); risco
                 chave("Guardar conversas, áudios e telas", "Ficam só neste Mac.", a.gravar, .gravar); risco
                 acao("Testar o microfone", "Mostra na tela o que ele escuta por 20 segundos.", "Testar", .testar); risco
@@ -54,11 +58,15 @@ struct VistaAjustes: View {
 
 @MainActor final class JanelaAjustes: NSObject, NSWindowDelegate {
     private var janela: NSWindow?
+    /// A janela perdeu o foco ou fechou: quem estava trocando o atalho desistiu.
+    var aoSair: () -> Void = {}
+    func atualizar(_ a: Ajustes) { guard let w = janela, w.isVisible else { return }; let v = NSHostingView(rootView: VistaAjustes(a: a)); w.contentView = v; w.setContentSize(v.fittingSize) }
     func abrir(_ a: Ajustes) {
         let w = janela ?? NSWindow(contentRect: .init(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false), nova = janela == nil
         if nova { w.title = "Ajustes"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true; janela = w }
         let v = NSHostingView(rootView: VistaAjustes(a: a)); w.contentView = v; w.setContentSize(v.fittingSize); if nova { w.center() }
         NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
     }
-    func windowWillClose(_ n: Notification) { janela?.contentView = nil }
+    func windowDidResignKey(_ n: Notification) { aoSair() }
+    func windowWillClose(_ n: Notification) { aoSair(); janela?.contentView = nil }
 }

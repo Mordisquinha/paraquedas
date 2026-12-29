@@ -207,12 +207,27 @@ struct VistaMarca: View {
     }
 }
 
-/// ⌃⌥Espaço em qualquer app. Não exige permissão. ⌃Espaço troca o idioma do teclado e ⌥Espaço é do ChatGPT.
+/// Atalhos que valem em qualquer app. Não exigem permissão nem leem o que se digita: o sistema só avisa quando a combinação é apertada.
+/// ⌃Espaço troca o idioma do teclado e ⌥Espaço é do ChatGPT; por isso ⌃⌥.
 @MainActor enum Atalho {
-    static var acao: () -> Void = {}
-    static func ligar(_ f: @escaping () -> Void) -> Bool {
-        acao = f; var tipo = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)), ref: EventHotKeyRef?
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in DispatchQueue.main.async { MainActor.assumeIsolated { Atalho.acao() } }; return noErr }, 1, &tipo, nil, nil)
-        return RegisterEventHotKey(UInt32(kVK_Space), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x50494C4F, id: 1), GetApplicationEventTarget(), 0, &ref) == noErr
+    enum Qual: UInt32 { case escrever = 1, ouvir }
+    private static var acoes: [UInt32: () -> Void] = [:], refs: [UInt32: EventHotKeyRef] = [:], pronto = false
+    static func ligar(_ q: Qual, _ t: Tecla, _ f: @escaping () -> Void) -> Bool {
+        if !pronto {
+            pronto = true; var tipo = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            InstallEventHandler(GetApplicationEventTarget(), { _, e, _ in
+                var id = EventHotKeyID(); GetEventParameter(e, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id); let n = id.id
+                DispatchQueue.main.async { MainActor.assumeIsolated { Atalho.acoes[n]?() } }; return noErr
+            }, 1, &tipo, nil, nil)
+        }
+        desligar(q); var r: EventHotKeyRef?
+        guard RegisterEventHotKey(t.codigo, t.modos, EventHotKeyID(signature: 0x50494C4F, id: q.rawValue), GetApplicationEventTarget(), 0, &r) == noErr, let r else { return false }
+        refs[q.rawValue] = r; acoes[q.rawValue] = f; return true
+    }
+    static func desligar(_ q: Qual) { if let r = refs.removeValue(forKey: q.rawValue) { UnregisterEventHotKey(r) }; acoes[q.rawValue] = nil }
+    /// O próprio macOS usa esta combinação? De outros apps não dá para saber: o sistema deixa os dois registrarem.
+    static func doSistema(_ t: Tecla) -> Bool {
+        var l: Unmanaged<CFArray>?; guard CopySymbolicHotKeys(&l) == noErr, let v = l?.takeRetainedValue() as? [[String: Any]] else { return false }
+        return v.contains { ($0[kHISymbolicHotKeyEnabled] as? Bool) == true && ($0[kHISymbolicHotKeyCode] as? Int) == Int(t.codigo) && (($0[kHISymbolicHotKeyModifiers] as? Int) ?? 0) & 0x1B00 == Int(t.modos) }
     }
 }

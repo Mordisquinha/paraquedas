@@ -1,17 +1,18 @@
 # No Windows, ele está montado, mas ninguém o viu funcionar
 
-A versão 0.1 foi compilada num Mac. **Ela nunca rodou num Windows.** É provável que algo falhe na primeira vez. Use num PC sem nada importante aberto.
+A versão 0.2 foi compilada num Mac. **Ela nunca rodou num Windows.** É provável que algo falhe na primeira vez. Use num PC sem nada importante aberto.
 
 ## Metade está provada; a outra depende de um PC
 | Parte | Situação |
 |---|---|
 | Compilar o app completo | 0 erros |
-| Regras: quando perguntar antes de apagar, pagar ou enviar | 43 de 43 testes, no Mac |
+| Regras: quando perguntar antes de apagar, pagar ou enviar | Todos os testes passaram, no Mac |
 | Saber se a fala era para ele, com o Claude real | 5 de 5 frases |
 | Planejar o pedido, com o Claude real e uma tela simulada | 6 de 6 pedidos |
 | Microfone e transcrição | Nunca testado |
 | Ler a tela, clicar e digitar | Nunca testado |
 | Cartão na tela, menu e voz | Nunca testado |
+| Atalho Ctrl+Alt+P, som e ícone | Só a leitura da combinação e o som foram testados, no Mac |
 | Trabalho em projetos e pesquisa na web | Nunca testado |
 
 São 11 frases escritas para o teste: um bom sinal, não uma medida de precisão.
@@ -22,6 +23,8 @@ São 11 frases escritas para o teste: um bom sinal, não uma medida de precisão
 3. **Tenha o [Visual C++ Redistributable x64](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)**, da Microsoft. Se faltar, o app foi feito para avisar.
 4. **Abra `Paraquedas.exe`.** Ele não tem assinatura digital, então o Windows pode bloquear: "Mais informações" e "Executar assim mesmo".
 5. **Ligue o microfone** na tela de aviso. Ele começa no modo **Observar**; para ele fazer o que você pede, escolha **Agir** no ícone perto do relógio.
+
+**Ctrl+Alt+P** liga e desliga a escuta. No teclado "Estados Unidos Internacional", AltGr+P escreve ö e passaria a acionar o atalho: troque em **Atalho da escuta**, no ícone.
 
 Se falhar, o motivo está em `%LOCALAPPDATA%\Paraquedas\paraquedas.log`. O arquivo registra erros e não foi feito para guardar o que você disse; confira antes de enviar a alguém.
 
