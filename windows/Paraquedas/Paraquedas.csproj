@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net9.0-windows10.0.19041.0</TargetFramework><RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained>
+    <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>disable</ImplicitUsings><Nullable>enable</Nullable><LangVersion>latest</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Paraquedas</AssemblyName><RootNamespace>Paraquedas</RootNamespace><Version>0.1.0</Version><ApplicationIcon>Recursos/Paraquedas.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages><NoWarn>WFO0003;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" /><PackageReference Include="System.Speech" Version="9.0.0" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" /><PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Recursos/*" CopyToOutputDirectory="PreserveNewest" LinkBase="Recursos" />
+    <None Include="../../Recursos/decisor.md;../../Recursos/pesquisa.md" CopyToOutputDirectory="PreserveNewest" LinkBase="Recursos" />
+  </ItemGroup>
+</Project>

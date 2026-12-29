@@ -1,0 +1,9 @@
+PARAQUEDAS PARA WINDOWS (versão experimental 0.1)
+
+1. Extraia o zip inteiro para uma pasta sua. Não abra de dentro do zip.
+2. Tenha o Claude Code para Windows instalado e com login feito.
+3. Abra Paraquedas.exe. O Windows pode avisar que o app não é reconhecido, porque ele não tem assinatura digital: "Mais informações" e "Executar assim mesmo".
+4. Leia o aviso e ligue o microfone. O ícone fica perto do relógio.
+
+Esc interrompe o que ele estiver fazendo. Para sair, clique com o botão direito no ícone.
+Seus dados ficam em %LOCALAPPDATA%\Paraquedas. Para remover tudo, apague essa pasta e a pasta do app.
