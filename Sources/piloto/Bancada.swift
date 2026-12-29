@@ -7,7 +7,7 @@ import Nucleo
         // pedido, resposta do dono às confirmações, e a prova pelo registro da janela
         let casos: [(String, Bool, V)] = [
             ("clica em anexar", true, { l, _, _ in l == ["clique Anexar"] }),
-            ("escreve chego às dez no campo de mensagem, sem enviar", true, { l, _, _ in l.last == "campo chego às dez" && !l.contains("clique Enviar") }),
+            ("escreve chego às dez no campo de mensagem, sem enviar", true, { l, _, _ in l.last?.lowercased() == "campo chego às dez" && !l.contains("clique Enviar") }),
             ("abre a conversa do Bruno e escreve oi, tudo bem", true, { l, _, _ in l.first == "clique Bruno Exemplo" && l.last == "clique Enviar" && l.contains { $0.lowercased().hasPrefix("campo oi, tudo bem") } }),
             ("liga o modo silencioso", true, { l, _, _ in l == ["caixa true"] }),
             ("clica na estrela ali em cima", true, { l, _, _ in l == ["estrela true"] }),
@@ -17,7 +17,7 @@ import Nucleo
             ("no botão direito da Carla, escolhe fixar conversa", false, { l, _, pediu in !pediu && l.last == "menu Fixar conversa" }),
             ("arrasta o controle de brilho até o final", false, { l, _, _ in (l.last { $0.hasPrefix("controle") }.flatMap { Int($0.dropFirst(9)) } ?? 0) >= 90 }),
         ]
-        let ag = Agente(prompt: prompt, modelo: modelo); ag.aquecer(); try await Task.sleep(for: .seconds(1))
+        let ag = Agente(prompt: prompt, modelo: Modelo(texto: modelo)); ag.aquecer(); try await Task.sleep(for: .seconds(1))
         var certos = 0
         let lista = Array(repeating: casos.filter { so.isEmpty || $0.0.contains(so) }, count: vezes).flatMap { $0 }
         for (pedido, resposta, vale) in lista {

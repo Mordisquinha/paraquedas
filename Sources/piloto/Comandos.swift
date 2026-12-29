@@ -17,12 +17,22 @@ import Nucleo
         case "diagnostico": await Diagnostico.rodar(a[1])
         case "agente": // agente <bundle id> <pedido>; recusa toda confirmação
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: a[1]).first else { print("app fechado"); return }
-            let r = try await Agente(prompt: promptAgente()).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0.texto); return false })
+            let r = try await Agente(prompt: promptAgente(), modelo: modeloAgente()).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0.texto); return false })
             print(r.feito ? "feito" : "não feito", String(format: "1ª %.1fs total %.1fs turnos %d |", r.primeiraAcao ?? 0, r.total, r.turnos), r.texto)
-        case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet", a.count > 2 ? a[2] : "", a.count > 3 ? Int(a[3]) ?? 1 : 1) // modelo, trecho do pedido, repetições
+        case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet", a.count > 2 ? a[2] : "", a.count > 3 ? Int(a[3]) ?? 1 : 1) // modelo:esforço, trecho do pedido, repetições
         case "icone": try Marca.gerar(a[1])
         case "visor": try Visor.retratos(a[1])
         case "contexto": print(Memoria(arquivoHistorico).contexto(a[1]))
+        case "sons": for f in a.dropFirst() { let m = try Sons.medir(URL(fileURLWithPath: f)).sorted { $0.value > $1.value }.prefix(4); print((f as NSString).lastPathComponent, "|", m.map { "\($0.key) \(String(format: "%.2f", $0.value))" }.joined(separator: ", ")) }
+        case "vivo": // filma a tela por alguns segundos e só conta quadros
+            let v = AoVivo(); let t = Date(); await v.ligar(); while !v.ligado, Date().timeIntervalSince(t) < 3 { try await Task.sleep(for: .milliseconds(20)) }
+            print(String(format: "primeiro quadro em %.2fs", Date().timeIntervalSince(t))); try await Task.sleep(for: .seconds(4))
+            print("quadros em 4s:", v.quadros, "| JPEG:", (v.quadro()?.count ?? 0) / 1024, "KB"); let t1 = Date(); try await v.assentar(); print(String(format: "assentar %.2fs", Date().timeIntervalSince(t1))); v.desligar()
+        case "microfone": // fala e estalo ao mesmo tempo, por 5 s; grava só contagens
+            let o = Ouvido(), s = Sons(); var r = ""
+            do { try await o.ouvir { _ in } ; try s.ouvir { _, _ in }; let a = o.medida.blocos; try await Task.sleep(for: .seconds(5)); r = "fala: \(o.medida.blocos - a) blocos, \(Int(o.medida.taxa)) Hz | sons: \(s.blocos) blocos" } catch { r = "erro \(error)" }
+            s.parar(); await o.parar(); try r.write(toFile: a[1], atomically: true, encoding: .utf8)
+        case "pesquisar": let t = Date(); print(try await Fundo(prompt: promptPesquisa, modelo: modeloAgente).buscar(a[1]), String(format: "| %.1fs", Date().timeIntervalSince(t)))
         case "historico": try JanelaHistorico.retrato(Memoria(arquivoHistorico), a[1])
         case "prompt": print(promptDecisor())
         case "apps": // só mostra o que escolheria; não abre nada
@@ -86,6 +96,12 @@ import Nucleo
             let c = Memoria(arq, limite: 5); ver(c.registros.count == 5 && Memoria(arq).registros.count == 5, "histórico tem teto")
             try? c.apagarTudo(); ver(!FileManager.default.fileExists(atPath: arq.path) && Memoria(arq).registros.isEmpty, "apagar apaga do disco")
         }
+        for x in ["não, a da Carla", "na verdade no Bruno", "não, era a outra"] { ver(Politica.corrige(x), "corrige o pedido: \(x)") }
+        for x in ["não", "não precisa", "não, deixa pra lá", "abre a da Carla", "não sei se a Paula vem hoje"] { ver(!Politica.corrige(x), "não é correção: \(x)") }
+        ver({ if case .app(let u)? = Maos.adiantar("abre o calendário e marca") { return u.lastPathComponent == "Calendar.app" }; return false }(), "adianta abrir o app")
+        ver(Maos.adiantar("em uma nova aba abra") == .aba, "adianta a aba nova")
+        for x in ["abre o calendário", "abre a porta e entra logo", "eu abri o calendário e vi", "fecha o calendário e abre"] { ver(Maos.adiantar(x) == nil, "não adianta: \(x)") }
+        do { let d = Dono(), t = Date(); d.notar(5, agora: t); d.notar(8, agora: t.addingTimeInterval(0.1)); let leve = d.mexeu; d.notar(60, agora: t.addingTimeInterval(0.2)); ver(leve == .distantPast && d.mexeu > t, "esbarrão não pausa, movimento pausa") }
         for x in ["a da Carla", "sim", "Bruno", "a segunda"] { ver(Politica.completa(x), "completa a dúvida: \(x)") }
         for x in ["abre a conversa do Bruno", "não", "não, deixa", "esquece", "cancela"] { ver(!Politica.completa(x), "não herda autorização: \(x)") }
         ver(Maos.acharApp("notas") != nil, "acha Notas")

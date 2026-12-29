@@ -150,7 +150,7 @@ import ApplicationServices
         let antes = CGEvent(source: nil)?.location
         func ev(_ t: CGEventType, _ p: CGPoint, _ n: Int = 1) async throws {
             let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: direito ? .right : .left)
-            e?.setIntegerValueField(.mouseEventClickState, value: Int64(n)); e?.post(tap: .cghidEventTap); try await Task.sleep(for: .milliseconds(15))
+            e?.setIntegerValueField(.mouseEventClickState, value: Int64(n)); e?.setIntegerValueField(.eventSourceUserData, value: Dono.selo); e?.post(tap: .cghidEventTap); try await Task.sleep(for: .milliseconds(15))
         }
         try await ev(.mouseMoved, c)
         if let ate { // arrastar: segura, anda em passos curtos e solta
@@ -197,6 +197,22 @@ import ApplicationServices
             e?.postToPid(pid); try await Task.sleep(for: .milliseconds(12))
         }
     }
+
+    /// Começo seguro de um pedido que ainda está sendo dito: "abre o WhatsApp e…". Só abre app ou aba, que se desfaz fechando.
+    public enum Adianto: Equatable, Sendable { case app(URL), aba }
+    public static func adiantar(_ parcial: String) -> Adianto? {
+        let p = normal(parcial).split(separator: " ").map(String.init); guard p.count >= 4 else { return nil }
+        let liga: Set<String> = ["e", "para", "pra", "depois"]
+        if ["abre", "abra", "abrir"].contains(p[0]) {
+            let i = ["o", "a"].contains(p[1]) ? 2 : 1
+            for n in stride(from: min(3, p.count - i - 1), through: 1, by: -1) where liga.contains(p[i + n]) { let q = p[i..<i + n].joined(separator: " "); if q.count > 2, let u = appExato(q) { return .app(u) } }
+        }
+        let t = " " + p.joined(separator: " ") + " "
+        if ["em uma nova aba ", "numa nova aba ", "em uma aba nova ", "numa aba nova ", "abre uma nova aba e ", "abre uma aba nova e "].contains(where: { t.hasPrefix(" " + $0) }) { return .aba }
+        return nil
+    }
+    public static func navegadorNaFrente() -> pid_t? { NSWorkspace.shared.frontmostApplication.flatMap { navegadores.contains($0.bundleIdentifier ?? "") ? $0.processIdentifier : nil } }
+    public static func abaNova(_ pid: pid_t) throws { try tecla("cmd+t", pid) }
 
     static let codigos: [String: CGKeyCode] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
         "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "plus": 24, "9": 25, "7": 26, "minus": 27, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "return": 36, "enter": 36, "l": 37, "j": 38,

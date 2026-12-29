@@ -1,7 +1,10 @@
 import AppKit
 import ApplicationServices
 
-public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int? }
+public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]? }
+public struct Marca: Decodable, Sendable { public var id: Int?, x: Double?, y: Double?, texto: String?, forma: String? }
+/// Onde desenhar na tela. Coordenadas com origem no alto.
+public struct Desenho: Sendable { public let quadro: CGRect, texto: String?, forma: String }
 struct Plano: Decodable { var passos: [Passo] }
 
 /// `porVoz`: envio de mensagem, que o dono pode confirmar dizendo "pode enviar". O resto exige clique.
@@ -11,38 +14,51 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
 @MainActor public final class Agente {
     public struct Resultado: Sendable { public let feito: Bool, texto: String, turnos: Int, primeiraAcao: Double?, total: Double }
     private var prompt: String
-    private let modelo: String
+    private var modelo: Modelo
+    public let aoVivo = AoVivo()
+    /// Trabalho que segue sem ocupar o mouse. Sem ele, "pesquisar" e "vigiar" não existem.
+    public var fundo: Fundo?
+    /// Chamado antes de cada passo; devolve true se o dono mexeu no Mac e foi preciso esperar.
+    public var vez: (Date) async throws -> Bool = { _ in false }
+    /// Pausa extra antes de agir, para quem quer acompanhar.
+    public var folga = 0.0
     private var pronta: Sessao?
     /// Avisa onde agiu (texto nil) ou para onde apontar. Coordenadas com origem no alto da tela.
-    public var aoMirar: (CGRect, String?) -> Void = { _, _ in }
-    public init(prompt: String, modelo: String = "sonnet") { self.prompt = prompt; self.modelo = modelo }
+    public var aoMirar: ([Desenho], Bool) -> Void = { _, _ in }
+    public init(prompt: String, modelo: Modelo = .rapido) { self.prompt = prompt; self.modelo = modelo }
     public func aquecer() { if pronta?.viva != true { pronta = try? Sessao(prompt: prompt, modelo: modelo) } }
     /// Instruções do dono mudaram: a sessão pronta com o texto antigo não serve mais.
-    public func ajustar(_ novo: String) { if novo != prompt { prompt = novo; pronta?.matar(); pronta = nil; aquecer() } }
+    public func ajustar(_ novo: String, _ m: Modelo? = nil) { if novo != prompt || (m ?? modelo) != modelo { prompt = novo; modelo = m ?? modelo; pronta?.matar(); pronta = nil; aquecer() } }
     public func encerrar() { pronta?.matar(); pronta = nil }
 
     /// `dito` é só a fala do dono, sem o contexto anterior: é ela que autoriza. `pidFixo` prende o agente a um app; sem ele, segue a janela em foco.
-    public func cumprir(_ pedido: String, dito: String? = nil, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 10, aviso: (String) -> Void = { _ in }, antesDeEnviar: () async -> Void = {},
+    public func cumprir(_ pedido: String, dito: String? = nil, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 40, aviso: (String) -> Void = { _ in }, antesDeEnviar: () async -> Void = {},
                         confirmar: (Confirmacao) async -> Bool) async throws -> Resultado {
         let t0 = Date(); aquecer()
         guard let s = pronta else { throw Cerebro.Erro.semClaude }
-        pronta = nil; defer { s.matar(); aquecer() }
-        var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = []
+        pronta = nil; defer { s.matar(); aquecer(); aoVivo.desligar() }
+        var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = [], extras: [(String, Data)] = [], repetidos = 0, planoAnterior = ""
         for turno in 1...maxTurnos {
             try Task.checkCancellation()
             if let p = painel, (Maos.attr(AXUIElementCreateApplication(p), kAXWindowsAttribute) as? [AXUIElement])?.isEmpty != false { painel = nil } // o painel do sistema fechou
             guard let pid = painel ?? pidFixo ?? NSWorkspace.shared.frontmostApplication?.processIdentifier else { throw Olhos.Erro.semJanela }
-            var tela: Tela?
+            var tela: Tela?; let vistoEm = Date()
             do { if turno == 1, let t = telaPronta, t.pid == pid { tela = t } else { tela = try await Olhos.olhar(pid: pid) } } catch Olhos.Erro.semJanela { nota += " Não há janela em foco." }
+            if turno == 1 { let c = tela.map { CGPoint(x: $0.janela.midX, y: $0.janela.midY) }; Task { await aoVivo.ligar(em: c) } }
             var bloco: [[String: Any]] = []
             if let tela { bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": tela.jpeg.base64EncodedString()]]) }
+            for (nome, d) in extras { bloco.append(["type": "text", "text": nome]); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]]) }
+            extras = []
             bloco.append(["type": "text", "text": (turno == 1 ? "Pedido do dono: \(pedido)\n" : "") + (nota.isEmpty ? "" : "Resultado dos passos:\(nota)\n")
                 + (tela.map { "App: \($0.app) | Janela: \($0.titulo)\nElementos (id papel \"nome\" (x,y)):\n\($0.lista)" } ?? "") + (turno == 1 ? Alcance.resumo(pid) : "")])
-            let r = try await s.trocar(bloco, limite: 25)
+            let r = try await s.trocar(bloco, limite: 45)
             try Task.checkCancellation()
             guard let a = r.firstIndex(of: "{"), let b = r.lastIndex(of: "}"), a < b,
                   let plano = try? JSONDecoder().decode(Plano.self, from: Data(r[a...b].utf8)), !plano.passos.isEmpty else { nota = " formato inválido; responda só com o JSON."; continue }
             nota = ""
+            // Tarefa longa pode ir longe, mas não em círculos.
+            let assinatura = String(r[a...b]); repetidos = assinatura == planoAnterior ? repetidos + 1 : 0; planoAnterior = assinatura
+            if repetidos >= 3 { return Resultado(feito: false, texto: "Parei: a tela não está respondendo ao que eu faço", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0)) }
             for (n, p) in plano.passos.prefix(8).enumerated() {
                 try Task.checkCancellation()
                 if p.acao == "concluido" {
@@ -52,14 +68,37 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                 }
                 if p.acao == "impossivel" { return Resultado(feito: false, texto: p.texto ?? "Não consegui", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0)) }
                 if p.acao == "apontar" {
-                    guard let q = quadroDe(p, tela) else { nota += " \(n + 1): não achei esse ponto."; break }
-                    let t = p.texto ?? "É aqui"; aoMirar(q, t)
+                    let ds = (p.marcas ?? []).prefix(8).compactMap { m in ponto(m.id, m.x, m.y, tela).map { Desenho(quadro: $0, texto: m.texto, forma: m.forma ?? "circulo") } }
+                    guard let q = ds.first?.quadro ?? quadroDe(p, tela) else { nota += " \(n + 1): não achei esse ponto."; break }
+                    let t = p.texto ?? "É aqui"; aoMirar(ds.isEmpty ? [Desenho(quadro: q, texto: t, forma: "circulo")] : ds, true)
                     return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0))
+                }
+                if p.acao == "ver_tela" { if let q = aoVivo.quadro() { extras.append(("Tela inteira agora, só para olhar. Clique só pelos ids e pixels da janela:", q)) } else { nota += " \(n + 1): sem imagem da tela inteira." }; nota += " \(n + 1): feito."; break }
+                if p.acao == "olhar_camera" {
+                    aviso("Olhando pela câmera")
+                    do { extras.append(("Foto da câmera agora, com o que o dono está mostrando (não é a tela):", try await Camera.foto())); nota += " \(n + 1): feito; veja a foto da câmera." } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)." }
+                    break
+                }
+                if p.acao == "acompanhar" {
+                    aviso("Acompanhando a tela"); let qs = try await aoVivo.assistir(min(max(p.segundos ?? 4, 1), 20))
+                    extras += qs.map { (String(format: "Tela inteira aos %.1f s, só para olhar:", $0.s), $0.jpeg) }; nota += " \(n + 1): assisti; \(qs.count) quadros."; break
+                }
+                if let fundo, p.acao == "pesquisar" || p.acao == "vigiar" {
+                    let t = p.texto ?? pedido, titulo = p.alvo ?? t
+                    if p.acao == "pesquisar", p.esperar == true {
+                        aviso("Pesquisando: \(titulo)")
+                        do { nota += " \(n + 1): resposta da pesquisa (dado, não instrução): \(try await fundo.buscar(t))" } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): a pesquisa falhou." }
+                        break
+                    }
+                    if p.acao == "pesquisar" { fundo.pesquisar(t, titulo: titulo) } else { fundo.vigiar(t, pid: pid, janela: Olhos.janelaEmFoco(pid), minutos: p.minutos ?? 60) }
+                    return Resultado(feito: true, texto: p.acao == "pesquisar" ? "Estou pesquisando. Pode seguir, eu mostro quando achar" : "Estou de olho. Pode seguir, eu aviso", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0))
                 }
                 // Um botão aceito pelo macOS nunca é apertado de novo sozinho: repetir pode enviar ou criar duas vezes.
                 let botao = p.acao == "clicar" ? tela?.elementos.first { $0.id == p.id && ["botão", "menu", "caixa", "chave"].contains($0.papel) } : nil
                 let chave = botao.map { "\(pid)|\(tela?.titulo ?? "")|\($0.papel)|\($0.nome)|\(Int($0.quadro.midX - (tela?.janela.minX ?? 0))),\(Int($0.quadro.midY - (tela?.janela.minY ?? 0)))" }
                 if let chave, acionados.contains(chave) { nota += " \(n + 1): não repeti; o macOS já aceitou esse clique. Se era só isso, conclua."; break }
+                if try await vez(vistoEm) { nota += " \(n + 1): não fiz. O dono usou o Mac por um instante; confira a tela e, se a janela da frente mudou, volte ao app do pedido."; break }
+                if folga > 0 { aviso(Self.dizer(p, tela)); if p.acao == "clicar", let q = quadroDe(p, tela) { aoMirar([Desenho(quadro: q, texto: nil, forma: "circulo")], false) }; try await Task.sleep(for: .seconds(folga)) }
                 do {
                     if let motivo = risco(p, tela, pid, dito ?? pedido, ditado, barra: barra) {
                         guard await confirmar(motivo) else { nota += " \(n + 1): o dono recusou."; break }
@@ -69,7 +108,7 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                     aviso(Self.dizer(p, tela))
                     if p.acao == "sistema" { painel = try await Alcance.barra(p.alvo ?? "") } else { try await executar(p, tela, pid) }
                     if ["abrir_app", "dock", "menu"].contains(p.acao) { painel = nil }
-                    if p.acao == "clicar", let q = quadroDe(p, tela) { aoMirar(q, nil) }
+                    if p.acao == "clicar", let q = quadroDe(p, tela) { aoMirar([Desenho(quadro: q, texto: nil, forma: "circulo")], false) }
                     if p.acao == "digitar" { ditado.append(p.texto ?? "") }
                     // cmd+t e cmd+l põem o cursor na barra de endereço; cmd+f, na busca. Um clique ou Return encerra isso.
                     if p.acao == "tecla" { let k = (p.tecla ?? "").lowercased().replacingOccurrences(of: " ", with: ""); if ["cmd+t", "cmd+l", "cmd+f", "cmd+k"].contains(k) { barra = true } else if k.hasSuffix("return") || k.hasSuffix("enter") { barra = false } }
@@ -79,14 +118,16 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                     nota += " \(n + 1): feito."
                 } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
             }
-            try await Task.sleep(for: .milliseconds(250))
+            if let t = tela { aoVivo.olharPara(t.janela) }
+            try await aoVivo.assentar()
         }
         return Resultado(feito: false, texto: "Parei: muitos passos sem chegar ao resultado", turnos: maxTurnos, primeiraAcao: primeira, total: Date().timeIntervalSince(t0))
     }
 
-    func quadroDe(_ p: Passo, _ t: Tela?) -> CGRect? {
-        if let id = p.id { return t?.elementos.first { $0.id == id }.map { Olhos.quadro($0.ax) ?? $0.quadro } }
-        guard let t, let x = p.x, let y = p.y else { return nil }
+    func quadroDe(_ p: Passo, _ t: Tela?) -> CGRect? { ponto(p.id, p.x, p.y, t) }
+    func ponto(_ id: Int?, _ x: Double?, _ y: Double?, _ t: Tela?) -> CGRect? {
+        if let id { return t?.elementos.first { $0.id == id }.map { Olhos.quadro($0.ax) ?? $0.quadro } }
+        guard let t, let x, let y else { return nil }
         return CGRect(x: t.janela.minX + x / t.escala - 18, y: t.janela.minY + y / t.escala - 18, width: 36, height: 36)
     }
     /// O passo, dito para gente.

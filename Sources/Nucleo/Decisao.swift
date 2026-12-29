@@ -98,6 +98,13 @@ public enum Politica {
         let ps = normal(resposta).split(separator: " "); guard let p = ps.first, ps.count <= 8, !recusa(resposta), p != "nao" else { return false }
         return !ordens.contains { p.hasPrefix($0) }
     }
+    /// "Não, a da Carla": corrige o pedido em curso, então ele continua valendo.
+    public static func corrige(_ s: String) -> Bool {
+        let ps = normal(s).split(separator: " ").map(String.init); guard ps.count > 1, ps.count <= 8, !recusa(s) else { return false }
+        let r = ps[0] == "nao" ? Array(ps.dropFirst()) : ps.starts(with: ["na", "verdade"]) || ps.starts(with: ["quer", "dizer"]) ? Array(ps.dropFirst(2)) : []
+        guard let p = r.first, ["a", "o", "as", "os", "na", "no", "pra", "para", "era", "e", "esse", "essa"].contains(p) else { return false }
+        return r.count > 1 && !r.contains { ["precisa", "deixa", "esquece", "cancela", "nada"].contains($0) }
+    }
     public static func arriscada(_ fala: String) -> Bool { textoPerigoso(fala) }
     public static func falaDePagamento(_ s: String) -> Bool { normal(s).split(separator: " ").contains { p in dePagamento.contains { p.hasPrefix($0) } } }
     public static func ordemDeParar(_ s: String) -> Bool { ["para", "pare", "para tudo", "cancela", "cancelar", "para ai", "pode parar", "stop"].contains(normal(s)) }

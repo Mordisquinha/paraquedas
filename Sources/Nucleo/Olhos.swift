@@ -18,22 +18,24 @@ public struct Tela { public let app: String, titulo: String, pid: pid_t, janela:
         "AXPopUpButton": "menu", "AXMenuButton": "menu", "AXLink": "link", "AXComboBox": "campo", "AXSlider": "controle", "AXRow": "linha", "AXCell": "célula",
         "AXTab": "aba", "AXImage": "imagem", "AXStaticText": "texto", "AXDisclosureTriangle": "expandir", "AXSearchField": "busca", "AXSwitch": "chave"]
 
-    public static func olhar(pid: pid_t) async throws -> Tela {
+    public static func olhar(pid: pid_t, janela fixa: AXUIElement? = nil) async throws -> Tela {
         guard CGPreflightScreenCaptureAccess() else { throw Erro.semTela }
         let raiz = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(raiz, 0.4)
         AXUIElementSetAttributeValue(raiz, "AXManualAccessibility" as CFString, kCFBooleanTrue) // apps Electron só expõem elementos assim
-        guard let j = Maos.attr(raiz, kAXFocusedWindowAttribute) ?? Maos.attr(raiz, kAXMainWindowAttribute) ?? (Maos.attr(raiz, kAXWindowsAttribute) as? [AXUIElement])?.first else { throw Erro.semJanela }
+        guard let j = fixa ?? Maos.attr(raiz, kAXFocusedWindowAttribute) ?? Maos.attr(raiz, kAXMainWindowAttribute) ?? (Maos.attr(raiz, kAXWindowsAttribute) as? [AXUIElement])?.first else { throw Erro.semJanela }
         let janela = j as! AXUIElement
         guard let q = quadro(janela) else { throw Erro.semJanela }
-        async let foto = fotografar(pid: pid, quadro: q, painel: Alcance.doSistema(pid))
+        async let foto = fotografar(pid: pid, quadro: q, painel: Alcance.doSistema(pid), escondida: fixa != nil)
         let els = elementos(janela, dentro: q)
         let (jpeg, escala) = try await foto
         return Tela(app: NSRunningApplication(processIdentifier: pid)?.localizedName ?? "", titulo: Maos.attr(janela, kAXTitleAttribute) as? String ?? "",
                     pid: pid, janela: q, escala: escala, jpeg: jpeg, elementos: els)
     }
 
-    nonisolated static func fotografar(pid: pid_t, quadro: CGRect, painel: Bool = false) async throws -> (Data, CGFloat) {
-        let c = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+    static func janelaEmFoco(_ pid: pid_t) -> AXUIElement? { Maos.attr(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute).map { $0 as! AXUIElement } }
+
+    nonisolated static func fotografar(pid: pid_t, quadro: CGRect, painel: Bool = false, escondida: Bool = false) async throws -> (Data, CGFloat) {
+        let c = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: !escondida)
         guard let w = c.windows.filter({ $0.owningApplication?.processID == pid && ($0.windowLayer == 0 || painel) })
             .min(by: { dif($0.frame, quadro) < dif($1.frame, quadro) }), dif(w.frame, quadro) < 40 else { throw Erro.semJanela }
         let escala = min(1, 1280 / max(w.frame.width, w.frame.height))

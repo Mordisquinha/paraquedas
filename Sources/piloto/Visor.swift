@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
+import Nucleo
 
 /// O que o Piloto mostra: parado é uma cápsula na barra de menus; em uso ela abre e diz o que ouviu e o que faz.
 @MainActor final class EstadoVisor: ObservableObject {
@@ -64,7 +65,7 @@ struct VistaVisor: View {
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     if !e.ouvi.isEmpty { Text("“\(e.ouvi)”").font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)).lineLimit(1).truncationMode(.head) }
-                    Text(e.titulo).font(.system(size: 15, weight: .medium)).foregroundStyle(.white).lineLimit(5).fixedSize(horizontal: false, vertical: true)
+                    Text(e.titulo).font(.system(size: 15, weight: .medium)).foregroundStyle(.white).lineLimit(9).fixedSize(horizontal: false, vertical: true)
                 }.frame(width: 330, alignment: .leading).accessibilityElement(children: .combine)
                 if let a = e.acao {
                     Button(action: agir) { Text(a).font(.system(size: 13, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 30).background(Tinta.de(e.fase), in: Capsule()) }.buttonStyle(.plain)
@@ -147,34 +148,42 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
     }
 }
 
-/// Anel sobre o alvo: pisca onde o Piloto clica e fica parado quando você pergunta onde algo está.
+/// Marcas sobre a tela: piscam onde ele clica e ficam paradas quando ele explica onde algo está.
 @MainActor final class Anel {
-    private let janela = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false), estado = EstadoAnel()
-    private var sumir: Task<Void, Never>?
-    init() {
-        janela.level = .statusBar; janela.isOpaque = false; janela.backgroundColor = .clear; janela.ignoresMouseEvents = true; janela.hidesOnDeactivate = false; janela.hasShadow = false
-        janela.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; janela.contentView = NSHostingView(rootView: VistaAnel(e: estado))
+    private var janelas: [NSPanel] = [], sumir: Task<Void, Never>?
+    private(set) var fixo = false
+    private func janela(_ i: Int) -> NSPanel {
+        while janelas.count <= i {
+            let j = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+            j.level = .statusBar; j.isOpaque = false; j.backgroundColor = .clear; j.ignoresMouseEvents = true; j.hidesOnDeactivate = false; j.hasShadow = false
+            j.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; janelas.append(j)
+        }
+        return janelas[i]
     }
-    /// `q` vem com a origem no alto da tela principal, como a Acessibilidade informa.
-    func marcar(_ q: CGRect, _ texto: String?, dura: Double) {
+    /// Os quadros vêm com a origem no alto da tela principal, como a Acessibilidade informa.
+    func marcar(_ ds: [Desenho], fica: Bool) {
         guard let alto = NSScreen.screens.first?.frame.maxY else { return }
-        let r = q.insetBy(dx: -7, dy: -7), faixa: CGFloat = texto == nil ? 0 : 46, larg = max(r.width, texto == nil ? 0 : 300)
-        estado.texto = texto; estado.tamanho = r.size
-        janela.setFrame(.init(x: r.midX - larg / 2 - 4, y: alto - r.maxY - faixa - 4, width: larg + 8, height: r.height + faixa + 8), display: true); janela.orderFrontRegardless()
-        sumir?.cancel(); sumir = Task { try? await Task.sleep(for: .seconds(dura)); if !Task.isCancelled { janela.orderOut(nil) } }
+        apagar(); fixo = fica
+        for (i, d) in ds.enumerated() {
+            let r = d.quadro.insetBy(dx: -7, dy: -7), so = d.forma == "texto"
+            let faixa: CGFloat = d.texto == nil ? 0 : 46, topo: CGFloat = d.forma == "seta" ? 44 : 0
+            let larg: CGFloat = max(r.width, d.texto == nil ? 44 : 300), abaixo: CGFloat = so ? 0 : faixa
+            let altura: CGFloat = so ? max(r.height, 38) : r.height + faixa + topo
+            let j = janela(i); j.contentView = NSHostingView(rootView: VistaMarca(texto: d.texto, forma: d.forma, tamanho: r.size))
+            let quadro = NSRect(x: r.midX - larg / 2 - 4, y: alto - r.maxY - abaixo - 4, width: larg + 8, height: altura + 8)
+            j.setFrame(quadro, display: true); j.orderFrontRegardless()
+        }
+        sumir = Task { try? await Task.sleep(for: .seconds(fica ? 45 : 0.6)); if !Task.isCancelled { apagar() } }
     }
-    func apagar() { sumir?.cancel(); janela.orderOut(nil) }
+    func apagar() { sumir?.cancel(); fixo = false; janelas.forEach { $0.orderOut(nil) } }
 }
-@MainActor final class EstadoAnel: ObservableObject {
-    @Published var texto: String?
-    @Published var tamanho = CGSize.zero
-}
-struct VistaAnel: View {
-    @ObservedObject var e: EstadoAnel
+struct VistaMarca: View {
+    let texto: String?, forma: String, tamanho: CGSize
     var body: some View {
         VStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Tinta.lilas, lineWidth: 3).shadow(color: .black.opacity(0.45), radius: 3).frame(width: e.tamanho.width, height: e.tamanho.height)
-            if let t = e.texto { Text(t).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 12).frame(height: 30).background(Tinta.fundo, in: Capsule()) }
+            if forma == "seta" { Image(systemName: "arrow.down").font(.system(size: 28, weight: .bold)).foregroundStyle(Tinta.lilas).shadow(color: .black.opacity(0.5), radius: 3).frame(height: 36) }
+            if forma != "texto" { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Tinta.lilas, lineWidth: 3).shadow(color: .black.opacity(0.45), radius: 3).frame(width: tamanho.width, height: tamanho.height) }
+            if let t = texto { Text(t).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 12).frame(height: 30).background(Tinta.fundo, in: Capsule()) }
         }.padding(4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

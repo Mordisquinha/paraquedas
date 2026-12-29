@@ -1,5 +1,14 @@
 import Foundation
 
+/// Qual Claude usar e quanto ele pensa antes de responder.
+public struct Modelo: Sendable, Equatable {
+    public var nome: String, esforco: String
+    public init(_ nome: String, _ esforco: String) { self.nome = nome; self.esforco = esforco }
+    public static let rapido = Modelo("sonnet", "low"), forte = Modelo("opus", "medium")
+    /// "opus:medium"; sem os dois-pontos, esforço baixo.
+    public init(texto t: String) { let p = t.split(separator: ":").map(String.init); self.init(p.first ?? "sonnet", p.count > 1 ? p[1] : "low") }
+}
+
 /// Mantém um Claude Code já aberto à espera da próxima fala. Cada fala usa um processo novo,
 /// então uma conversa não contamina a outra. Usa o login local; chaves de API são retiradas do ambiente.
 public actor Cerebro {
@@ -9,7 +18,7 @@ public actor Cerebro {
 
     public init(prompt: String, modelo: String = "sonnet") { self.prompt = prompt; self.modelo = modelo }
 
-    public func aquecer() { if pronto?.viva != true { pronto = try? Sessao(prompt: prompt, modelo: modelo) } }
+    public func aquecer() { if pronto?.viva != true { pronto = try? Sessao(prompt: prompt, modelo: Modelo(modelo, "low")) } }
 
     public func decidir(_ c: Contexto, limite: Double = 8) async throws -> Decisao {
         aquecer()
@@ -31,14 +40,14 @@ final class Sessao: @unchecked Sendable {
     private var linhas: AsyncLineSequence<FileHandle.AsyncBytes>.AsyncIterator?
     var viva: Bool { p.isRunning }
 
-    init(prompt: String, modelo: String) throws {
+    init(prompt: String, modelo: Modelo, ferramentas: String = "") throws {
         let casa = FileManager.default.homeDirectoryForCurrentUser.path
         guard let bin = ["\(casa)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
             .first(where: FileManager.default.isExecutableFile) else { throw Cerebro.Erro.semClaude }
         p.executableURL = URL(fileURLWithPath: bin)
-        p.arguments = ["-p", "--model", modelo, "--effort", "low", "--input-format", "stream-json", "--output-format", "stream-json",
-                       "--verbose", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
-                       "--no-session-persistence", "--system-prompt", prompt]
+        p.arguments = ["-p", "--model", modelo.nome, "--effort", modelo.esforco, "--input-format", "stream-json", "--output-format", "stream-json",
+                       "--verbose", "--tools", ferramentas, "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
+                       "--no-session-persistence", "--system-prompt", prompt] + (ferramentas.isEmpty ? [] : ["--allowedTools", ferramentas])
         p.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") }
         p.currentDirectoryURL = FileManager.default.temporaryDirectory
         p.standardInput = entrada; p.standardOutput = saida; p.standardError = FileHandle.nullDevice
@@ -49,6 +58,8 @@ final class Sessao: @unchecked Sendable {
         defer { matar() }
         return try await trocar(texto, limite: limite)
     }
+
+    func perguntarCom(_ blocos: [[String: Any]], limite: Double) async throws -> String { defer { matar() }; return try await trocar(blocos, limite: limite) }
 
     /// Um turno da conversa. A sessão continua aberta para o próximo.
     func trocar(_ conteudo: Any, limite: Double) async throws -> String {
