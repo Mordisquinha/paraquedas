@@ -60,7 +60,9 @@ Antes, a voz dele e a sua viravam um texto só, e tudo era descartado. Com o alt
 As vozes do ensaio são sintéticas e algumas palavras ainda saem trocadas. O ajuste final foi escolhido nesses mesmos casos, então o resultado real pode ser pior.
 
 ## Gatilhos
-14 de 14 pedidos entendidos (criar, alterar, pausar, apagar, listar, perguntar o que falta e recusar pagamento). O estalo foi reconhecido 12 vezes no uso real, com confiança de 0,54 a 0,99; gatilhos exigem 0,65.
+14 de 14 pedidos entendidos (criar, alterar, pausar, apagar, listar, perguntar o que falta e recusar pagamento). O estalo foi reconhecido 12 vezes no uso real, com confiança de 0,54 a 0,99.
+
+Na 0.13, de 17 estalos com um gatilho ligado, 9 dispararam. Dos 8 perdidos, 5 caíram enquanto o disparo anterior ainda rodava (4 a 8 s) e 3 não alcançaram o limite de 0,65. A 0.14 põe os primeiros numa fila e aceita a partir de 0,5, o mínimo do classificador. Os disparos por engano com esse limite ainda não foram medidos.
 
 ## Ouvindo, o gasto caiu de cerca de 25% para 2% a 10% de um núcleo
 M1, 64 a 77 MB de memória. Com o Mac tocando som, volta a subir, porque o cancelador entra. O efeito na bateria não foi medido.

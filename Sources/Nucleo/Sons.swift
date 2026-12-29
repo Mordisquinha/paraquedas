@@ -11,7 +11,7 @@ public struct Estouro: Sendable {
 
 /// Reconhece estalo de dedos e palma com o classificador de sons do macOS. Nada sai do Mac nem é gravado.
 public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
-    public static let chamados = ["finger_snapping": 0.5, "clapping": 0.75]
+    public static let minimos = ["finger_snapping": 0.5, "clapping": 0.75]
     private let motor = AVAudioEngine(), fila = DispatchQueue(label: "sons", qos: .utility)
     private var analise: SNAudioStreamAnalyzer?, ultimo = Date.distantPast, aoChamar: @Sendable (String, Double) -> Void = { _, _ in }
     public private(set) var blocos = 0
@@ -45,7 +45,7 @@ public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
     public func parar() { motor.inputNode.removeTap(onBus: 0); motor.stop(); fila.async { self.analise = nil } }
     public func request(_ r: SNRequest, didProduce res: SNResult) {
         guard let c = res as? SNClassificationResult, Date().timeIntervalSince(ultimo) > 1.5 else { return }
-        for (nome, minimo) in Self.chamados { if let k = c.classification(forIdentifier: nome), k.confidence >= minimo { ultimo = Date(); aoChamar(nome, k.confidence); return } }
+        for (nome, minimo) in Self.minimos { if let k = c.classification(forIdentifier: nome), k.confidence >= minimo { ultimo = Date(); aoChamar(nome, k.confidence); return } }
     }
     /// Maior confiança de cada som num arquivo, para medir sem microfone.
     public static func medir(_ u: URL) throws -> [String: Double] {

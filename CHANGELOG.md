@@ -1,5 +1,11 @@
 # Versões
 
+## 0.14
+- Saiu o chamar com estalo ou palma. Os dois sons servem só aos gatilhos.
+- Estalo dado enquanto ele ainda faz o pedido anterior entra numa fila (até cinco, por um minuto); antes se perdia. Esc esvazia a fila.
+- Estalo mais fraco também dispara o gatilho.
+- Sem gatilho de estalo ou palma ligado, o microfone extra fica fechado.
+
 ## 0.13
 - Ouve você enquanto responde em voz alta, e se cala quando você fala por cima.
 - Gatilhos: "toda vez que eu estalar o dedo, manda…". Por estalo, palma, frase ou horário; dá para alterar, pausar e apagar por voz ou no menu.

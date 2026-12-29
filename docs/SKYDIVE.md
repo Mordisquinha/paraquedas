@@ -18,7 +18,7 @@ Consulta em 28/12/2026. O Skydive **nunca foi testado lado a lado**: esta tabela
 | Saber sozinho se a fala é para ele, em reunião | Não consta | Sim |
 | Histórico por dia, com áudio e telas, exportável | Não consta | Sim |
 | Resposta em voz alta | Não consta | Sim, com a voz do macOS |
-| Estalo ou palma para chamar | Não consta | Sim, reconhecido uma vez no uso real |
+| Gatilhos por estalo, palma, frase ou horário | Não consta | Sim |
 | Câmera ("olha isso") | Não consta | Sim |
 | Pesquisar ou vigiar em segundo plano | Não consta | Sim |
 

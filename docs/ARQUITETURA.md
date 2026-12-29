@@ -30,7 +30,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | Arquivo | Papel |
 |---|---|
 | `Nucleo/Ouvido.swift` | Transcrição local com SpeechAnalyzer |
-| `Nucleo/Sons.swift` | Estalo e palma com SoundAnalysis, num microfone sem cancelamento de eco |
+| `Nucleo/Sons.swift` | Estalo e palma com SoundAnalysis, num microfone à parte que só abre se houver um gatilho desses ligado |
 | `Nucleo/Reuniao.swift` | Sabe se outro app usa o microfone e se alguém falou, sem ouvir o conteúdo |
 | `Nucleo/Cerebro.swift` | Sessões do `claude -p` em stream-json, já abertas antes do pedido |
 | `Nucleo/Decisao.swift` | Limiares e política: o que pode seguir sem perguntar |

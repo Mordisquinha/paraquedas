@@ -66,11 +66,18 @@ public struct Gatilho: Codable, Sendable, Identifiable, Equatable {
     public var resumo: String {
         itens.isEmpty ? "\nGatilhos do dono: nenhum." : "\nGatilhos do dono:" + itens.enumerated().map { "\n\($0 + 1). \($1.quando)\($1.ligado ? "" : " (pausado)"): \($1.faca)" }.joined()
     }
-    /// O gatilho que este acontecimento dispara. Não repete em menos de 5 s: um estalo costuma vir em dobro.
+    /// O gatilho que este acontecimento dispara. A frase não repete em 5 s, porque a transcrição chega aos pedaços; um estalo só não conta em dobro.
     public func disparar(_ evento: String, _ valor: String = "", agora: Date = Date()) -> Gatilho? {
-        guard let i = itens.firstIndex(where: { $0.ligado && $0.evento == evento && normal($0.valor) == normal(valor) && agora.timeIntervalSince($0.ultima ?? .distantPast) > (evento == "hora" ? 90 : 5) }) else { return nil }
+        guard let i = itens.firstIndex(where: { $0.ligado && $0.evento == evento && normal($0.valor) == normal(valor) && agora.timeIntervalSince($0.ultima ?? .distantPast) > (evento == "hora" ? 90 : evento == "frase" ? 5 : 1) }) else { return nil }
         itens[i].ultima = agora; itens[i].vezes += 1; try? gravar(); return itens[i]
     }
+    /// Disparos que esperam o pedido em curso acabar. Vencem em um minuto e não passam de cinco.
+    public private(set) var fila: [(id: UUID, em: Date)] = []
+    public func enfileirar(_ g: Gatilho, agora: Date = Date()) -> Int { if fila.count < 5 { fila.append((g.id, agora)) }; return fila.count }
+    public func proximo(agora: Date = Date()) -> Gatilho? {
+        while !fila.isEmpty { let f = fila.removeFirst(); if agora.timeIntervalSince(f.em) < 60, let g = itens.first(where: { $0.id == f.id && $0.ligado }) { return g } }; return nil
+    }
+    public func esvaziar() { fila = [] }
     public func temFrase(_ s: String) -> Bool { itens.contains { $0.ligado && $0.evento == "frase" && normal($0.valor) == normal(s) } }
     public func tem(_ evento: String) -> Bool { itens.contains { $0.ligado && $0.evento == evento } }
 }

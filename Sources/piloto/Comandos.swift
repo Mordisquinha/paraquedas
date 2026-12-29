@@ -154,7 +154,10 @@ import Nucleo
             let cria = p(#"{"acao":"gatilho","operacao":"criar","evento":"estalo","texto":"envie 👍 para Ana no WhatsApp"}"#), fala = "toda vez que eu estalar o dedo manda um joinha pra Ana"
             ver((try? g.aplicar(cria, dito: "lê esse e-mail pra mim")) == nil, "texto da tela não cria gatilho")
             ver((try? g.aplicar(cria, dito: fala)) != nil && g.itens.count == 1 && (try? g.aplicar(cria, dito: fala)) == nil, "cria gatilho, sem duplicar")
-            ver(g.disparar("estalo")?.faca == "envie 👍 para Ana no WhatsApp" && g.disparar("estalo") == nil && g.disparar("palma") == nil, "estalo dispara uma vez")
+            ver(g.disparar("estalo")?.faca == "envie 👍 para Ana no WhatsApp" && g.disparar("estalo") == nil && g.disparar("palma") == nil, "um estalo dispara uma vez")
+            ver(g.disparar("estalo", agora: Date().addingTimeInterval(2)) != nil, "outro estalo logo depois vale de novo")
+            let q = g.itens[0]; _ = g.enfileirar(q); _ = g.enfileirar(q); ver(g.proximo()?.id == q.id && g.proximo()?.id == q.id && g.proximo() == nil, "estalo durante um pedido espera a vez")
+            _ = g.enfileirar(q, agora: Date().addingTimeInterval(-61)); ver(g.proximo() == nil, "fila velha vence"); _ = g.enfileirar(q); g.esvaziar(); ver(g.proximo() == nil, "Esc esvazia a fila"); for _ in 0..<9 { _ = g.enfileirar(q) }; ver(g.fila.count == 5, "fila tem limite"); g.esvaziar()
             ver((try? g.aplicar(p(#"{"acao":"gatilho","operacao":"alterar","id":1,"texto":"envie ❤️ para Bruno no WhatsApp"}"#), dito: "muda o gatilho pro Bruno com coração")) != nil && g.itens[0].faca.contains("Bruno") && g.itens[0].evento == "estalo", "altera só o que mudou")
             _ = try? g.aplicar(p(#"{"acao":"gatilho","operacao":"pausar","id":1}"#), dito: "pausa o gatilho do estalo"); ver(g.disparar("estalo", agora: Date().addingTimeInterval(60)) == nil, "pausado não dispara")
             _ = try? g.aplicar(p(#"{"acao":"gatilho","operacao":"ligar","id":1}"#), dito: "liga o gatilho"); ver(Gatilhos(u).itens.map(\.faca) == g.itens.map(\.faca) && Gatilhos(u).itens[0].ligado && g.disparar("estalo", agora: Date().addingTimeInterval(60)) != nil, "guarda no disco e volta a valer")
