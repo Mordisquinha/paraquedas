@@ -59,16 +59,27 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 
 As falas foram escritas por IA, e parte já era conhecida no ajuste: **leia como otimista**. O método e os erros estão em [Medições](docs/MEDICOES.md).
 
-## Instale em três passos
-1. **Baixe** pelo botão acima, abra o `.zip` e arraste o Paraquedas para Aplicativos.
-2. **Libere a primeira abertura.** O app não tem a notarização da Apple, então o macOS deve bloquear. Vá em Ajustes do Sistema > Privacidade e Segurança e clique em **Abrir Mesmo Assim**.
+## Instale com uma linha, sem o bloqueio do macOS
+Abra o **Terminal**, cole e aperte Return:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instalar.sh | bash
+```
+
+Ele baixa a versão mais recente, confere, põe em Aplicativos e abre. Na tela que aparece, **clique em Permitir tudo**. Não pede senha.
+
+**Por que não é bloqueado:** o bloqueio vem de uma marca que o navegador põe no que você baixa, e o Terminal não põe. O app não foi verificado pela Apple; no lugar disso, [o instalador](instalar.sh) só aceita o pacote idêntico ao publicado aqui e com a assinatura do Paraquedas.
+
+### Prefere o botão de download?
+1. **Baixe** pelo botão no alto, abra o `.zip` e arraste o Paraquedas para Aplicativos.
+2. **Libere a primeira abertura.** O macOS deve bloquear. Vá em Ajustes do Sistema > Privacidade e Segurança e clique em **Abrir Mesmo Assim**.
 3. **Clique em Permitir tudo.** Na primeira abertura, uma tela pede tudo de uma vez, antes de começar a ouvir. Ela acha o Claude deste Mac, inclusive o que vem dentro do app, e diz o que falta se ele não estiver instalado ou sem login. O macOS pergunta uma por uma; Acessibilidade e Gravação de Tela você liga na lista dos Ajustes, e no fim ele pode pedir para reabrir.
 
 <p align="center"><img src="docs/imagens/preparo.png" width="380" alt="Tela da primeira abertura, com cada permissão, o motivo e o botão Permitir tudo"></p>
 
 Depois disso, é só falar: ele faz o que você pede, e **Esc** interrompe. Câmera, som do Mac e pastas são opcionais. Para rever depois: **Ajustes > Permissões**.
 
-**Vem da 0.23 ou de antes?** Baixe mais esta vez à mão: aquelas versões ainda não sabiam se atualizar.
+**Vem da 0.23 ou de antes?** Rode a linha acima ou baixe mais esta vez à mão: aquelas versões ainda não sabiam se atualizar.
 
 No Windows, os passos são outros e nada foi testado num PC: veja [Windows](docs/WINDOWS.md).
 

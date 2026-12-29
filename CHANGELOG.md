@@ -4,6 +4,9 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## Instalador, 29/12/2026
+- **Instala com uma linha no Terminal**, sem o bloqueio da primeira abertura. Confere o SHA-256 e a assinatura, não pede senha e, se algo falhar, mantém o app que já estava lá.
+
 ## 0.24
 - **Atualiza com um clique.** Quando sai versão nova, ele avisa e mostra **Atualizar**: baixa, confere, troca e reabre, sem pedir as permissões de novo. O aviso não aparece em reunião nem no meio de um pedido, e o item fica no menu até você atualizar.
 - **Só instala o que é do Paraquedas.** O pacote precisa vir deste repositório, bater com o SHA-256 publicado e ter a mesma assinatura do app.
