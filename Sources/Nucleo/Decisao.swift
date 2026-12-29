@@ -13,9 +13,9 @@ public struct Contexto: Encodable, Sendable {
 }
 
 public struct Decisao: Codable, Sendable, Equatable {
-    public var confianca: Int, acao: String, alvo: String, texto: String
-    public init(confianca: Int, acao: String, alvo: String = "", texto: String = "") {
-        self.confianca = confianca; self.acao = acao; self.alvo = alvo; self.texto = texto
+    public var confianca: Int, acao: String, alvo: String, texto: String, simples: Bool?
+    public init(confianca: Int, acao: String, alvo: String = "", texto: String = "", simples: Bool? = nil) {
+        self.simples = simples; self.confianca = confianca; self.acao = acao; self.alvo = alvo; self.texto = texto
     }
     /// Lê o primeiro objeto JSON da resposta; qualquer outra coisa é erro, nunca uma ação.
     public static func ler(_ s: String) -> Decisao? {
@@ -40,6 +40,9 @@ public enum Politica {
         if d.acao == "tecla" { return !teclaLivre(d.alvo) }
         return d.acao == "clicar" && textoPerigoso(d.alvo + " " + d.texto)
     }
+    /// O caminho rápido não usa a tela nem mais uma ida ao Claude.
+    public static func rapida(_ d: Decisao) -> Bool { d.simples == true && ["abrir_app", "fechar_app", "volume"].contains(d.acao) }
+    public static func ordemDeParar(_ s: String) -> Bool { ["para", "pare", "para tudo", "cancela", "cancelar", "para ai", "pode parar", "stop"].contains(normal(s)) }
     public static func julgar(_ d: Decisao) -> Veredito {
         if d.acao == "nenhuma" || d.confianca < limiarSugerir { return .ignorar }
         if d.confianca < limiarAgir { return .sugerir }

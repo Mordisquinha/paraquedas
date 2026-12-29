@@ -6,7 +6,9 @@ Assistente de voz para macOS, sem palavra de ativação. Usa o login local do Cl
     microfone (sem o som do próprio Mac) -> transcrição local -> Claude Sonnet -> agir | sugerir | ignorar
 
 - Abrir: `./empacotar.sh && open build/Piloto.app`. Começa em **Observar**: mostra o que faria, sem fazer.
-- Vai ao Claude: texto das falas captadas pelo microfone, nome do app em foco, se há reunião e há quantos segundos alguém falou. Áudio e imagem da tela não vão.
+- Vai ao Claude em qualquer modo: texto das falas captadas pelo microfone, nome do app em foco, se há reunião e há quantos segundos alguém falou. O áudio não vai.
+- Vai ao Claude só no modo **Agir**, durante um pedido: a imagem da janela em foco e a lista dos elementos dela. Campos de senha do macOS vão sem o conteúdo na lista.
+- Parar: diga "para", aperte Esc ou use o menu.
 - Confiança 70+: age. 50 a 69: pergunta num aviso. Enviar, apagar, publicar e pagar: só com clique.
 
 ## Medições (28/12/2026, falas escritas por IA)
@@ -15,13 +17,17 @@ Assistente de voz para macOS, sem palavra de ativação. Usa o login local do Cl
 | 1, limiar 80 fixado antes | tudo | 13/22 | 0/34 |
 | 2, limiar 70 fixado antes | nada | 25/27 | 5/55 |
 | 2, repetida após ver os erros | só que alguém falou | 27/27 | 1/55 |
+| 2, versão atual do detector | só que alguém falou | 23/27 (as outras 4 viram pergunta) | 0/55 |
 
-A última linha é otimista: o texto do detector mudou depois de ver os erros da prova 2, e o sinal da prova dizia se a fala do colega era pergunta. O app ainda não tem essa informação. Falta uma prova 3 inédita.
+As duas últimas linhas são otimistas: o texto do detector mudou depois de ver os erros da prova 2, e o sinal da prova dizia se a fala do colega era pergunta. O app ainda não tem essa informação. Falta uma prova 3 inédita.
+
+## Agente (ver, agir, conferir)
+Bancada própria, que registra o que foi clicado de fato: Sonnet 8/8 depois de corrigir 2 falhas vistas na primeira rodada (6/8). Primeira ação em 1,3 a 1,7 s; tarefa completa e conferida em 1,9 a 3,5 s. Haiku também 8/8, mas chegou a 10 turnos em algumas tarefas.
+Apps reais: busca no Dicionário e no Catálogo de Fontes funcionaram. São só 3 pedidos.
+Rodar: `.build/debug/piloto bancada sonnet`.
 
 ## Ainda não provado
-**Cancelamento de eco com voz humana:** no diagnóstico chegou som e nenhum texto, com o Mac tocando áudio. Pode ser o efeito esperado ou surdez. Usar o menu Testar microfone.
+O caminho completo no app: voz real, modo Agir e clique de confirmação. Reunião real. WhatsApp, navegador, Slack e outros apps do dia a dia. Consumo da cota e da memória.
 
-Microfone real, reunião real, sinal dos colegas, cancelamento de eco, cliques, digitação e rolagem em apps reais.
-
-## Não existe ainda
-Reconhecer a voz do dono (quem estiver na mesma sala é tratado como o dono), usar imagem da tela, volume, timers, janelas, buscas e perguntas sobre o Mac.
+## Decidido
+Sem reconhecimento da voz do dono: qualquer voz captada pelo microfone é tratada como a dele.

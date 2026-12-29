@@ -1,8 +1,8 @@
 import AppKit
 import Nucleo
 let args = CommandLine.arguments
-func recurso() -> String {
-    let u = Bundle.main.url(forResource: "decisor", withExtension: "md") ?? URL(fileURLWithPath: "Recursos/decisor.md")
+func recurso(_ nome: String = "decisor") -> String {
+    let u = Bundle.main.url(forResource: nome, withExtension: "md") ?? URL(fileURLWithPath: "Recursos/\(nome).md")
     return (try? String(contentsOf: u, encoding: .utf8)) ?? ""
 }
 if args.count > 1 {

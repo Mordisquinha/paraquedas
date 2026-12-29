@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Nucleo
 @MainActor enum Comandos {
     static func rodar(_ a: [String]) async throws {
@@ -15,6 +15,10 @@ import Nucleo
             await c.encerrar()
         case "fazer": print(try await Maos.fazer(Decisao(confianca: 100, acao: a[1], alvo: a.count > 2 ? a[2] : "")))
         case "diagnostico": await Diagnostico.rodar(a[1])
+        case "agente": // agente <bundle id> <pedido>; recusa toda confirmação
+            guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: a[1]).first else { print("app fechado"); return }
+            let r = try await Agente(prompt: recurso("agente")).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0); return false })
+            print(r.feito ? "feito" : "não feito", String(format: "1ª %.1fs total %.1fs turnos %d |", r.primeiraAcao ?? 0, r.total, r.turnos), r.texto)
         case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet")
         case "reuniao": print(Reuniao.emCurso())
         default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
@@ -33,6 +37,8 @@ import Nucleo
         ver(Politica.julgar(.init(confianca: 99, acao: "fechar_app", alvo: "todos os aplicativos")) != .agir, "pede confirmação: fechar tudo")
         for x in ["Página 2", "Anexar", "Posterior"] { ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) == .agir, "não pede confirmação à toa: \(x)") }
         for x in ["return", "cmd+return", "cmd+delete", "cmd+q", "cmd+w", "delete", "space"] { ver(!Politica.teclaLivre(x), "tecla pede confirmação: \(x)") }
+        ver(Politica.ordemDeParar("Para!") && !Politica.ordemDeParar("para o Bruno"), "entende ordem de parar")
+        ver(!Politica.rapida(.init(confianca: 99, acao: "abrir_app", alvo: "Notas", simples: false)), "pedido composto vai ao agente")
         ver(Politica.julgar(.init(confianca: 95, acao: "nenhuma")) == .ignorar, "nenhuma nunca age")
         ver(Maos.acharApp("calendario") != nil && Maos.acharApp("Calendário") != nil, "acha Calendário com e sem acento")
         ver(Maos.acharApp("notas") != nil, "acha Notas")

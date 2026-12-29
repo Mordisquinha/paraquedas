@@ -1,30 +1,40 @@
 import AppKit
 import AVFoundation
+import OSLog
 import Nucleo
+
+private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") // só números, nunca o que foi dito
 
 /// Barra de menus + aviso discreto. Começa em modo Observar: mostra o que faria, sem fazer.
 @MainActor final class Painel: NSObject, NSApplicationDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var ouvido = Ouvido()
-    private let outros = SinalDosOutros(), cerebro = Cerebro(prompt: recurso())
+    private let outros = SinalDosOutros(), cerebro = Cerebro(prompt: recurso()), agente = Agente(prompt: recurso("agente"))
+    private var tarefa: Task<Void, Never>?, resposta: CheckedContinuation<Bool, Never>?, anterior: (pedido: String, fim: String, em: Date)?
     private var historico: [(texto: String, em: Date)] = [], ultimaAcao: Date?, parcial = "", espera: Task<Void, Never>?, geracao = 0
     private var ouvindo = false, agir = UserDefaults.standard.bool(forKey: "agir"), pendente: Decisao?
     private var aviso: NSPanel!, rotulo = NSTextField(labelWithString: ""), botao = NSButton(title: "Fazer", target: nil, action: nil), sumir: Task<Void, Never>?
 
-    func applicationDidFinishLaunching(_ n: Notification) { montarAviso(); menu(); alternar() }
+    func applicationDidFinishLaunching(_ n: Notification) { montarAviso(); menu(); alternar()
+        NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
+    }
 
     private func menu() {
         item.button?.image = NSImage(systemSymbolName: ouvindo ? "ear.fill" : "ear.trianglebadge.exclamationmark", accessibilityDescription: ouvindo ? "Piloto ouvindo" : "Piloto parado")
         let m = NSMenu()
-        for (t, s) in [(ouvindo ? "Parar de ouvir" : "Ouvir", #selector(alternar)), (agir ? "Modo: Agir (mudar para Observar)" : "Modo: Observar (mudar para Agir)", #selector(trocarModo)), ("Testar microfone (20 s)", #selector(testar)), (semEco ? "Cancelar eco: ligado" : "Cancelar eco: desligado", #selector(trocarEco)), ("Sair", #selector(sair))] {
+        for (t, s) in [(ouvindo ? "Parar de ouvir" : "Ouvir", #selector(alternar)), (agir ? "Modo: Agir (mudar para Observar)" : "Modo: Observar (mudar para Agir)", #selector(trocarModo)), ("Testar microfone (20 s)", #selector(testar)), ("Ele se intrometeu (\(erros) até agora)", #selector(errou)), (semEco ? "Cancelar eco: ligado" : "Cancelar eco: desligado", #selector(trocarEco)), ("Sair", #selector(sair))] {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i) }
         item.menu = m
     }
     @objc private func trocarModo() {
         agir.toggle(); UserDefaults.standard.set(agir, forKey: "agir"); menu()
-        if agir { AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+        if agir { agente.aquecer(); CGRequestScreenCaptureAccess(); AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
     }
-    @objc private func sair() { outros.parar(); Task { await ouvido.parar(); await cerebro.encerrar(); NSApp.terminate(nil) } }
+    private var erros: Int { UserDefaults.standard.integer(forKey: "intromissoes") }
+    @objc private func errou() { UserDefaults.standard.set(erros + 1, forKey: "intromissoes"); diario.notice("intromissão marcada"); interromper(); menu() }
+    private func interromper() { guard tarefa != nil else { return }; tarefa?.cancel(); tarefa = nil; responder(false); mostrar("Parei") }
+    private func responder(_ v: Bool) { let r = resposta; resposta = nil; r?.resume(returning: v) }
+    @objc private func sair() { tarefa?.cancel(); agente.encerrar(); outros.parar(); Task { await ouvido.parar(); await cerebro.encerrar(); NSApp.terminate(nil) } }
     @objc private func alternar() {
         if ouvindo { ouvindo = false; espera?.cancel(); geracao += 1; outros.parar(); let o = ouvido; ouvido = Ouvido(); Task { await o.parar() }; menu(); return }
         Task {
@@ -62,6 +72,7 @@ import Nucleo
         let s = t.texto.trimmingCharacters(in: .whitespacesAndNewlines); guard !s.isEmpty, s != parcial else { return }
         parcial = s; geracao += 1; let g = geracao
         if testeAte != nil { espera?.cancel(); mostrar("Ouvi: \(s)", dura: 20); return }
+        if tarefa != nil, Politica.ordemDeParar(s) { espera?.cancel(); interromper(); return }
         espera?.cancel()
         espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 600)); if !Task.isCancelled, g == geracao { await decidir(s, g) } }
     }
@@ -79,21 +90,46 @@ import Nucleo
         let reuniao = Reuniao.emCurso()
         let c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: fala, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) })
         guard let d = try? await cerebro.decidir(c), g == geracao, ouvindo else { return }
-        NSLog("decisão %d em %.2fs", d.confianca, Date().timeIntervalSince(agora))
+        diario.notice("decisao confianca=\(d.confianca, privacy: .public) segundos=\(Date().timeIntervalSince(agora), privacy: .public) reuniao=\(reuniao, privacy: .public)")
         var v = Politica.julgar(d); if semSinal, reuniao, v == .agir { v = .sugerir }
         switch v {
         case .ignorar: return
-        case .agir where agir: await executar(d)
+        case .agir where agir: comecar(d, fala)
         case .agir: mostrar("Eu faria: \(resumo(d))")
-        case .sugerir: mostrar("É comigo? \(resumo(d))", d)
-        case .confirmar(let m): mostrar("\(m): \(resumo(d))", d)
+        case .sugerir: mostrar("É comigo? \(resumo(d))", d, fala)
+        case .confirmar(let m): mostrar("\(m): \(resumo(d))", d, fala)
         }
     }
     private func resumo(_ d: Decisao) -> String { [d.acao.replacingOccurrences(of: "_", with: " "), d.alvo, d.texto].filter { !$0.isEmpty }.joined(separator: " · ") }
-    private func executar(_ d: Decisao) async {
-        do { mostrar(try await Maos.fazer(d)); ultimaAcao = Date() } catch { mostrar(error.localizedDescription) }
+    /// Um pedido novo dirigido ao Piloto substitui o que estiver em andamento.
+    private func comecar(_ d: Decisao, _ fala: String) {
+        tarefa?.cancel(); responder(false)
+        tarefa = Task {
+            let t0 = Date(); var fim = ""
+            do {
+                if Politica.rapida(d) { fim = try await Maos.fazer(d) } else {
+                    var pedido = fala
+                    if let a = anterior, Date().timeIntervalSince(a.em) < 60 { pedido = "\(fala)\n(Pedido anterior, só para contexto: “\(a.pedido)”. Resultado: \(a.fim))" }
+                    let r = try await agente.cumprir(pedido, aviso: { self.mostrar($0.prefix(1).uppercased() + $0.dropFirst() + "…", dura: 15) }, confirmar: perguntar)
+                    fim = r.texto
+                    diario.notice("tarefa feito=\(r.feito, privacy: .public) turnos=\(r.turnos, privacy: .public) primeira=\(r.primeiraAcao ?? -1, privacy: .public) total=\(r.total, privacy: .public)")
+                }
+            } catch is CancellationError { return } catch { fim = error.localizedDescription }
+            guard !Task.isCancelled else { return }
+            diario.notice("fim em \(Date().timeIntervalSince(t0), privacy: .public)s")
+            anterior = (fala, fim, Date()); ultimaAcao = Date(); tarefa = nil; mostrar(fim, dura: 5)
+        }
     }
-    @objc private func confirmar() { guard let d = pendente else { return }; pendente = nil; Task { await executar(d) } }
+    private func perguntar(_ s: String) async -> Bool {
+        await withCheckedContinuation { c in
+            resposta = c; mostrar(s, dura: 12); botao.isHidden = false
+            Task { try? await Task.sleep(for: .seconds(12)); if resposta != nil { responder(false) } }
+        }
+    }
+    @objc private func confirmar() {
+        if resposta != nil { responder(true); return }
+        guard let d = pendente else { return }; let f = falaPendente; pendente = nil; comecar(d, f)
+    }
 
     private func montarAviso() {
         aviso = NSPanel(contentRect: .init(x: 0, y: 0, width: 420, height: 44), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
@@ -106,8 +142,9 @@ import Nucleo
         let p = NSStackView(views: [rotulo, botao]); p.edgeInsets = .init(top: 0, left: 18, bottom: 0, right: 12); p.frame = f.bounds; p.autoresizingMask = [.width, .height]
         f.addSubview(p); aviso.contentView = f
     }
-    private func mostrar(_ s: String, _ d: Decisao? = nil, dura: Double? = nil) {
-        pendente = d; rotulo.stringValue = s; botao.isHidden = d == nil
+    private var falaPendente = ""
+    private func mostrar(_ s: String, _ d: Decisao? = nil, _ fala: String = "", dura: Double? = nil) {
+        pendente = d; falaPendente = fala; rotulo.stringValue = s; botao.isHidden = d == nil
         if let t = NSScreen.main?.visibleFrame { aviso.setFrameOrigin(.init(x: t.midX - 210, y: t.minY + 24)) }
         aviso.orderFrontRegardless(); sumir?.cancel()
         sumir = Task { try? await Task.sleep(for: .seconds(dura ?? (d == nil ? 3 : 7))); if !Task.isCancelled { aviso.orderOut(nil); pendente = nil } }

@@ -3,7 +3,7 @@
 set -e
 cd "${0:A:h}"; swift build -c release 2>&1 | tail -1
 A=build/Piloto.app/Contents; rm -rf build/Piloto.app; mkdir -p $A/MacOS $A/Resources
-cp .build/release/piloto $A/MacOS/Piloto; cp Recursos/decisor.md $A/Resources/
+cp .build/release/piloto $A/MacOS/Piloto; cp Recursos/*.md $A/Resources/
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.piloto.macos</string><key>CFBundleName</key><string>Piloto</string>
