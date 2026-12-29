@@ -144,3 +144,6 @@ Na escolha da tarefa certa, 24 de 24. "Desfaz isso", repetido: 8 de 12 na versã
 
 ## Atalho da escuta
 Cinco religadas no app aberto, com a tecla apertada por programa: 0,19 a 0,21 s até o primeiro som chegar. Ao abrir o app, 0,74 s. Apertar de novo enquanto o microfone abre deixa a escuta desligada.
+
+## Chat ao vivo
+O Controle Remoto entrou em 1,3 s nas duas tentativas medidas, e o chat apareceu na lista do Claude enquanto a tarefa trabalhava. Retomar a conversa devolveu o mesmo endereço. Com o programa que a iniciou encerrado no meio, a tarefa foi até o fim. Tarefas inteiras: 17 s com dois subagentes e chat ao vivo; 6 s com a chave desligada, num pedido menor.

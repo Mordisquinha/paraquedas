@@ -33,7 +33,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         Maos.aoClicar = { [weak self] in self?.visor.atravessar($0); self?.cartoes.atravessar($0) }
         cartoes.aoParar = { [weak self] in self?.encerrarFundo($0) }; cartoes.aoVer = { [weak self] id in guard let self, let c = cartoes.e.v.first(where: { $0.id == id })?.item.chat, let t = projetos.tarefas.first(where: { $0.id == c }) else { return }; verResultado(t) }; cartoes.aoChat = { [weak self] in self?.irAoChat($0) }
         agente.aoMirar = { [weak self] ds, fica in self?.marcar(); self?.anel.marcar(ds, fica: fica) }
-        agente.projetos = projetos; Task { await projetos.atualizar() }
+        agente.projetos = projetos; projetos.aoVivo = { UserDefaults.standard.bool(forKey: "chatAoVivo") }; projetos.aoMudar = { [weak self] in guard let self else { return }; cartoes.e.vivos = Set(projetos.tarefas.filter { $0.remoto != nil }.map(\.id)) }; projetos.aoMudar(); Task { await projetos.atualizar() }
         agente.aoMostrarChat = { [weak self] t in Task { await self?.mostrarChat(t) } }; agente.aoVer = { [weak self] in self?.verResultado($0) }
         agente.gatilhos = gatilhos; gatilhos.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu(); self?.ouvirSons() } }
         agente.fundo = fundo; agente.vez = { [weak self] em in try await self?.darVez(em) ?? false }; agente.folga = passoAPasso ? 0.8 : 0
@@ -123,15 +123,16 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
 
     /// Cada tarefa é um chat do Claude Code. O app do Claude só importa um chat parado e se põe na frente ao receber o link:
-    /// por isso o chat só abre quando você pede. Enquanto a tarefa anda, quem mostra é o cartão.
+    /// por isso o chat só abre quando você pede. Com o chat ao vivo ligado, ele já está na lista do Claude durante o trabalho.
     private static let claude = "com.anthropic.claudefordesktop"
     private func mostrarChat(_ x: Tarefa) async {
         if roteiro != nil { print("   [chat] \(x.nome)"); return }
-        if x.estado == .andando, x.mostrado != true { cartoes.abrir(chat: x.id); return }
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.claude), let u = Projetos.link(x.id, mostrado: x.mostrado == true) else { diario.notice("sem o app do Claude"); return }
+        let vivo = Projetos.linkVivo(x.remoto)
+        if vivo == nil, x.estado == .andando, x.mostrado != true { cartoes.abrir(chat: x.id); return }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.claude), let u = vivo ?? Projetos.link(x.id, mostrado: x.mostrado == true) else { diario.notice("sem o app do Claude"); return }
         let c = NSWorkspace.OpenConfiguration(); c.activates = true
         guard (try? await NSWorkspace.shared.open([u], withApplicationAt: app, configuration: c)) != nil else { diario.error("não abriu o chat"); return }
-        projetos.foiMostrada(x.id); diario.notice("abriu chat")
+        if vivo == nil { projetos.foiMostrada(x.id) }; diario.notice("abriu chat")
     }
     /// Abre o que a tarefa deixou pronto. Só chega aqui por um clique ou por um pedido seu.
     private func verResultado(_ t: Tarefa) {
@@ -187,9 +188,9 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private let janelaAjustes = JanelaAjustes()
     @objc private func abrirAjustes() { recado = nil; janelaAjustes.abrir(ajustes()) }
     private func ajustes() -> Ajustes {
-        Ajustes(versao: Self.versao, agir: agir, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, rapida: modeloAgente() == .rapido, eco: semEco, erros: erros, falta: falta, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
+        Ajustes(versao: Self.versao, agir: agir, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, rapida: modeloAgente() == .rapido, eco: semEco, vivo: UserDefaults.standard.bool(forKey: "chatAoVivo"), erros: erros, falta: falta, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
                 fazer: { [weak self] a in guard let self else { return nil }
-                    switch a { case .agir: trocarModo(); case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .rapida: trocarInteligencia(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho() }
+                    switch a { case .agir: trocarModo(); case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .rapida: trocarInteligencia(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
                     return ajustes() })
     }
     @objc private func trocarModo() {

@@ -4,8 +4,8 @@ import Nucleo
 
 /// O que se escolhe uma vez e se esquece. Fica fora do menu para o menu ficar curto.
 @MainActor struct Ajustes {
-    enum Acao { case agir, voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir, atalho }
-    var versao: String, agir: Bool, voz: Bool, gravar: Bool, passo: Bool, rapida: Bool, eco: Bool, erros: Int, falta: String?
+    enum Acao { case agir, voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir, atalho, vivo }
+    var versao: String, agir: Bool, voz: Bool, gravar: Bool, passo: Bool, rapida: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
     /// O que o botão do atalho mostra, e a explicação embaixo.
     var atalho = Tecla.ouvir.texto, gravando = false, recado: String?
     /// Faz a mudança e devolve como ficou.
@@ -26,6 +26,7 @@ struct VistaAjustes: View {
                 chave("Responder em voz alta", "Em reunião a resposta fica só na tela.", a.voz, .voz); risco
                 chave("Ir passo a passo", "Mais devagar, para você acompanhar.", a.passo, .passo); risco
                 chave("Pensar menos e responder antes", "Usa o Sonnet no lugar do Opus.", a.rapida, .rapida); risco
+                chave("Mostrar o chat das tarefas no Claude", "Aparece ao vivo. A conversa fica também na sua conta do claude.ai.", a.vivo, .vivo); risco
                 acao("Suas instruções", "Preferências que valem para todo pedido.", "Escrever…", .instrucoes)
             }
             grupo("Microfone e Histórico") {

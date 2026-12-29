@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Um trabalho pedido por voz. Cada um é um chat próprio no Claude Code, e voltar a ele é voltar ao mesmo chat.
 public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
@@ -9,6 +10,8 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     public var numero: Int, nome: String, pasta: String, pedido: String, resultado: String, usada: Date, estado: Estado, pid: Int32?
     /// O app do Claude já tem este chat na lista.
     public var mostrado: Bool?
+    /// O endereço do chat ao vivo no Claude, quando o Controle Remoto entrou.
+    public var remoto: String?
     /// O documento ou endereço que ela deixou pronto.
     public var ver: String?
     public var paraVer: (url: URL, app: String?)? { (ver ?? (estado == .pronta ? ParaVer.adivinhar(pasta) : nil)).flatMap { ParaVer.abrir($0, pasta: pasta) } }
@@ -21,6 +24,8 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     public private(set) var itens: [Projeto] = []
     public private(set) var tarefas: [Tarefa] = []
     public var aoMudar: () -> Void = {}
+    /// Publicar o chat das tarefas na conta do dono, para ele acompanhar no Claude enquanto trabalham.
+    public var aoVivo: () -> Bool = { false }
     private var ocupados: Set<String> = []
     private let arquivo: URL, raiz: URL, casa: String
     /// `raiz`: onde o Claude Code guarda as conversas. `casa`: a pasta do dono.
@@ -166,12 +171,13 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
             var atual = t, extra = comeco
             while true {
                 try Task.checkCancellation()
-                let c = try Codigo(pasta: t.pasta, regras: regras, extra: extra); atual.pid = c.pid; atual.estado = .andando; atual.usada = Date(); gravar(atual)
+                let c = try Codigo(pasta: t.pasta, regras: regras, extra: extra, aoVivo: aoVivo() ? atual.nome : nil), id = atual.id; atual.pid = c.pid; atual.estado = .andando; atual.usada = Date(); gravar(atual)
                 do {
+                    c.aoEntrar = { [weak self] u in guard let self, var x = tarefas.first(where: { $0.id == id }), x.remoto != u else { return }; x.remoto = u; gravar(x) }
                     let r = try await withTaskCancellationHandler { try await c.fazer(fala, limite: 3600, avisar) } onCancel: { c.matar() }
                     try Task.checkCancellation(); let fim = concluir(atual.id, r.texto); await atualizar(); return fim
                 } catch Codigo.Falha.semSessao where !Task.isCancelled && extra.contains("--resume") { // a conversa antiga foi apagada: a tarefa ganha outro chat
-                    tarefas.removeAll { $0.id == atual.id }; atual.mostrado = nil; atual.id = UUID().uuidString.lowercased(); extra = ["--session-id", atual.id, "--name", atual.nome]
+                    tarefas.removeAll { $0.id == atual.id }; atual.mostrado = nil; atual.remoto = nil; atual.id = UUID().uuidString.lowercased(); extra = ["--session-id", atual.id, "--name", atual.nome]
                 } catch { terminar(atual.id, "", Task.isCancelled ? .parada : .falhou); throw error }
             }
         } catch { if tarefas.first(where: { $0.id == t.id })?.estado == .andando { terminar(t.id, "", Task.isCancelled ? .parada : .falhou) }; throw error }
@@ -190,6 +196,8 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     }
     /// O chat no app do Claude: a primeira vez importa; depois só mostra. O número é validado antes de virar link.
     nonisolated public static func link(_ id: String, mostrado: Bool = false) -> URL? { UUID(uuidString: id).flatMap { URL(string: (mostrado ? "claude://claude.ai/epitaxy/local_" : "claude://resume?session=") + $0.uuidString.lowercased()) } }
+    /// O chat ao vivo, dentro do app do Claude. O endereço vem de fora: só passa no formato exato.
+    nonisolated public static func linkVivo(_ s: String?) -> URL? { s.flatMap { $0.range(of: #"^https://claude\.ai/code/session_[A-Za-z0-9]{8,64}$"#, options: .regularExpression) == nil ? nil : URL(string: $0.replacingOccurrences(of: "https://", with: "claude://")) } }
     /// O app fechou com um trabalho andando. O Claude Code segue sozinho: espera ele acabar e conta o que deu.
     public func reencontrar(_ fundo: Fundo) {
         for t in tarefas where t.estado == .andando {
@@ -261,11 +269,15 @@ final class Codigo: @unchecked Sendable {
     enum Falha: Error { case semSessao }
     private let p = Process(), entrada = Pipe(), saida = Pipe()
     var pid: Int32 { p.processIdentifier }
-    init(pasta: String, regras: String, extra: [String]) throws {
+    /// Nome do chat ao vivo; nil deixa a conversa só neste Mac.
+    private let aoVivo: String?
+    var aoEntrar: @MainActor (String) -> Void = { _ in }
+    init(pasta: String, regras: String, extra: [String], aoVivo: String? = nil) throws {
+        self.aoVivo = aoVivo
         guard let bin = Cerebro.claude else { throw Cerebro.Erro.semClaude }
         // "auto": executa sozinho e barra o que é destrutivo ou sai do pedido.
         p.executableURL = URL(fileURLWithPath: bin); p.currentDirectoryURL = URL(fileURLWithPath: pasta)
-        p.arguments = ["-p", "--permission-mode", "auto", "--input-format", "text", "--output-format", "stream-json", "--verbose", "--append-system-prompt", regras] + extra
+        p.arguments = ["-p", "--permission-mode", "auto", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--append-system-prompt", regras] + extra
         p.environment = Self.ambiente(); p.standardInput = entrada; p.standardOutput = saida; p.standardError = FileHandle.nullDevice; try p.run()
     }
     /// Um app aberto pelo Finder não herda o PATH do terminal: sem isto faltariam git, node, gh.
@@ -274,11 +286,16 @@ final class Codigo: @unchecked Sendable {
         let casa = NSHomeDirectory(); e["PATH"] = ["\(casa)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", e["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"].joined(separator: ":"); return e
     }
     func fazer(_ pedido: String, limite: Double, _ avisar: @escaping @MainActor (Andamento) -> Void) async throws -> (texto: String, sessao: String) {
-        try entrada.fileHandleForWriting.write(contentsOf: Data(pedido.utf8)); try entrada.fileHandleForWriting.close()
+        // O Controle Remoto entra antes do pedido, para o chat já nascer com ele. Se for recusado, a tarefa segue do mesmo jeito.
+        if let aoVivo { try mandar(["type": "control_request", "request_id": "vivo", "request": ["subtype": "remote_control", "enabled": true, "name": aoVivo, "keep_session_on_exit": true] as [String: Any]]) }
+        try mandar(["type": "user", "message": ["role": "user", "content": pedido]]); if aoVivo == nil { try entrada.fileHandleForWriting.close() }
         let vigia = Task { try await Task.sleep(for: .seconds(limite)); self.matar() }; defer { vigia.cancel(); matar() }
         var viu = false, correndo: Set<String> = [], dividiu = false, ultimo: (texto: String, sessao: String)?, quieto: Task<Void, Error>?; defer { quieto?.cancel() }
         for try await l in saida.fileHandleForReading.bytes.lines {
             guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any] else { continue }
+            if o["type"] as? String == "control_response", let r = o["response"] as? [String: Any] {
+                if let u = (r["response"] as? [String: Any])?["session_url"] as? String, Projetos.linkVivo(u) != nil { await aoEntrar(u) } else { Self.diario.error("chat ao vivo recusado: \(r["error"] as? String ?? "sem endereço", privacy: .public)") }; continue
+            }
             if o["type"] as? String == "assistant", let c = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] {
                 viu = viu || !c.isEmpty
             }
@@ -288,15 +305,19 @@ final class Codigo: @unchecked Sendable {
             if ultimo != nil, dividiu, correndo.isEmpty { quieto = Task { try await Task.sleep(for: .seconds(15)); self.matar() } }
             guard o["type"] as? String == "result" else { continue }
             guard let s = o["session_id"] as? String, let r = o["result"] as? String, o["is_error"] as? Bool != true else { if !viu { throw Falha.semSessao }; throw Cerebro.Erro.respostaInvalida }
-            ultimo = (r.trimmingCharacters(in: .whitespacesAndNewlines), s); if !dividiu { return ultimo! }
+            ultimo = (r.trimmingCharacters(in: .whitespacesAndNewlines), s); if aoVivo != nil { try? entrada.fileHandleForWriting.close() }; if !dividiu { await despedir(); return ultimo! }
             if correndo.isEmpty { quieto?.cancel(); quieto = Task { try await Task.sleep(for: .seconds(15)); self.matar() } }
         }
-        if let ultimo, !Task.isCancelled { return ultimo }
+        if let ultimo, !Task.isCancelled { await despedir(); return ultimo }
         try Task.checkCancellation(); if !viu { throw Falha.semSessao }; throw Cerebro.Erro.tempoEsgotado
     }
     static func dizer(_ n: String, _ i: [String: Any]) -> String {
         let f = ((i["file_path"] as? String ?? "") as NSString).lastPathComponent
         switch n { case "Edit", "Write", "NotebookEdit": return "Mudando \(f)"; case "Read": return "Lendo \(f)"; case "Bash": return (i["description"] as? String).map { "Comando: \($0.prefix(60))" } ?? "Rodando um comando"; case "Grep", "Glob": return "Procurando no projeto"; case "WebSearch", "WebFetch": return "Pesquisando"; case "Agent", "Task": return "Dividindo o trabalho em paralelo"; default: return "Trabalhando" }
     }
+    private static let diario = Logger(subsystem: "local.piloto.macos", category: "uso")
+    private func mandar(_ o: [String: Any]) throws { try entrada.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: o) + Data([10])) }
+    /// Dá até 5 s para a última resposta chegar ao chat ao vivo antes de encerrar.
+    private func despedir() async { guard aoVivo != nil else { return }; for _ in 0..<50 where p.isRunning { try? await Task.sleep(for: .milliseconds(100)) } }
     func matar() { if p.isRunning { p.terminate() } }
 }

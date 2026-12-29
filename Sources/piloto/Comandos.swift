@@ -59,6 +59,7 @@ import Nucleo
             try NSBitmapImageRep(cgImage: r.cgImage!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
         case "simultaneos": // <casa de teste> <pasta das fotos> <pedido>...: trabalhos de verdade ao mesmo tempo, com foto dos cartões a cada mudança de etapa
             let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: NSHomeDirectory() + "/.claude/projects"), casa: a[1]), f = Fundo(prompt: promptPesquisa, modelo: modeloAgente), c = Cartoes(), t0 = Date(); var visto = "", n = 0
+            p.aoVivo = { ProcessInfo.processInfo.environment["PILOTO_VIVO"] != nil }
             f.aoMudar = { c.atualizar(f.itens) }; f.aoTerminar = { c.terminou($0, $1, $2); print(String(format: "%.0fs", Date().timeIntervalSince(t0)), $0.titulo, $2 ? "ok" : "FALHOU", $1) }
             if a.count > 3 { try p.ensaiar(Array(a.dropFirst(3)), f) } else { p.reencontrar(f) } // sem pedidos: retoma o que ficou andando, como o app ao reabrir
             while !f.itens.isEmpty { try await Task.sleep(for: .milliseconds(300))
@@ -72,7 +73,7 @@ import Nucleo
             }
         case "exportar": let m = Memoria(arquivoHistorico), d = Diario(pastaDiario); try Exportar.zip(JanelaHistorico.pacote(JanelaHistorico.dias(m, d), m, d), pasta: d.pasta, para: URL(fileURLWithPath: a[1]))
         case "projeto": // <casa de teste> <fazer|criar|retomar> <alvo> <pedido>...: trabalha de verdade, mas só dentro dessa pasta
-            let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: a[1] + "/registros"), casa: a[1]); await p.atualizar(); print("projetos:", p.itens.map(\.nome))
+            let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: a[1] + "/registros"), casa: a[1]); await p.atualizar(); print("projetos:", p.itens.map(\.nome)); p.aoVivo = { ProcessInfo.processInfo.environment["PILOTO_VIVO"] != nil }
             for x in a.dropFirst(4) { let t = Date(); do { print("»", x); let r = try await p.ensaio(a[3], a[2], x) { print("   ", $0) }; print(String(format: "%.0fs", Date().timeIntervalSince(t)), r) } catch { print("FALHOU", error.localizedDescription) } }
         case "voz": // <texto> [volume 0 a 1] [calar depois de n segundos]
             func memoria() -> Int { var i = mach_task_basic_info(), n = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / 4); _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &n) } }; return Int(i.resident_size) / 1_048_576 }
@@ -211,7 +212,7 @@ import Nucleo
             let q = novo(); ver(!q.recusa("loja", "fazer", dito: "muda a cor do botão da loja") && !q.recusa("blog", "fazer", dito: "corrige o blog"), "aceita tarefa em projeto conhecido")
             let g = novo().tarefas; ver(g.count == 2 && g[0].id != g[1].id && UUID(uuidString: g[0].id) != nil && g.map(\.numero) == [1, 2] && g.allSatisfy { $0.estado == .andando }, "cada tarefa tem um chat próprio, gravado antes de começar")
             ver(!q.recusa("1", "voltar", dito: "mais escuro") && q.tarefas.count == 2 && q.tarefas[0].id == g[0].id, "voltar à tarefa não abre outro chat"); ver(q.recusa("9", "voltar", dito: "muda a cor"), "recusa tarefa que não existe")
-            ver(q.resumoTarefas.contains("tarefa 2") && Projetos.link(g[0].id)?.absoluteString == "claude://resume?session=\(g[0].id)" && Projetos.link("x&y=1") == nil, "leva a lista de tarefas e só abre link de chat válido")
+            ver(q.resumoTarefas.contains("tarefa 2") && Projetos.link(g[0].id)?.absoluteString == "claude://resume?session=\(g[0].id)" && Projetos.link("x&y=1") == nil && Projetos.linkVivo("https://claude.ai/code/session_01AbCdEfGh")?.absoluteString == "claude://claude.ai/code/session_01AbCdEfGh" && ["https://claude.ai.x.com/code/session_01AbCdEfGh", "https://claude.ai/code/session_01AbCdEfGh?a=1", "file:///etc", ""].allSatisfy { Projetos.linkVivo($0) == nil }, "leva a lista de tarefas e só abre link de chat válido")
             func fala(_ n: String, _ fim: String) { try? "{\"type\":\"user\",\"cwd\":\"\(c)/Trabalho/blog\"}\n\(fim)\n{\"type\":\"last-prompt\"}\n".write(toFile: c + "/registros/b/\(n).jsonl", atomically: true, encoding: .utf8) }
             fala(g[0].id, #"{"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Ficou pronto."}]}}"#); fala(g[1].id, #"{"type":"assistant","message":{"stop_reason":"tool_use","content":[]}}"#)
             ver(q.desfecho(g[0].id) == "Ficou pronto." && q.desfecho(g[1].id) == nil, "sabe se o chat terminou enquanto o app estava fechado")

@@ -4,6 +4,12 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.21
+- **O chat da tarefa aparece ao vivo no Claude**, na lista do Claude Code, com o pedido, os passos e a resposta. Quando você volta à tarefa, ela continua no mesmo chat.
+- O botão **Ver chat** do cartão funciona também durante o trabalho.
+- Vem desligado. Ligue em **Ajustes, Mostrar o chat das tarefas no Claude**. Usa o Controle Remoto do Claude Code: a conversa fica também na sua conta do claude.ai, e quem entrar nela pode mandar comandos para a tarefa enquanto ela trabalha.
+- Se o Controle Remoto não estiver disponível, a tarefa segue normalmente, sem o chat ao vivo.
+
 ## 0.20
 - **⌃⌥P liga e desliga a escuta**, em qualquer app. Desligar fecha o microfone; o que já está em andamento continua.
 - Um som que sobe avisa que ligou, e outro que desce avisa que desligou. O de ligar só toca quando o microfone já está ouvindo.

@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.20 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.21 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.2/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.2 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -40,7 +40,7 @@ Cada trabalho em segundo plano tem um cartão na lateral da tela. Clique nele pa
 Ele começa no modo **Observar**: diz o que faria, sem fazer. Para ele agir, ligue "Fazer o que você pede" em Ajustes, no paraquedas da barra de menus.
 
 ## O que sai do Mac
-O áudio não sai. **O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e a foto da câmera quando você mostra algo. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
+O áudio não sai. **O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e a foto da câmera quando você mostra algo. Se você ligar **Mostrar o chat das tarefas no Claude**, a conversa de cada tarefa fica também na sua conta do claude.ai. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
 
 ## Cada dia fica guardado, e sai quando você quiser
 O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas que ele viu e as fotos da câmera. Tem busca em todos os dias e exporta um dia ou tudo num `.zip` com uma página que abre em qualquer navegador. Para guardar só os pedidos, desligue **Gravar tudo**.

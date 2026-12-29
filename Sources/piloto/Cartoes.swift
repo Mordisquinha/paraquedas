@@ -10,6 +10,8 @@ struct Cartao: Identifiable { var item: Fundo.Item, fim: (texto: String, bem: Bo
 @MainActor final class EstadoCartoes: ObservableObject {
     @Published var v: [Cartao] = []
     @Published var aberto: UUID?
+    /// Tarefas com chat ao vivo no Claude: o botão "Ver chat" vale durante o trabalho.
+    @Published var vivos: Set<String> = []
     /// Minimizado: só os anéis, encostados no canto de baixo. Fica assim até você clicar, mesmo com tarefa nova.
     @Published var noCanto = UserDefaults.standard.bool(forKey: "cartoesNoCanto") { didSet { UserDefaults.standard.set(noCanto, forKey: "cartoesNoCanto") } }
     static let maximo = 5
@@ -139,7 +141,7 @@ struct VistaCartoes: View {
                     .padding(.top, i.plano.isEmpty ? 0 : 4)
             }
             HStack(spacing: 8) {
-                if c.fim != nil, let id = i.chat { botao("Ver chat") { chat(id) } }
+                if let id = i.chat, c.fim != nil || e.vivos.contains(id) { botao("Ver chat") { chat(id) } }
                 if c.fim == nil { botao("Parar") { parar(c.id) } }
             }.padding(.top, 4)
         }.frame(maxWidth: .infinity, alignment: .leading)
