@@ -1,5 +1,9 @@
 # Versões
 
+## Windows 0.1, experimental
+- Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
+- Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
+
 ## 0.16
 - Trabalha nos seus projetos: cria, altera, corrige, testa e explica, pelo Claude Code deste Mac, com as instruções e conversas de cada projeto.
 - Roda em segundo plano, mostra a etapa no menu e avisa por voz quando termina. "Como está indo?" responde na hora.

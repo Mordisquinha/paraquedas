@@ -2,6 +2,8 @@
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
 <p align="center">Versão 0.16 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.1/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
+<p align="center">Windows 0.1 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
 O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o login do Claude Code que já está no computador.
 
@@ -57,6 +59,7 @@ O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas qu
 |---|---|
 | [Arquitetura](docs/ARQUITETURA.md) | Como funciona, em versão simples e técnica |
 | [Privacidade](docs/PRIVACIDADE.md) | O que sai do Mac, o que fica e o que ele pergunta antes |
+| [Windows](docs/WINDOWS.md) | O que a versão experimental faz, o que falta e como instalar |
 | [Medições](docs/MEDICOES.md) | O que foi testado e com que resultado |
 | [Skydive](docs/SKYDIVE.md) | O que o app da OpenAI faz e este não, e vice-versa |
 | [Desenvolvimento](docs/DESENVOLVIMENTO.md) | Montar, testar e publicar |

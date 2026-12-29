@@ -31,6 +31,12 @@ public static class Program
         app.DispatcherUnhandledException += (_, e) => { Diario.Anotar("interface: " + e.Exception); e.Handled = true; };
         app.Dispatcher.InvokeAsync(async () =>
         {
+            if (new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll" }.FirstOrDefault(d => !System.Runtime.InteropServices.NativeLibrary.TryLoad(d, out _)) is { } falta)
+            {
+                Diario.Anotar("falta " + falta); if (MessageBox.Show("Falta neste PC o Visual C++ Redistributable x64, da Microsoft. A escuta não funciona sem ele.\n\nAbrir a página da Microsoft para baixar? Depois de instalar, abra o Paraquedas de novo.", "Paraquedas", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                    Process.Start(new ProcessStartInfo("https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist") { UseShellExecute = true })?.Dispose();
+                app.Shutdown(); return;
+            }
             if (!File.Exists(Dados.Arquivo("aceito"))) { if (!BoasVindas.Aceitou()) { app.Shutdown(); return; } File.WriteAllText(Dados.Arquivo("aceito"), DateTime.Now.ToString("s")); }
             var p = new Painel(); try { await p.Ligar(); } catch (Exception e) { Diario.Anotar("início: " + e); MessageBox.Show(e is Aviso ? e.Message : "Não consegui ligar a escuta. O motivo está em paraquedas.log, na pasta de dados.\n\n" + e.Message, "Paraquedas"); p.Sair(); }
         });

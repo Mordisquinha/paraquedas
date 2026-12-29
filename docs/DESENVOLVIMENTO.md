@@ -16,6 +16,9 @@ Por dentro, o processo ainda se chama `Piloto` e o identificador é `local.pilot
 ## A voz
 `./baixar-voz.sh` baixa a voz Santa (312 MB) para `Modelos/voz` e confere cada arquivo. Ela não fica no git. Sem ela o app funciona, com a voz do macOS. Para ouvir: `.build/debug/piloto voz "texto" 0.5`.
 
+## A versão de Windows
+`windows/testar.sh` roda neste Mac as regras e, com `claude` no fim, os prompts com o Claude real. `windows/empacotar.sh` monta o zip em `build/windows`. Precisa do kit .NET 9, em `build/dotnet` ou no `PATH`. Num PC, `Paraquedas.exe autoteste`, `ouvir <arquivo.wav>` e `pc <pasta>` testam o resto e escrevem o resultado no arquivo indicado em `PARAQUEDAS_SAIDA`. **`pc` fecha todos os Blocos de Notas abertos** e, com o Claude real, usa o mouse e o teclado.
+
 ## Testar
 | Comando | O que prova |
 |---|---|

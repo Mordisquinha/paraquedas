@@ -1,9 +1,20 @@
-PARAQUEDAS PARA WINDOWS (versão experimental 0.1)
+﻿PARAQUEDAS PARA WINDOWS 0.1 (EXPERIMENTAL, NUNCA TESTADO NUM WINDOWS)
+
+O app foi montado num Mac. As regras de segurança e o entendimento dos pedidos
+passaram em testes. Ouvir, falar, ler a tela, clicar e digitar nunca foram testados.
+Use primeiro num PC sem nada importante aberto.
 
 1. Extraia o zip inteiro para uma pasta sua. Não abra de dentro do zip.
 2. Tenha o Claude Code para Windows instalado e com login feito.
-3. Abra Paraquedas.exe. O Windows pode avisar que o app não é reconhecido, porque ele não tem assinatura digital: "Mais informações" e "Executar assim mesmo".
-4. Leia o aviso e ligue o microfone. O ícone fica perto do relógio.
+3. Tenha o Visual C++ Redistributable x64, da Microsoft. Muitos PCs já têm; se faltar,
+   o Paraquedas avisa e abre a página: https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist
+4. Abra Paraquedas.exe. O Windows pode avisar que o app não é reconhecido, porque ele
+   não tem assinatura digital: "Mais informações" e "Executar assim mesmo".
+5. Leia o aviso e ligue o microfone. O ícone fica perto do relógio.
 
-Esc interrompe o que ele estiver fazendo. Para sair, clique com o botão direito no ícone.
-Seus dados ficam em %LOCALAPPDATA%\Paraquedas. Para remover tudo, apague essa pasta e a pasta do app.
+Ele começa no modo Observar: diz quando entendeu, sem mexer em nada. Para ele fazer o
+que você pede, clique com o botão direito no ícone e escolha Agir.
+
+Esc interrompe o que ele estiver fazendo. Para sair, use o botão direito no ícone.
+Seus dados ficam em %LOCALAPPDATA%\Paraquedas. Se algo falhar, o motivo está em
+paraquedas.log, nessa pasta. Para remover tudo, apague essa pasta e a pasta do app.
