@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 arq,modelo=sys.argv[1],sys.argv[2]; SYS=subprocess.run(['.build/debug/piloto','prompt'],capture_output=True,text=True,check=True).stdout
 CMD=['claude','-p','--model',modelo,'--effort','low','--input-format','stream-json','--output-format','stream-json','--verbose','--tools','','--strict-mcp-config','--setting-sources','','--disable-slash-commands','--no-session-persistence','--system-prompt',SYS]
 def um(c):
-    ent={k:c[k] for k in('reuniao','app','historico','fala','desde_acao_s')}
+    ent={k:c[k] for k in('reuniao','app','historico','fala','desde_acao_s','ultimas_acoes') if k in c}
     t=time.time()
     try:
         r=subprocess.run(CMD,input=json.dumps({'type':'user','message':{'role':'user','content':json.dumps(ent,ensure_ascii=False)}})+'\n',capture_output=True,text=True,timeout=40)

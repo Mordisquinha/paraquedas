@@ -22,6 +22,8 @@ import Nucleo
         case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet", a.count > 2 ? a[2] : "", a.count > 3 ? Int(a[3]) ?? 1 : 1) // modelo, trecho do pedido, repetições
         case "icone": try Marca.gerar(a[1])
         case "visor": try Visor.retratos(a[1])
+        case "contexto": print(Memoria(arquivoHistorico).contexto(a[1]))
+        case "historico": try JanelaHistorico.retrato(Memoria(arquivoHistorico), a[1])
         case "prompt": print(promptDecisor())
         case "apps": // só mostra o que escolheria; não abre nada
             let c = Cerebro(prompt: promptDecisor()); await c.aquecer(); try await Task.sleep(for: .seconds(1))
@@ -69,6 +71,23 @@ import Nucleo
         ver(!Politica.rapida(.init(confianca: 99, acao: "abrir_app", alvo: "Notas", simples: false)), "pedido composto vai ao agente")
         ver(Politica.julgar(.init(confianca: 95, acao: "nenhuma")) == .ignorar, "nenhuma nunca age")
         ver(Maos.acharApp("calendario") != nil && Maos.acharApp("Calendário") != nil, "acha Calendário com e sem acento")
+        let arq = FileManager.default.temporaryDirectory.appendingPathComponent("auto-\(UUID().uuidString).jsonl"), agora = Date()
+        do {
+            let m = Memoria(arq)
+            m.guardar(Registro(em: agora.addingTimeInterval(-86400), pedido: "abre a planilha de orçamento", resultado: "Abri", feito: true, app: "Numbers"))
+            for i in 0..<20 { m.guardar(Registro(em: agora.addingTimeInterval(Double(i) * 10 - 400), pedido: "pedido número \(i)", resultado: "linha um\nlinha dois", feito: i != 19)) }
+            let n = Memoria(arq), perm = (try? FileManager.default.attributesOfItem(atPath: arq.path))?[.posixPermissions] as? Int
+            ver(n.registros.count == 21 && n.registros.last?.feito == false, "histórico volta depois de reabrir")
+            ver(perm == 0o600, "histórico só o dono lê")
+            ver(n.contexto("abre aquele orçamento", agora: agora).contains("planilha") && !n.contexto("aumenta o volume", agora: agora).contains("planilha"), "antigo só volta se for do assunto")
+            ver(n.contexto("o que eu te pedi ontem?", agora: agora).contains("planilha"), "ontem traz o dia de ontem")
+            ver(n.contexto("oi", agora: agora).contains("número 19") && !n.contexto("oi", agora: agora).contains("número 3”"), "leva só os últimos")
+            ver(n.trocas(agora: agora)?.count == 2 && n.trocas(agora: agora.addingTimeInterval(3600)) == nil, "detector vê só o recente")
+            let c = Memoria(arq, limite: 5); ver(c.registros.count == 5 && Memoria(arq).registros.count == 5, "histórico tem teto")
+            try? c.apagarTudo(); ver(!FileManager.default.fileExists(atPath: arq.path) && Memoria(arq).registros.isEmpty, "apagar apaga do disco")
+        }
+        for x in ["a da Carla", "sim", "Bruno", "a segunda"] { ver(Politica.completa(x), "completa a dúvida: \(x)") }
+        for x in ["abre a conversa do Bruno", "não", "não, deixa", "esquece", "cancela"] { ver(!Politica.completa(x), "não herda autorização: \(x)") }
         ver(Maos.acharApp("notas") != nil, "acha Notas")
         ver(Maos.acharApp("aplicativo inexistente") == nil, "não inventa app")
         print(falhas == 0 ? "TUDO OK" : "\(falhas) FALHAS"); if falhas > 0 { exit(1) }

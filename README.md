@@ -60,6 +60,13 @@ Fonte: central de ajuda da OpenAI e três relatos de terceiros. O Skydive não f
 | Pausar quando você mexe no mouse | Sim | Não |
 | Tarefa longa em segundo plano | Sim | Não: até 10 turnos, no app da frente |
 
+## Histórico e contexto (0.10)
+- `~/Library/Application Support/Piloto/historico.jsonl`: uma linha por pedido (texto, resultado, app, passos), só o dono lê (0600), teto de 5.000. Conversa captada que não era para ele nunca é gravada.
+- Cada pedido leva a data, os 10 últimos, até 5 antigos do mesmo assunto e, se a fala citar "ontem", os daquele dia. Esses textos vão ao Claude junto do pedido.
+- O detector recebe as 2 últimas trocas dos últimos 5 minutos, para reconhecer "e a do Bruno?".
+- Quem autoriza é a fala de agora, não o histórico. A exceção é a resposta a uma pergunta dele, que completa o pedido original (fora de reunião).
+- Medido: 12/12 continuações atendidas e 1/12 intromissões (`prova-contexto.jsonl`, falas escritas por IA; a intromissão era em reunião e agora vira "É comigo?"). Sequência de 5 pedidos encadeados: 5/5.
+
 ## Alcance no macOS (0.8)
 Além da janela da frente: barra de menus do app, ícones e menus do Dock, itens à direita da barra (Wi-Fi, Bateria, Central de Controle), botão direito, clique duplo e arrastar dentro da janela.
 - Provado: fixar e tirar o Xadrez do Dock, abrir os ajustes do Xadrez pelo menu, ler a bateria pela barra, opção do botão direito e arrastar um controle na janela de teste.

@@ -6,7 +6,14 @@ func recurso(_ nome: String = "decisor") -> String {
     return (try? String(contentsOf: u, encoding: .utf8)) ?? ""
 }
 /// O que o dono escreveu em "Minhas instruções": preferências que valem para todo pedido.
-let arquivoInstrucoes = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Piloto/instrucoes.md")
+let pastaDados = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Piloto")
+let arquivoInstrucoes = pastaDados.appendingPathComponent("instrucoes.md")
+/// Ensaio nunca escreve no histórico de verdade.
+let arquivoHistorico: URL = {
+    let e = ProcessInfo.processInfo.environment
+    if let p = e["PILOTO_HISTORICO"] { return URL(fileURLWithPath: p) }
+    return e["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("historico.jsonl") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-\(UUID().uuidString).jsonl")
+}()
 func instrucoes() -> String {
     let t = ((try? String(contentsOf: arquivoInstrucoes, encoding: .utf8)) ?? "").split(separator: "\n").filter { !$0.hasPrefix("#") }.joined(separator: "\n")
     return t.isEmpty ? "" : "\n\nInstruções permanentes do dono:\n" + String(t.prefix(4000))

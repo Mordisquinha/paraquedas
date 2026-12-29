@@ -35,5 +35,5 @@ final class D: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     func controlTextDidChange(_ n: Notification) { anotar("campo \(campo.stringValue)") }
 }
 Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in if getppid() == 1 { exit(0) } }
-Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { _ in exit(0) }
+Timer.scheduledTimer(withTimeInterval: 110, repeats: false) { _ in exit(0) }
 let d = D(); NSApplication.shared.delegate = d; NSApplication.shared.setActivationPolicy(.regular); NSApplication.shared.run()

@@ -6,9 +6,9 @@ public struct Fala: Codable, Sendable {
 }
 
 public struct Contexto: Encodable, Sendable {
-    public var reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?
-    public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?) {
-        self.reuniao = reuniao; self.app = app; self.historico = historico; self.fala = fala; self.desde_acao_s = desde_acao_s
+    public var reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]?
+    public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]? = nil) {
+        self.reuniao = reuniao; self.app = app; self.historico = historico; self.fala = fala; self.desde_acao_s = desde_acao_s; self.ultimas_acoes = ultimas_acoes
     }
 }
 
@@ -92,6 +92,12 @@ public enum Politica {
     static let teclaPedida: [String: [String]] = ["cmd+w": ["fech"], "cmd+q": ["fech", "sair", "saia", "encerr"], "delete": ["apag", "delet", "remov", "limp"], "cmd+delete": ["apag", "exclu", "delet", "remov", "lixeira"],
         "space": ["paus", "toca", "toque", "play", "continu", "espaco"], "cmd+v": ["cola", "cole"], "cmd+x": ["recort"]]
     public static func jaPediu(_ pedido: String, tecla: String, ditado: [String] = []) -> Bool { teclaPedida[tecla].map { disse(pedido, $0, ditado: ditado) } ?? false }
+    static let ordens = ["abr", "fech", "clic", "clique", "escrev", "digit", "mostr", "vai", "va", "volt", "rol", "sob", "desc", "busc", "procur", "pesquis", "toc", "paus", "mand", "envi", "respond", "apag", "exclu", "remov", "tir", "coloc", "bot", "pon", "cri", "mud", "troc", "lig", "deslig", "esquec", "deix"]
+    /// Ele perguntou algo ("Ana ou Bruno?") e o dono respondeu: a resposta completa o pedido. Uma ordem nova vale sozinha e não herda autorização.
+    public static func completa(_ resposta: String) -> Bool {
+        let ps = normal(resposta).split(separator: " "); guard let p = ps.first, ps.count <= 8, !recusa(resposta), p != "nao" else { return false }
+        return !ordens.contains { p.hasPrefix($0) }
+    }
     public static func arriscada(_ fala: String) -> Bool { textoPerigoso(fala) }
     public static func falaDePagamento(_ s: String) -> Bool { normal(s).split(separator: " ").contains { p in dePagamento.contains { p.hasPrefix($0) } } }
     public static func ordemDeParar(_ s: String) -> Bool { ["para", "pare", "para tudo", "cancela", "cancelar", "para ai", "pode parar", "stop"].contains(normal(s)) }
