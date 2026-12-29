@@ -19,7 +19,7 @@ import Nucleo
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: a[1]).first else { print("app fechado"); return }
             let r = try await Agente(prompt: promptAgente()).cumprir(a[2], pidFixo: app.processIdentifier, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0.texto); return false })
             print(r.feito ? "feito" : "não feito", String(format: "1ª %.1fs total %.1fs turnos %d |", r.primeiraAcao ?? 0, r.total, r.turnos), r.texto)
-        case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet")
+        case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet", a.count > 2 ? a[2] : "", a.count > 3 ? Int(a[3]) ?? 1 : 1) // modelo, trecho do pedido, repetições
         case "visor": try Visor.retratos(a[1])
         case "prompt": print(promptDecisor())
         case "apps": // só mostra o que escolheria; não abre nada
@@ -50,10 +50,13 @@ import Nucleo
         for x in ["escreve ok sem enviar", "escreve ok mas não envia", "só escreve ok", "escreve ok e deixa em rascunho"] { ver(Politica.negouEnvio(x, ditado: ["ok"]), "não envia: \(x)") }
         ver(!Politica.negouEnvio("escreve ok") && !Politica.negouEnvio("responde que não envio hoje", ditado: ["Não envio hoje"]), "escrever envia")
         for x in ["cmd+t", "cmd+shift+n", "cmd+v", "space", "cmd+k"] { ver(Politica.teclaLivre(x), "tecla sem pergunta: \(x)") }
+        ver(Politica.jaPediu("tira o Muse do Dock", botao: "Remover do Dock") && Politica.jaPediu("remove o Muse do Dock", botao: "Remover do Dock") && !Politica.jaPediu("abre o Muse", botao: "Remover do Dock"), "tirar do Dock não pergunta")
+        for x in ["Reiniciar…", "Desligar…", "Esvaziar Lixo"] { ver(!Politica.jaPediu("abre o menu da maçã", botao: x), "pergunta: \(x)") }
         ver(Politica.jaPediu("fecha essa aba", tecla: "cmd+w") && !Politica.jaPediu("abre outra aba", tecla: "cmd+w"), "tecla só se pediu")
         for x in ["Página 2", "Anexar", "Posterior"] { ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) == .agir, "não pede confirmação à toa: \(x)") }
         for x in ["return", "cmd+return", "cmd+delete", "cmd+q", "cmd+w", "delete", "cmd+shift+return"] {  ver(!Politica.teclaLivre(x), "tecla pede confirmação: \(x)") }
         ver(Maos.appInicial("Abre o Dicionário e procura saudade")?.lastPathComponent == "Dictionary.app", "acha o app no começo do pedido")
+        ver(Maos.appInicial("abre os ajustes do Xadrez pelo menu") == nil && Maos.appInicial("abre os ajustes") != nil, "ajustes de um app não abre os do sistema")
         ver(Maos.appInicial("abre a conversa do Bruno") == nil, "não confunde conversa com app")
         ver(Maos.atalho("Fecha o Dicionário.")?.acao == "fechar_app" && Maos.atalho("abre o calendário aí") != nil, "atalho local reconhece app exato")
         for x in ["abre a janela aí então", "fecha o navegador e abre de novo", "abre a porta", "abre o calendário na semana que vem", "Paula, abre o Dicionário", "fecha a janela, então"] { ver(Maos.atalho(x) == nil, "atalho ignora: \(x)") }

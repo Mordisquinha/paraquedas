@@ -44,7 +44,7 @@ O que mudou: decide enquanto a fala assenta, fotografa a janela em paralelo (a i
 
 ## Comparação com o Skydive (28/12/2026)
 Fonte: central de ajuda da OpenAI e três relatos de terceiros. O Skydive não foi testado lado a lado.
-| Função | Skydive | Piloto 0.7 |
+| Função | Skydive | Piloto 0.8 |
 |---|---|---|
 | Voz e texto | Sim | Sim (texto: ⌃⌥Espaço) |
 | Clicar, digitar, rolar | Sim | Sim |
@@ -58,6 +58,12 @@ Fonte: central de ajuda da OpenAI e três relatos de terceiros. O Skydive não f
 | Pausar quando você mexe no mouse | Sim | Não |
 | Tarefa longa em segundo plano | Sim | Não: até 10 turnos, no app da frente |
 
+## Alcance no macOS (0.8)
+Além da janela da frente: barra de menus do app, ícones e menus do Dock, itens à direita da barra (Wi-Fi, Bateria, Central de Controle), botão direito, clique duplo e arrastar dentro da janela.
+- Provado: fixar e tirar o Xadrez do Dock, abrir os ajustes do Xadrez pelo menu, ler a bateria pela barra, opção do botão direito e arrastar um controle na janela de teste.
+- Fora do alcance: senha, Touch ID e autorizações de segurança; apps que não descrevem seus botões dependem só da imagem.
+- Para o Claude escolher o caminho, os nomes dos apps instalados, dos menus e dos itens do Dock e da barra vão junto do pedido.
+
 ## App parecido
 O detector recebe os nomes dos apps instalados e escolhe o que cumpre a mesma função ("aplicativo de desenho" abre o Freeform). Sem equivalente, tenta um site. Conferir sem abrir nada: `.build/debug/piloto apps "abre um aplicativo de desenho"`.
 
@@ -68,5 +74,5 @@ O caminho completo no app: voz real, modo Agir e clique de confirmação. Reuni�
 Sem reconhecimento da voz do dono: qualquer voz captada pelo microfone é tratada como a dele.
 
 ## Trocar de versão
-`./empacotar.sh` e depois `open -n build/Piloto.app`: a versão nova encerra a antiga. O certificado "Piloto Local", nas Chaves deste Mac, mantém a mesma identidade entre versões.
+`SO_MONTAR=1 ./empacotar.sh && ./trocar.sh`: monta à parte, espera o pedido em curso, troca e confere as permissões. O certificado "Piloto Local", nas Chaves deste Mac, mantém a mesma identidade entre versões.
 Ensaio sem microfone: `PILOTO_TESTE="frase 1|frase 2" build/Piloto.app/Contents/MacOS/Piloto`.

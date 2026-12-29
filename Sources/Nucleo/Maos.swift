@@ -43,7 +43,11 @@ import ApplicationServices
         var p = normal(fala).split(separator: " ").map(String.init)
         guard let v = p.first, ["abre", "abra", "abrir"].contains(v) else { return nil }
         p.removeFirst(); if let a = p.first, ["o", "a", "os", "as", "meu", "minha"].contains(a) { p.removeFirst() }
-        for n in stride(from: min(4, p.count), through: 1, by: -1) { if let u = acharApp(p.prefix(n).joined(separator: " ")) { return u } }
+        for n in stride(from: min(4, p.count), through: 1, by: -1) {
+            // "ajustes do Xadrez" não é "Ajustes do Sistema": nome parcial só vale se o pedido acaba ali ou continua com "e", "para"…
+            let q = p.prefix(n).joined(separator: " "), segue = p.count == n || ["e", "para", "pra", "depois", "ai"].contains(p[n])
+            if let u = appExato(q) ?? (segue ? acharApp(q) : nil) { return u }
+        }
         return nil
     }
 
@@ -123,10 +127,16 @@ import ApplicationServices
             }
             try await Task.sleep(for: .milliseconds(8))
         }
+        // As teclas chegam depois; um clique em Enviar chega na hora. Só segue quando o texto está no campo.
+        let fim = normal(String(texto.suffix(14))); guard !fim.isEmpty else { return }
+        for _ in 0..<25 {
+            try await Task.sleep(for: .milliseconds(40))
+            if let f = attr(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute), let v = attr(f as! AXUIElement, kAXValueAttribute) as? String, normal(v).contains(fim) { return }
+        }
     }
 
     /// Clique de verdade, só se a janela visível naquele ponto for mesmo do app alvo.
-    static func cliqueReal(_ c: CGPoint, _ pid: pid_t) async throws {
+    static func cliqueReal(_ c: CGPoint, _ pid: pid_t, direito: Bool = false, vezes: Int = 1, ate: CGPoint? = nil) async throws {
         try exigirAX()
         if !noTopo(c, pid) {
             NSRunningApplication(processIdentifier: pid)?.activate()
@@ -138,9 +148,16 @@ import ApplicationServices
         }
         aoClicar(true); defer { aoClicar(false) }
         let antes = CGEvent(source: nil)?.location
-        for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-            CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap); try await Task.sleep(for: .milliseconds(15))
+        func ev(_ t: CGEventType, _ p: CGPoint, _ n: Int = 1) async throws {
+            let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: direito ? .right : .left)
+            e?.setIntegerValueField(.mouseEventClickState, value: Int64(n)); e?.post(tap: .cghidEventTap); try await Task.sleep(for: .milliseconds(15))
         }
+        try await ev(.mouseMoved, c)
+        if let ate { // arrastar: segura, anda em passos curtos e solta
+            try await ev(.leftMouseDown, c); try await Task.sleep(for: .milliseconds(120))
+            for k in 1...24 { let f = CGFloat(k) / 24; try await ev(.leftMouseDragged, CGPoint(x: c.x + (ate.x - c.x) * f, y: c.y + (ate.y - c.y) * f)) }
+            try await Task.sleep(for: .milliseconds(120)); try await ev(.leftMouseUp, ate)
+        } else { for n in 1...max(1, min(vezes, 3)) { try await ev(direito ? .rightMouseDown : .leftMouseDown, c, n); try await ev(direito ? .rightMouseUp : .leftMouseUp, c, n) } }
         if let antes { CGWarpMouseCursorPosition(antes) }
     }
 
@@ -166,7 +183,8 @@ import ApplicationServices
     static func noTopo(_ c: CGPoint, _ pid: pid_t) -> Bool {
         let ws = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let topo = ws.first { w in
-            guard (w[kCGWindowLayer as String] as? Int) == 0, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return false }
+            let camada = w[kCGWindowLayer as String] as? Int ?? 0, dono = w[kCGWindowOwnerPID as String] as? pid_t
+            guard camada == 0 || (dono == pid && Alcance.doSistema(pid)), let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return false }
             return r.contains(c) }
         return topo?[kCGWindowOwnerPID as String] as? pid_t == pid
     }

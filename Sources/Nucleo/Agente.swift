@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 
-public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String? }
+public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int? }
 struct Plano: Decodable { var passos: [Passo] }
 
 /// `porVoz`: envio de mensagem, que o dono pode confirmar dizendo "pode enviar". O resto exige clique.
@@ -27,16 +27,17 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
         let t0 = Date(); aquecer()
         guard let s = pronta else { throw Cerebro.Erro.semClaude }
         pronta = nil; defer { s.matar(); aquecer() }
-        var primeira: Double?, nota = "", ditado: [String] = [], barra = false, acionados: Set<String> = []
+        var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = []
         for turno in 1...maxTurnos {
             try Task.checkCancellation()
-            guard let pid = pidFixo ?? NSWorkspace.shared.frontmostApplication?.processIdentifier else { throw Olhos.Erro.semJanela }
+            if let p = painel, (Maos.attr(AXUIElementCreateApplication(p), kAXWindowsAttribute) as? [AXUIElement])?.isEmpty != false { painel = nil } // o painel do sistema fechou
+            guard let pid = painel ?? pidFixo ?? NSWorkspace.shared.frontmostApplication?.processIdentifier else { throw Olhos.Erro.semJanela }
             var tela: Tela?
             do { if turno == 1, let t = telaPronta, t.pid == pid { tela = t } else { tela = try await Olhos.olhar(pid: pid) } } catch Olhos.Erro.semJanela { nota += " Não há janela em foco." }
             var bloco: [[String: Any]] = []
             if let tela { bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": tela.jpeg.base64EncodedString()]]) }
             bloco.append(["type": "text", "text": (turno == 1 ? "Pedido do dono: \(pedido)\n" : "") + (nota.isEmpty ? "" : "Resultado dos passos:\(nota)\n")
-                + (tela.map { "App: \($0.app) | Janela: \($0.titulo)\nElementos (id papel \"nome\" (x,y)):\n\($0.lista)" } ?? "")])
+                + (tela.map { "App: \($0.app) | Janela: \($0.titulo)\nElementos (id papel \"nome\" (x,y)):\n\($0.lista)" } ?? "") + (turno == 1 ? Alcance.resumo(pid) : "")])
             let r = try await s.trocar(bloco, limite: 25)
             try Task.checkCancellation()
             guard let a = r.firstIndex(of: "{"), let b = r.lastIndex(of: "}"), a < b,
@@ -66,7 +67,8 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
                     // Envio sem pergunta: se o dono voltou a falar, espera; um pedido novo cancela este.
                     if risco(p, tela, pid, dito ?? pedido, ditado, barra: barra, livre: false)?.porVoz == true { await antesDeEnviar(); try Task.checkCancellation() }
                     aviso(Self.dizer(p, tela))
-                    try await executar(p, tela, pid)
+                    if p.acao == "sistema" { painel = try await Alcance.barra(p.alvo ?? "") } else { try await executar(p, tela, pid) }
+                    if ["abrir_app", "dock", "menu"].contains(p.acao) { painel = nil }
                     if p.acao == "clicar", let q = quadroDe(p, tela) { aoMirar(q, nil) }
                     if p.acao == "digitar" { ditado.append(p.texto ?? "") }
                     // cmd+t e cmd+l põem o cursor na barra de endereço; cmd+f, na busca. Um clique ou Return encerra isso.
@@ -93,6 +95,11 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
         let curto = nome.count > 40 ? nome.prefix(40) + "…" : nome
         switch p.acao {
         case "clicar": return curto.isEmpty ? "Clicando" : "Clicando em \(curto)"
+        case "menu": return "Menu \(p.alvo ?? "")"
+        case "dock": return "Dock: \(p.alvo ?? "")" + ((p.texto ?? "").isEmpty ? "" : ", \(Alcance.caminho(p.texto!).last ?? "")")
+        case "sistema": return "Abrindo \(p.alvo ?? "") na barra de menus"
+        case "contexto": return "Botão direito: \(p.texto ?? "")"
+        case "arrastar": return "Arrastando \(curto)"
         case "digitar": let x = p.texto ?? ""; return "Digitando “\(x.count > 60 ? x.prefix(60) + "…" : x)”"
         case "tecla":
             switch (p.tecla ?? "").lowercased() { case "cmd+t": return "Abrindo uma aba"; case "return", "enter": return "Confirmando"; case "cmd+a": return "Selecionando tudo"; case "cmd+l": return "Indo à barra de endereço"; default: return "Apertando \(p.tecla ?? "")" }
@@ -122,6 +129,11 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
         let pediuEnvio = !pagamento && Politica.disse(dito, ["envi", "mand", "send"], ditado: ditado)
         let envio = digitado.isEmpty ? "Enviar em “\(t?.titulo ?? "")”?" : "Enviar “\(digitado.prefix(60))”?"
         switch p.acao {
+        case "menu", "dock", "contexto":
+            // Dentro de um menu, o que vale é a opção final.
+            let final = Alcance.caminho((p.acao == "menu" ? p.alvo : p.texto) ?? "").last ?? ""
+            guard Politica.textoPerigoso(final), !(livre && Politica.jaPediu(dito, botao: final, ditado: ditado)) else { return nil }
+            return Confirmacao(texto: "Posso escolher “\(final)”?", porVoz: false)
         case "clicar":
             // O nome real do elemento vale mais do que o nome que o modelo deu.
             var nomes = [p.alvo ?? ""]
@@ -166,6 +178,10 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
         switch p.acao {
         case "clicar":
             guard let t else { throw Olhos.Erro.semJanela }
+            if let n = p.vezes, n > 1 {
+                guard let q = quadroDe(p, t) else { throw Maos.Erro.naoAchei(p.alvo ?? "alvo") }
+                try await Maos.cliqueReal(CGPoint(x: q.midX, y: q.midY), pid, vezes: n); return
+            }
             if let id = p.id {
                 guard let e = t.elementos.first(where: { $0.id == id }) else { throw Maos.Erro.naoAchei("\(id)") }
                 if AXUIElementPerformAction(e.ax, kAXPressAction as CFString) == .success { return }
@@ -175,6 +191,17 @@ public struct Confirmacao: Sendable { public let texto: String, porVoz: Bool }
             } else if let x = p.x, let y = p.y {
                 try await Maos.cliqueReal(CGPoint(x: t.janela.minX + x / t.escala, y: t.janela.minY + y / t.escala), pid)
             } else { throw Maos.Erro.naoAchei(p.alvo ?? "alvo") }
+        case "menu": try await Alcance.menu(p.alvo ?? "", pid); try await Task.sleep(for: .milliseconds(250))
+        case "dock": try await Alcance.dock(p.alvo ?? "", p.texto ?? ""); try await Task.sleep(for: .milliseconds(300))
+        case "contexto":
+            guard let q = quadroDe(p, t) else { throw Maos.Erro.naoAchei(p.alvo ?? "alvo") }
+            try await Alcance.contexto(t?.elementos.first { $0.id == p.id }?.ax, CGPoint(x: q.midX, y: q.midY), p.texto ?? "", pid)
+        case "arrastar":
+            guard let t, let de = quadroDe(p, t) else { throw Maos.Erro.naoAchei(p.alvo ?? "alvo") }
+            let fim = p.para_id.flatMap { i in t.elementos.first { $0.id == i } }.map { CGPoint(x: $0.quadro.midX, y: $0.quadro.midY) }
+                ?? p.x2.flatMap { x in p.y2.map { CGPoint(x: t.janela.minX + x / t.escala, y: t.janela.minY + $0 / t.escala) } }
+            guard let fim else { throw Maos.Erro.naoAchei("destino") }
+            try await Maos.cliqueReal(CGPoint(x: de.midX, y: de.midY), pid, ate: fim)
         case "digitar":
             if let id = p.id, let e = t?.elementos.first(where: { $0.id == id }) {
                 guard e.valor != "(senha)" else { throw Maos.Erro.senha }

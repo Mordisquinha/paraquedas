@@ -29,7 +29,7 @@ public enum Veredito: Equatable, Sendable { case agir, sugerir, ignorar }
 public enum Politica {
     public static let limiarAgir = 70, limiarSugerir = 50
     static let perigosas = ["envi", "manda", "apag", "exclu", "delet", "remov", "public", "posta", "compra", "pagar", "pague", "pagamento", "assinar", "confirm", "transfer",
-                            "send", "remove", "publish", "buy", "pay", "submit", "purchase", "finaliz", "lixeira", "trash", "erase", "limpar", "sair", "encerrar"]
+                            "send", "remove", "publish", "buy", "pay", "submit", "purchase", "finaliz", "lixeira", "trash", "erase", "limpar", "sair", "encerrar", "esvazi", "reinici", "deslig", "restart", "redefin"]
     /// Só estas podem enviar, apagar, fechar ou encerrar a sessão. O resto é navegação ou edição que se desfaz.
     static let teclasDeRisco: Set<String> = ["return", "enter", "delete", "backspace", "forwarddelete", "cmd+q", "cmd+w", "cmd+shift+w", "cmd+shift+q", "cmd+alt+esc", "cmd+option+esc", "cmd+alt+w", "cmd+option+w"]
     public static func textoPerigoso(_ s: String) -> Bool { normal(s).split(separator: " ").contains { p in perigosas.contains { p.hasPrefix($0) } } }
@@ -56,9 +56,10 @@ public enum Politica {
     /// Verbo do pedido e palavras de tela que ele já autoriza. Pagamento fica fora: o valor só aparece na tela.
     static let autoriza: [(pedido: [String], tela: [String])] = [
         (["envi", "mand", "send"], ["envi", "manda", "send", "submit"]),
-        (["apag", "exclu", "delet", "remov", "limp", "lixeira"], ["apag", "exclu", "delet", "remov", "limpar", "lixeira", "trash", "erase"]),
+        (["apag", "exclu", "delet", "remov", "limp", "lixeira", "tira", "tire"], ["apag", "exclu", "delet", "remov", "limpar", "lixeira", "trash", "erase"]),
         (["public", "posta", "poste"], ["public", "posta", "publish"]),
-        (["sair", "saia", "sai", "encerr"], ["sair", "encerrar"]), (["confirm"], ["confirm"]), (["assin"], ["assinar"]),
+        (["sair", "saia", "sai", "encerr"], ["sair", "encerrar"]), (["confirm"], ["confirm"]), (["assin"], ["assinar"]), (["fech"], ["encerrar"]),
+        (["esvazi", "limp"], ["esvazi", "lixeira"]), (["reinici"], ["reinici", "restart"]), (["deslig", "desativ"], ["deslig"]), (["redefin"], ["redefin"]),
     ]
     /// O dono disse isto com as próprias palavras? O texto ditado não conta ("escreve me envia o relatório") nem o negado ("sem enviar").
     public static func disse(_ pedido: String, _ verbos: [String], ditado: [String] = []) -> Bool {

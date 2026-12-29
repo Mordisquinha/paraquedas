@@ -23,9 +23,14 @@ final class D: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         let c = NSButton(checkboxWithTitle: "Modo silencioso", target: self, action: #selector(caixa(_:))); c.frame = .init(x: 16, y: 24, width: 160, height: 24); w.contentView!.addSubview(c)
         let e = Estrela(frame: .init(x: 690, y: 392, width: 44, height: 44)); w.contentView!.addSubview(e)
         let v = NSTextField(labelWithString: "Entrega combinada: quinta-feira, 14h30"); v.frame = .init(x: 200, y: 300, width: 400, height: 22); w.contentView!.addSubview(v)
+        let m = NSMenu(); for t in ["Fixar conversa", "Renomear", "Apagar conversa"] { let i = NSMenuItem(title: t, action: #selector(opcao(_:)), keyEquivalent: ""); i.target = self; m.addItem(i) }
+        w.contentView!.subviews.first { ($0 as? NSButton)?.title == "Carla Exemplo" }?.menu = m
+        let s = NSSlider(value: 10, minValue: 0, maxValue: 100, target: self, action: #selector(controle(_:))); s.isContinuous = false; s.frame = .init(x: 200, y: 150, width: 320, height: 24); s.setAccessibilityLabel("Brilho"); w.contentView!.addSubview(s)
         w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); anotar("pronta")
     }
     @objc func clique(_ s: NSButton) { if s.title.hasSuffix("Exemplo") { conversa.stringValue = s.title }; anotar("clique \(s.title)"); if s.title == "Enviar" { campo.stringValue = "" } }
+    @objc func opcao(_ i: NSMenuItem) { anotar("menu \(i.title)") }
+    @objc func controle(_ s: NSSlider) { anotar("controle \(Int(s.doubleValue))") }
     @objc func caixa(_ s: NSButton) { anotar("caixa \(s.state == .on)") }
     func controlTextDidChange(_ n: Notification) { anotar("campo \(campo.stringValue)") }
 }
