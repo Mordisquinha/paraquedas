@@ -18,7 +18,7 @@ A versão 0.2 foi compilada num Mac. **Ela nunca rodou num Windows.** É prováv
 São 11 frases escritas para o teste: um bom sinal, não uma medida de precisão.
 
 ## Instale em cinco passos
-1. **Baixe** pelo botão do [README](../README.md), com o GitHub logado numa conta com acesso, e extraia o zip inteiro.
+1. **Baixe** pelo botão do [README](../README.md) e extraia o zip inteiro.
 2. **Tenha o Claude Code** para Windows com login feito.
 3. **Tenha o [Visual C++ Redistributable x64](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)**, da Microsoft. Se faltar, o app foi feito para avisar.
 4. **Abra `Paraquedas.exe`.** Ele não tem assinatura digital, então o Windows pode bloquear: "Mais informações" e "Executar assim mesmo".

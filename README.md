@@ -59,7 +59,7 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 As falas foram escritas por IA, e parte já era conhecida no ajuste: **leia como otimista**. O método e os erros estão em [Medições](docs/MEDICOES.md).
 
 ## Instale em três passos
-1. **Baixe** pelo botão acima, abra o `.zip` e arraste o Paraquedas para Aplicativos. Como o repositório é privado, o download só funciona com o GitHub logado numa conta com acesso.
+1. **Baixe** pelo botão acima, abra o `.zip` e arraste o Paraquedas para Aplicativos.
 2. **Libere a primeira abertura.** O app não tem a notarização da Apple, então o macOS deve bloquear. Vá em Ajustes do Sistema > Privacidade e Segurança e clique em **Abrir Mesmo Assim**.
 3. **Permita** Microfone, Acessibilidade e Gravação de Tela. A Câmera só é pedida quando você mostrar algo.
 
