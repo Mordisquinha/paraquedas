@@ -1,3 +1,4 @@
+import CoreAudio
 import SwiftUI
 import AppKit
 import AVFoundation
@@ -34,6 +35,14 @@ import Nucleo
             let o = Ouvido(), s = Sons(); var r = ""
             do { try await o.ouvir { _ in } ; try s.ouvir { _, _ in }; let a = o.medida.blocos; try await Task.sleep(for: .seconds(5)); r = "fala: \(o.medida.blocos - a) blocos, \(Int(o.medida.taxa)) Hz | sons: \(s.blocos) blocos" } catch { r = "erro \(error)" }
             s.parar(); await o.parar(); try r.write(toFile: a[1], atomically: true, encoding: .utf8)
+        case "fone": // <saída>: faz de conta que um fone entrou e saiu, trocando o microfone do Mac por um provisório de 44,1 kHz. Devolve no fim
+            var r = ""; let o = Ouvido(), jeitoAntigo = AVAudioEngine(), trava = NSLock(); nonisolated(unsafe) var velho = 0, trocas: [String] = [], prontos = 0
+            o.aoTrocar = { t in trava.withLock { trocas.append("\(t)") } }; o.aoSom = { _ in trava.withLock { prontos += 1 } }; try await o.ouvir { _ in }
+            jeitoAntigo.inputNode.installTap(onBus: 0, bufferSize: 2048, format: nil) { _, _ in trava.withLock { velho += 1 } }; jeitoAntigo.prepare(); try jeitoAntigo.start()
+            func medir(_ n: String) async { try? await Task.sleep(for: .seconds(3)); let a = trava.withLock { (velho, prontos) }; try? await Task.sleep(for: .seconds(2)); let b = trava.withLock { (velho, prontos, trocas) }
+                r += "\(n): antes da correção \(b.0 - a.0) blocos em 2 s | agora \(b.1 - a.1), \(Int(o.medida.taxa)) Hz | avisos \(b.2)\n" }
+            await medir("microfone do Mac"); let mic = Aparelhos.entrada; let falso = try FoneFalso(mic); falso.usar(mic); await medir("fone entrou"); falso.sair(mic); await medir("fone saiu")
+            jeitoAntigo.stop(); await o.parar(); let c = trava.withLock { prontos }; try await Task.sleep(for: .seconds(1)); r += "parado de verdade: \(trava.withLock { prontos } == c) | microfone de volta: \(Aparelhos.entrada == mic)"; try r.write(toFile: a[1], atomically: true, encoding: .utf8)
         case "nivel": // o que outro app receberia do microfone: só o volume do som ambiente, em dB. nivel <saída> <sozinho|eco|semeco|econoagc>
             var r = ""; let o = Ouvido()
             do {
@@ -329,4 +338,19 @@ import Nucleo
         ver(Maos.acharApp("aplicativo inexistente") == nil, "não inventa app")
         print(falhas == 0 ? "TUDO OK" : "\(falhas) FALHAS"); if falhas > 0 { exit(1) }
     }
+}
+
+/// Um microfone provisório, feito do próprio microfone do Mac em outra taxa, para ensaiar a troca de aparelho sem um fone.
+private struct FoneFalso {
+    let id: AudioObjectID
+    init(_ mic: AudioObjectID) throws {
+        var e = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain), u: Unmanaged<CFString>?, n = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(mic, &e, 0, nil, &n, &u) == noErr, let uid = u?.takeRetainedValue() else { throw CocoaError(.featureUnsupported) }
+        var d = AudioObjectID(0); let c: [String: Any] = [kAudioAggregateDeviceNameKey: "Fone de ensaio", kAudioAggregateDeviceUIDKey: "piloto.ensaio.\(getpid())", kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: uid]]]
+        guard AudioHardwareCreateAggregateDevice(c as CFDictionary, &d) == noErr else { throw CocoaError(.featureUnsupported) }; id = d
+    }
+    static func escolher(_ d: AudioObjectID) { var e = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain), d = d; AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &e, 0, nil, 4, &d) }
+    private static func taxa(_ d: AudioObjectID, _ nova: Double) { var e = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain), t = nova; AudioObjectSetPropertyData(d, &e, 0, nil, 8, &t) }
+    func usar(_ mic: AudioObjectID) { usleep(300_000); Self.taxa(mic, 44100); Self.escolher(id); Self.taxa(id, 44100) }
+    func sair(_ mic: AudioObjectID) { AudioHardwareDestroyAggregateDevice(id); usleep(500_000); Self.taxa(mic, 48000); if Aparelhos.entrada != mic { Self.escolher(mic) } }
 }

@@ -26,8 +26,8 @@ public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
         aoChamar = f; let mic = motor.inputNode, formato = mic.outputFormat(forBus: 0)
         guard formato.sampleRate > 0, formato.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
         let a = SNAudioStreamAnalyzer(format: formato); try a.add(Self.pedido(), withObserver: self); analise = a
-        mic.installTap(onBus: 0, bufferSize: 4096, format: formato) { [weak self] b, _ in
-            guard let self, let de = b.floatChannelData, let c = AVAudioPCMBuffer(pcmFormat: b.format, frameCapacity: b.frameLength), let para = c.floatChannelData else { return }
+        mic.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] b, _ in
+            guard let self, b.format == formato, let de = b.floatChannelData, let c = AVAudioPCMBuffer(pcmFormat: b.format, frameCapacity: b.frameLength), let para = c.floatChannelData else { return }
             c.frameLength = b.frameLength; for i in 0..<Int(b.format.channelCount) { memcpy(para[i], de[i], Int(b.frameLength) * MemoryLayout<Float>.size) } // o original é reaproveitado pelo sistema
             var pico: Float = 0; vDSP_maxmgv(de[0], 1, &pico, vDSP_Length(b.frameLength)); self.blocos += 1
             self.fila.async { self.receber(c, pico) }
@@ -42,6 +42,7 @@ public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
         if restam > 0 { restam -= 1; for x in anteriores { analise?.analyze(x, atAudioFramePosition: posicao); posicao += AVAudioFramePosition(x.frameLength) }; anteriores = [] }
         else if anteriores.count > n { anteriores.removeFirst() }
     }
+    public var vivo: Bool { motor.isRunning }
     public func parar() { motor.inputNode.removeTap(onBus: 0); motor.stop(); fila.async { self.analise = nil } }
     public func request(_ r: SNRequest, didProduce res: SNResult) {
         guard let c = res as? SNClassificationResult, Date().timeIntervalSince(ultimo) > 1.5 else { return }

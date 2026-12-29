@@ -394,6 +394,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
                 if desistiu { escutar(false, som: som); return }
                 if som { tocar(true) }; ouvirSons(); vigiarHora(); menu()
                 if tarefa == nil, resposta == nil, pendente == nil { mostrar("Ouvindo") }
+                if saidas == nil { saidas = Aparelhos { [weak self] l in if l == .saida { Task { @MainActor in self?.refazerSinal() } } } }
                 do { try outros.iniciar() } catch { mostrar("Sem o sinal dos colegas: em reunião, só vou sugerir") ; semSinal = true }
             } catch { ligando = false; ouvindo = false; ouvido = Ouvido(); fechando = Task { await o.parar() }; menu(); mostrar("Não consegui ouvir: \(error.localizedDescription)", dura: 6, fase: .erro) }
         }
@@ -429,8 +430,22 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         largarAtalho(); janelaAjustes.atualizar(ajustes())
     }
     private func abrirMicrofone() async throws {
-        let g = diario_.gravador; ouvido.aoSom = { g.receber($0) }
+        let g = diario_.gravador; ouvido.aoSom = { g.receber($0) }; ouvido.aoTrocar = { [weak self] t in Task { @MainActor in self?.trocouMicrofone(t) } }
         try await ouvido.ouvir(limpo: semEco) { [weak self] t in Task { @MainActor in self?.chegou(t) } }
+    }
+    /// O fone entrou ou saiu: a fala já se religou sozinha; aqui voltam os estalos e o sinal do som do Mac.
+    private func trocouMicrofone(_ t: Ouvido.Troca) {
+        guard ouvindo else { return }
+        switch t {
+        case .semMicrofone: diario.error("sem microfone"); mostrar("Estou sem microfone. Volto a ouvir quando ele voltar", dura: 8, fase: .erro)
+        case .voltou(let nome, let outro):
+            diario.notice("microfone religado, outro=\(outro, privacy: .public)"); if outro || sons?.vivo == false { sons?.parar(); sons = nil; ouvirSons() }; refazerSinal()
+            if outro, tarefa == nil, resposta == nil, pendente == nil { mostrar("Ouvindo por \(nome)", dura: 3) }
+        }
+    }
+    private var saidas: Aparelhos?, refazendo: Task<Void, Never>?
+    private func refazerSinal() {
+        refazendo?.cancel(); refazendo = Task { try? await Task.sleep(for: .milliseconds(600)); guard !Task.isCancelled, ouvindo else { return }; outros.parar(); do { try outros.iniciar(); semSinal = false } catch { semSinal = true; diario.error("sem o som do Mac") } }
     }
     private var doMac: (texto: String, em: Date)?
     /// Com o cancelador dando conta, o que sobra é gente. Se ele ainda não aprendeu a sala, o que chega junto com som do Mac não é o dono.

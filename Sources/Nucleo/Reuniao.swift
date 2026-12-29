@@ -2,7 +2,7 @@ import AppKit
 import CoreAudio
 import Foundation
 
-private func ler<T>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ inicial: T) -> T? {
+func ler<T>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ inicial: T) -> T? {
     var e = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     var v = inicial, n = UInt32(MemoryLayout<T>.size)
     return withUnsafeMutablePointer(to: &v) { AudioObjectGetPropertyData(obj, &e, 0, nil, &n, $0) } == noErr ? v : nil

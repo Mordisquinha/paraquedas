@@ -5,7 +5,14 @@ import Speech
 public final class Ouvido: @unchecked Sendable {
     public struct Trecho: Sendable { public let texto: String; public let final: Bool
         public init(texto: String, final: Bool) { self.texto = texto; self.final = final } }
-    private let motor = AVAudioEngine()
+    /// Refeito a cada troca de aparelho: o macOS para o motor quando o microfone muda, e o antigo guarda o formato do anterior.
+    private var motor: AVAudioEngine?
+    private let fila = DispatchQueue(label: "microfone", qos: .userInitiated)
+    private var montar: ((AVAudioEngine) throws -> Void)?, aparelho = AudioObjectID(0), aviso: NSObjectProtocol?, vigia: DispatchSourceTimer?, trocas: Aparelhos?
+    private var vistos = 0, mudos = 0, falhas = 0, proxima = Date.distantPast
+    public enum Troca: Sendable { case voltou(aparelho: String, outro: Bool), semMicrofone }
+    /// O microfone parou e voltou, ou não há como voltar por enquanto.
+    public var aoTrocar: (@Sendable (Troca) -> Void)?
     private var analisador: SpeechAnalyzer?
     private var fluxo: AsyncStream<AnalyzerInput>.Continuation?
     public struct Medida: Sendable { public var blocos = 0, pico: Float = 0, canais = 0, taxa = 0.0, canaisPico: [Float] = [] }
@@ -43,15 +50,18 @@ public final class Ouvido: @unchecked Sendable {
         analisador = a; fluxo = cont
         Task { do { for try await r in t.results { aoOuvir(Trecho(texto: String(r.text.characters), final: r.isFinal)) } } catch { NSLog("Transcrição parou: \(error)") } }
         try await a.start(inputSequence: seq)
+        try fila.sync {
+        montar = { [self] motor in
         let mic = motor.inputNode
         // Tira do microfone o som que sai do próprio Mac: colegas da chamada, vídeos e música.
         if semEco { try mic.setVoiceProcessingEnabled(true) }
         if semEco { mic.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min) }
-        let origem = mic.outputFormat(forBus: 0)
-        guard let mono = AVAudioFormat(standardFormatWithSampleRate: origem.sampleRate, channels: 1),
-              let conv = AVAudioConverter(from: mono, to: formato) else { throw CocoaError(.featureUnsupported) }
-        mic.installTap(onBus: 0, bufferSize: 2048, format: origem) { [self] b, quando in
-            guard let m = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength), let de = b.floatChannelData, let para = m.floatChannelData else { return }
+        let f = mic.outputFormat(forBus: 0); guard f.sampleRate > 0, f.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
+        var conhecido: (origem: AVAudioFormat, mono: AVAudioFormat, conv: AVAudioConverter)?
+        // Sem formato fixo: no meio da troca de um fone Bluetooth ele muda, e pedir o errado derruba o app.
+        mic.installTap(onBus: 0, bufferSize: 2048, format: nil) { [self] b, quando in
+            if conhecido?.origem != b.format { conhecido = AVAudioFormat(standardFormatWithSampleRate: b.format.sampleRate, channels: 1).flatMap { m in AVAudioConverter(from: m, to: formato).map { (b.format, m, $0) } } }
+            guard let (origem, mono, conv) = conhecido, let m = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength), let de = b.floatChannelData, let para = m.floatChannelData else { return }
             m.frameLength = b.frameLength
             let picos = (0..<Int(origem.channelCount)).map { c in (0..<Int(b.frameLength)).reduce(Float(0)) { max($0, abs(de[c][$1])) } }
             let pico = picos.first ?? 0
@@ -71,10 +81,34 @@ public final class Ouvido: @unchecked Sendable {
             }
             if o.frameLength > 0 { self.aoSom?(o); cont.yield(AnalyzerInput(buffer: o)) }
         }
-        motor.prepare(); try motor.start()
+        }
+        try abrir(); vistos = 0; mudos = 0; falhas = 0
+        trocas = Aparelhos { [weak self] l in if l == .entrada { self?.conferirLogo() } }
+        let v = DispatchSource.makeTimerSource(queue: fila); v.schedule(deadline: .now() + 1, repeating: 1); v.setEventHandler { [weak self] in self?.conferir() }; v.resume(); vigia = v
+        }
+    }
+
+    // Daqui para baixo, tudo na `fila`.
+    private func abrir() throws {
+        largar(); let m = AVAudioEngine(); aparelho = Aparelhos.entrada; guard aparelho != 0 else { throw CocoaError(.featureUnsupported) }
+        do { try montar?(m); m.prepare(); try m.start() } catch { m.inputNode.removeTap(onBus: 0); m.stop(); throw error }
+        motor = m; aviso = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: m, queue: nil) { [weak self] _ in self?.conferirLogo() }
+    }
+    private func largar() { if let aviso { NotificationCenter.default.removeObserver(aviso) }; aviso = nil; motor?.inputNode.removeTap(onBus: 0); motor?.stop(); motor = nil }
+    /// Um fone manda vários avisos seguidos ao entrar: espera assentar e só refaz se precisar.
+    private func conferirLogo() { fila.asyncAfter(deadline: .now() + 0.35) { [weak self] in guard let self, vigia != nil else { return }; if Aparelhos.entrada != aparelho || motor?.isRunning != true { proxima = .distantPast }; conferir(tique: false) } }
+    /// Vale o som chegando, não o que o motor diz de si.
+    private func conferir(tique: Bool = true) {
+        guard vigia != nil else { return }
+        let n = medida.blocos, outro = Aparelhos.entrada != aparelho
+        if tique { mudos = n == vistos ? mudos + 1 : 0; vistos = n }
+        if !outro, motor?.isRunning == true, mudos < 3 { return }
+        guard Date() >= proxima else { return }
+        do { let antes = aparelho; try abrir(); mudos = 0; falhas = 0; proxima = Date().addingTimeInterval(3); aoTrocar?(.voltou(aparelho: Aparelhos.nome(aparelho), outro: aparelho != antes)) }
+        catch { falhas += 1; proxima = Date().addingTimeInterval(min(10, Double(falhas))); if falhas == 3 { aoTrocar?(.semMicrofone) } }
     }
 
     public func parar() async {
-        motor.inputNode.removeTap(onBus: 0); motor.stop(); fluxo?.finish(); await analisador?.cancelAndFinishNow(); analisador = nil
+        fila.sync { vigia?.cancel(); vigia = nil; trocas = nil; largar(); montar = nil }; fluxo?.finish(); await analisador?.cancelAndFinishNow(); analisador = nil
     }
 }

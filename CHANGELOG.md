@@ -4,6 +4,11 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.27
+- **Pôr ou tirar o fone não desliga mais a escuta.** O macOS para a captura quando o microfone muda, e ele seguia dizendo que ouvia, sem ouvir nada. Agora ele passa para o microfone novo sozinho, mostra qual está usando e volta quando você tira o fone.
+- Se ficar sem microfone nenhum, ele avisa e volta a ouvir quando um aparecer.
+- O reconhecimento de estalo e palma e a separação do som do Mac acompanham a troca.
+
 ## 0.26
 - **A tela de permissões aparece sempre que falta algo essencial.** Se você instalasse de novo com ela aberta, a versão nova abria sem mostrar nada, parada na barra de menus.
 - **Clicar no ícone com o app aberto mostra uma janela**: as permissões, se faltar alguma, ou os Ajustes.
