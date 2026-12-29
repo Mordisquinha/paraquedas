@@ -5,7 +5,7 @@
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.2/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.2 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
-O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o login do Claude Code que já está no computador.
+Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o Claude Code que já está no computador, com o seu login.
 
 ![O visor mostra o que ouviu e o que está fazendo](docs/imagens/3-agindo.png)
 
@@ -26,21 +26,49 @@ O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, esc
 | "Compara os três contratos e me diz o mais arriscado" | Percebe que é complexo e passa para o Opus pensando mais |
 | "O que eu te pedi ontem?" | Consulta o histórico salvo no Mac |
 
-Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquanto ele responde: ele se cala e atende. **⌃⌥P** liga e desliga a escuta (Ctrl+Alt+P no Windows). Pegue o mouse e ele espera. Diga "para" ou aperte Esc e ele para. Para escrever em vez de falar, use ⌃⌥Espaço.
+Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquanto ele responde: ele se cala e atende. Se você mexer no mouse, ele espera.
+
+| Para | Faça |
+|---|---|
+| Ligar ou desligar a escuta | **⌃⌥P**, em qualquer app. Um som avisa, e desligar fecha o microfone. Dá para trocar a combinação em Ajustes |
+| Escrever em vez de falar | **⌃⌥Espaço** |
+| Interromper | Diga "para" ou aperte **Esc** |
+
+## Trabalhos longos andam ao lado, sem tomar a sua tela
+<p align="center"><img src="docs/imagens/cartoes.png" width="320" alt="Cartões na lateral: um por trabalho, com a etapa atual, e um menor para cada parte em paralelo"></p>
+
+- **Cada trabalho tem um cartão** com a etapa atual. Clique para ver os detalhes ou parar; arraste para mudar de lugar.
+- **O botão "–" guarda os cartões** numa aba pequena no canto da tela, só com os anéis. Clique nela para voltar.
+- **Ao terminar, ele só avisa** e pergunta se você quer ver. O resultado espera no cartão e em **Tarefas**, no menu.
+- **Cada tarefa tem o seu chat no Claude Code**, e voltar ao assunto continua no mesmo chat.
+- **O chat pode aparecer ao vivo no Claude.** Vem desligado; ligue em **Ajustes, Mostrar o chat das tarefas no Claude** e leia antes [o que isso expõe](docs/PRIVACIDADE.md#o-chat-ao-vivo-abre-uma-porta-para-a-tarefa).
+
+## Um Claude decide se é com ele; outro faz
+**Em palavras simples:** o Mac transforma a sua fala em texto. Um primeiro Claude lê e responde só uma coisa: era comigo? Se era, um segundo olha a janela, escolhe um passo de cada vez e confere o resultado antes de dizer que terminou.
+
+**Para quem programa:** Swift puro, sem dependências externas. `SpeechAnalyzer` transcreve no próprio Mac; `claude -p` em `stream-json` roda o detector (Sonnet, esforço baixo) e o agente (Opus, esforço médio); Acessibilidade, teclado e mouse executam. Os trabalhos em projeto são sessões do Claude Code com `--session-id` próprio. Detalhes em [Arquitetura](docs/ARQUITETURA.md).
+
+| O que foi medido, num MacBook M1 | Resultado |
+|---|---|
+| Falas de reunião em que ele se intrometeu | 0 de 55 |
+| Pedidos feitos em reunião que ele atendeu | 27 de 27 |
+| Pedidos difíceis resolvidos | 12 de 12 |
+| Decidir se a fala era com ele | cerca de 1,2 s |
+| Voltar a ouvir depois do atalho | cerca de 0,2 s |
+
+As falas foram escritas por IA, e parte já era conhecida no ajuste: **leia como otimista**. O método e os erros estão em [Medições](docs/MEDICOES.md).
 
 ## Instale em três passos
 1. **Baixe** pelo botão acima, abra o `.zip` e arraste o Paraquedas para Aplicativos. Como o repositório é privado, o download só funciona com o GitHub logado numa conta com acesso.
 2. **Libere a primeira abertura.** O app não tem a notarização da Apple, então o macOS deve bloquear. Vá em Ajustes do Sistema > Privacidade e Segurança e clique em **Abrir Mesmo Assim**.
 3. **Permita** Microfone, Acessibilidade e Gravação de Tela. A Câmera só é pedida quando você mostrar algo.
 
-<p align="center"><img src="docs/imagens/cartoes.png" width="380" alt="Cartões na lateral: um por trabalho, com a etapa atual, e um menor para cada parte em paralelo"></p>
+Ele começa no modo **Observar**: diz o que faria, sem fazer. Para ele agir, ligue **Fazer o que você pede** em Ajustes, no paraquedas da barra de menus.
 
-Cada trabalho em segundo plano tem um cartão na lateral da tela. Clique nele para ver as etapas e parar; arraste para mudar de lugar. Quando termina, ele pergunta se você quer ver e não abre nada sozinho: o resultado espera no cartão e em **Tarefas**.
+No Windows, os passos são outros e nada foi testado num PC: veja [Windows](docs/WINDOWS.md).
 
-Ele começa no modo **Observar**: diz o que faria, sem fazer. Para ele agir, ligue "Fazer o que você pede" em Ajustes, no paraquedas da barra de menus.
-
-## O que sai do Mac
-O áudio não sai. **O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e a foto da câmera quando você mostra algo. Se você ligar **Mostrar o chat das tarefas no Claude**, a conversa de cada tarefa fica também na sua conta do claude.ai. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
+## O áudio fica no Mac; o texto vai ao Claude
+**O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e a foto da câmera quando você mostra algo. Com o chat ao vivo ligado, a conversa de cada tarefa fica também na sua conta do claude.ai. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
 
 ## Cada dia fica guardado, e sai quando você quiser
 O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas que ele viu e as fotos da câmera. Tem busca em todos os dias e exporta um dia ou tudo num `.zip` com uma página que abre em qualquer navegador. Para guardar só os pedidos, desligue **Gravar tudo**.
@@ -57,7 +85,8 @@ O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas qu
 - **Grava quem estiver por perto.** O microfone não separa pessoas: avise em reuniões ou desligue a gravação.
 - **Alguns apps não descrevem seus botões**; neles, ele depende só da imagem e erra mais.
 - **Senhas, Touch ID e autorizações** são com você.
-- **É de uso pessoal.** Oferecer a outras pessoas exige chave de API própria, pelas regras da Anthropic.
+- **Foi feito para uso pessoal.** Cada pessoa usa o próprio Claude Code e a própria conta. As regras da Anthropic pedem chave de API para produtos de terceiros, e não deixam claro se um app como este entra nelas.
+- **O chat ao vivo serve para acompanhar.** Depois que a tarefa termina, o que você digitar nele não chega a ela: continue por voz.
 
 ## Leia mais
 | Documento | Responde |

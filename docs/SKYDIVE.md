@@ -1,8 +1,8 @@
 # O que o Skydive faz e o que o Paraquedas faz
 
-Consulta em 28/12/2026. O Skydive **nunca foi testado lado a lado**: esta tabela compara a documentação dele com testes próprios daqui.
+Skydive consultado em 28/12/2026. O Skydive **nunca foi testado lado a lado**: esta tabela compara a documentação dele com testes próprios daqui.
 
-| Função | Skydive (documentado) | Paraquedas 0.12 |
+| Função | Skydive (documentado) | Paraquedas 0.21 |
 |---|---|---|
 | Pedir por voz ou texto | Sim | Sim |
 | Clicar, digitar, rolar, arrastar | Sim | Sim, mais Dock, menus e barra do sistema |
@@ -13,14 +13,15 @@ Consulta em 28/12/2026. O Skydive **nunca foi testado lado a lado**: esta tabela
 | Marcar e anotar na tela | Sim, com desenho livre | Círculo, seta e texto; sem desenho livre |
 | Instruções permanentes | Sim | Sim |
 | Ajustar o ritmo dos cliques | Três ritmos | Dois: normal e passo a passo |
-| Trocar o atalho de teclado | Sim | Não: ⌃⌥Espaço |
-| Windows | Citado na ajuda | Não |
+| Trocar o atalho de teclado | Sim | Sim, o de ligar e desligar a escuta; o de escrever é fixo |
+| Windows | Citado na ajuda | Versão experimental, nunca testada num PC |
 | Saber sozinho se a fala é para ele, em reunião | Não consta | Sim |
 | Histórico por dia, com áudio e telas, exportável | Não consta | Sim |
 | Resposta em voz alta | Não consta | Sim, com voz própria no Mac |
 | Gatilhos por estalo, palma, frase ou horário | Não consta | Sim |
 | Câmera ("olha isso") | Não consta | Sim |
 | Pesquisar ou vigiar em segundo plano | Não consta | Sim |
+| Trabalhar em projetos do Claude Code, com cartão de progresso | Não consta | Sim |
 
 "Não consta" quer dizer que não apareceu nas páginas lidas, não que não exista.
 
