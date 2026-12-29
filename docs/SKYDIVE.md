@@ -2,7 +2,7 @@
 
 Skydive consultado em 28/12/2026. O Skydive **nunca foi testado lado a lado**: esta tabela compara a documentação dele com testes próprios daqui.
 
-| Função | Skydive (documentado) | Paraquedas 0.25 |
+| Função | Skydive (documentado) | Paraquedas 0.26 |
 |---|---|---|
 | Pedir por voz ou texto | Sim | Sim |
 | Clicar, digitar, rolar, arrastar | Sim | Sim, mais Dock, menus e barra do sistema |

@@ -153,6 +153,7 @@ struct VistaPreparo: View {
             else if s != nil { Button(rotulo(p, s)) { e.so(p) }.accessibilityLabel("\(p.nome): \(rotulo(p, s))") }
         }.padding(.horizontal, 14).padding(.vertical, 7)
     }
+    private static let administrador: Bool = { var g = [gid_t](repeating: 0, count: 64); let n = getgroups(64, &g); return n <= 0 || g.prefix(Int(n)).contains(80) }()
     private func rotulo(_ p: Permissao, _ s: Situacao?) -> String { switch (p, s) { case (.claude, .semLogin): "Entrar"; case (.claude, .semCodigo): "Abrir Claude"; case (.claude, _): "Baixar"; case (.idioma, _): "Baixar"; case (_, .negada): "Abrir Ajustes"; default: "Permitir" } }
     private func aviso(_ p: Permissao, _ s: Situacao?) -> String? {
         switch (p, s) {
@@ -161,7 +162,7 @@ struct VistaPreparo: View {
         case (.claude, .semCodigo): "O app está aqui. Abra a aba Code nele e comece um chat."
         case (.claude, _): "Não achei neste Mac, e sem ele não funciona. Baixe e entre."
         case (.tela, _) where e.reabrir: "Ligou o Paraquedas na lista? Reabra para valer."
-        case (_, _) where e.atual == p && p.naLista: "Ligue o Paraquedas na lista dos Ajustes do Sistema."
+        case (_, _) where e.atual == p && p.naLista: "Ligue o Paraquedas na lista dos Ajustes do Sistema." + (Self.administrador ? "" : " Esta conta não é administradora: o macOS pede a senha de quem administra o Mac.")
         case (_, .negada): "Foi recusada. Só dá para ligar nos Ajustes do Sistema."
         default: nil }
     }

@@ -57,14 +57,15 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if !Atalho.ligar(.escrever, .escrever, { [weak self] in self?.visor.escrever() }) { diario.notice("atalho de teclado ocupado") }
         if !ligarAtalho() { mostrar("Outro programa já usa \(teclaOuvir?.texto ?? ""). Troque o atalho em Ajustes", dura: 8, fase: .erro) }
         janelaAjustes.aoSair = { [weak self] in guard let self, gravador != nil else { return }; largarAtalho(); DispatchQueue.main.async { self.janelaAjustes.atualizar(self.ajustes()) } }
-        if precisaPreparar { prepararMac() } else { comecarAOuvir() }
+        if precisaPreparar { prepararMac(aoAbrir: true) } else { comecarAOuvir(); if !Reuniao.emCurso() { mostrar("Estou ouvindo. Fico na barra de menus", dura: 5) } }
         contarNovidade(); vigiarVersao()
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
     }
 
     private var fimPorSinal: DispatchSourceSignal?
     func applicationWillTerminate(_ n: Notification) { diario_.fecharAudio() }
-    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows v: Bool) -> Bool { mostrar("Já estou aberto, versão \(Self.versao). Procure o paraquedas na barra de menus", dura: 5); return false }
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows v: Bool) -> Bool {
+        if janelaPreparo.aberta || faltaEssencial { prepararMac() } else { abrirAjustes() }; return false } // quem clica no ícone precisa ver uma janela
 
     /// Passa frases pelo mesmo caminho da voz, sem abrir o microfone, e recusa toda confirmação.
     private func ensaiar(_ frases: [String]) async {
@@ -112,19 +113,22 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         mostrar("Falta permitir \(f) para eu mexer na tela", dura: 600, fase: .erro, acao: "Permitir"); pedindoPermissao = true;
         return true
     }
-    /// Na primeira abertura tudo é pedido de uma vez, antes de ouvir. Quem já usava e tem as permissões não vê nada.
+    /// Ao abrir, se faltar algo essencial, a tela aparece: sem isso ele ficaria parado e calado. Vale o que o macOS responde agora, não o que ficou anotado.
     private let janelaPreparo = JanelaPreparo()
-    private var precisaPreparar: Bool {
-        let d = UserDefaults.standard; if d.string(forKey: "preparo") == "feito" { return false }
-        if d.string(forKey: "preparo") == nil, falta == nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { d.set("feito", forKey: "preparo"); return false }
-        return true
-    }
-    private func prepararMac() {
-        let d = UserDefaults.standard, primeira = d.string(forKey: "preparo") != "feito"; if primeira { d.set("andando", forKey: "preparo"); if d.object(forKey: "chatAoVivo") == nil { d.set(true, forKey: "chatAoVivo") } } // a tela conta, e Ajustes desliga
-        janelaPreparo.abrir(Preparo(.deVerdade(primeira ? outros : SinalDosOutros())), sozinha: primeira) { [weak self] in
-            d.set("feito", forKey: "preparo"); guard let self else { return }; diario.notice("preparo fechado, falta=\(self.falta ?? "nada", privacy: .public)")
-            menu(); if primeira { comecarAOuvir() } else { agente.aquecer() }
+    private var encerrando = false
+    func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply { encerrando = true; return .terminateNow }
+    private var faltaEssencial: Bool { falta != nil || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized }
+    /// O instalador pede a tela mesmo com tudo liberado, para a pessoa ver que abriu.
+    private var precisaPreparar: Bool { faltaEssencial || ProcessInfo.processInfo.environment["PARAQUEDAS_MOSTRAR"] != nil }
+    private func prepararMac(aoAbrir: Bool = false) {
+        let d = UserDefaults.standard; if d.string(forKey: "preparo") != "feito" { d.set("andando", forKey: "preparo"); if d.object(forKey: "chatAoVivo") == nil, faltaEssencial { d.set(true, forKey: "chatAoVivo") } } // a tela conta, e Ajustes desliga
+        let some = aoAbrir && faltaEssencial // com tudo pronto desde o começo, a tela espera a pessoa
+        janelaPreparo.abrir(Preparo(.deVerdade(aoAbrir ? outros : SinalDosOutros())), sozinha: some) { [weak self] in
+            // Fechada porque o app está saindo (a versão nova abriu, por exemplo): a preparação não terminou.
+            guard let self, !encerrando else { return }; d.set("feito", forKey: "preparo"); diario.notice("preparo fechado, falta=\(self.falta ?? "nada", privacy: .public)")
+            menu(); if aoAbrir { comecarAOuvir() } else { agente.aquecer() }
         }
+        diario.notice("tela de preparo aberta=\(self.janelaPreparo.aberta)")
     }
     private func comecarAOuvir() {
         escutar(true, som: false); agente.aquecer(); if !avisarFalta() { Task { await conferirClaude() } }

@@ -4,6 +4,12 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.26
+- **A tela de permissões aparece sempre que falta algo essencial.** Se você instalasse de novo com ela aberta, a versão nova abria sem mostrar nada, parada na barra de menus.
+- **Clicar no ícone com o app aberto mostra uma janela**: as permissões, se faltar alguma, ou os Ajustes.
+- **O instalador confere se o app ficou aberto** antes de dizer que deu certo, e avisa se houver outra cópia no Mac.
+- Em conta que não é de administrador, a tela avisa que o macOS vai pedir a senha de quem administra.
+
 ## 0.25
 - **O Terminal fecha sozinho depois do login no Claude.** Fecha só a janela que o Paraquedas abriu; se ela tiver outras abas, fica. Se o login não terminar, continua aberta e diz o que fazer.
 - O comando de instalação passou para o começo do README.

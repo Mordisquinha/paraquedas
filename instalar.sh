@@ -52,7 +52,20 @@ principal() {
   mv "$novo" "$app" || parar "não consegui pôr o app em $pasta."
 
   echo "Pronto: Paraquedas ${tag#v} em $app"
-  if [[ -z "${PARAQUEDAS_NAO_ABRIR:-}" ]]; then open "$app"; echo "Clique em Permitir tudo na tela que abriu."; fi
+  if [[ -n "${PARAQUEDAS_NAO_ABRIR:-}" ]]; then return; fi
+
+  # -n: sempre a cópia nova; ela encerra a que estiver aberta. A variável pede a tela de permissões mesmo se já estiver tudo liberado.
+  local i vivo=""
+  open -n --env PARAQUEDAS_MOSTRAR=1 "$app" || true
+  for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; if (( i >= 4 )) && pgrep -f "^$app/Contents/MacOS/Piloto" >/dev/null; then vivo=1; break; fi; done
+  if [[ -z "$vivo" ]]; then
+    echo "Instalei, mas o app não ficou aberto. Abra por aqui: $app" >&2
+    echo "Se fechar de novo, o motivo costuma estar em Ajustes do Sistema > Privacidade e Segurança, ou numa regra da empresa que administra este Mac." >&2
+    exit 1
+  fi
+  echo "Está aberto. Na janela do Paraquedas, clique em Permitir tudo. Ele também fica na barra de menus, no alto da tela."
+  local outra; outra="$(mdfind "kMDItemCFBundleIdentifier == 'local.piloto.macos'" 2>/dev/null | grep -vxF "$app" || true)"
+  if [[ -n "$outra" ]]; then echo "Há outra cópia do Paraquedas neste Mac. Para não abrir a antiga por engano, apague:"; echo "$outra"; fi
 }
 
 # Só roda se o arquivo chegou inteiro.
