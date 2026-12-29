@@ -22,6 +22,7 @@ O destino é a Anthropic, pelo Claude Code instalado no Mac e com o login do don
   - Entram as telas enviadas ao Claude e, no máximo a cada 10 segundos, a janela em foco quando alguém fala.
   - Só o usuário do Mac lê. Nada é apagado sozinho; ele para de gravar se restarem menos de 5 GB livres.
   - Desligue em **Gravar tudo no Histórico**. Apague um dia ou tudo no menu **…** do Histórico.
+- `~/Library/Application Support/Piloto/gatilhos.json`: seus gatilhos. Acompanham os pedidos enviados ao Claude, para ele poder alterá-los.
 - O arquivo exportado não tem senha: quem o abrir vê e ouve tudo.
 - `~/Library/Application Support/Piloto/instrucoes.md`: o que você escreveu em **Minhas instruções…**.
 - O registro do sistema recebe tempos e contagens, nunca o que foi dito.

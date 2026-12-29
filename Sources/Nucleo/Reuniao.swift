@@ -57,8 +57,16 @@ public final class SinalDosOutros: @unchecked Sendable {
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: d.uuid.uuidString]]]
         do {
             try ok(AudioHardwareCreateAggregateDevice(conf as CFDictionary, &agregado))
-            try ok(AudioDeviceCreateIOProcIDWithBlock(&proc, agregado, nil) { [weak self] _, dados, _, _, _ in
+            var f = AudioStreamBasicDescription(), tam = UInt32(MemoryLayout<AudioStreamBasicDescription>.size), e = AudioObjectPropertyAddress(mSelector: kAudioTapPropertyFormat, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            let taxa = AudioObjectGetPropertyData(tap, &e, 0, nil, &tam, &f) == noErr ? f.mSampleRate : 0
+            try ok(AudioDeviceCreateIOProcIDWithBlock(&proc, agregado, nil) { [weak self] _, dados, quando, _, _ in
                 var soma: Float = 0, n = 0
+                // Cópia do que vai para o alto-falante: é com ela que a voz do próprio Mac sai do microfone.
+                let bs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: dados))
+                if let b = bs.first, let p = b.mData?.assumingMemoryBound(to: Float.self), taxa > 0 {
+                    let c = max(1, Int(b.mNumberChannels)), q = Int(b.mDataByteSize) / 4 / c
+                    SomDoMac.um.receber((0..<q).map { i in (0..<c).reduce(Float(0)) { $0 + p[i * c + $1] } / Float(c) }, taxa: taxa, hora: quando.pointee.mHostTime)
+                }
                 for b in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: dados)) {
                     guard let p = b.mData?.assumingMemoryBound(to: Float.self) else { continue }
                     let q = Int(b.mDataByteSize) / 4

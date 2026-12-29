@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 
-public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]? }
+public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]?, operacao: String?, evento: String?, valor: String? }
 public struct Marca: Decodable, Sendable { public var id: Int?, x: Double?, y: Double?, texto: String?, forma: String? }
 /// Onde desenhar na tela. Coordenadas com origem no alto.
 public struct Desenho: Sendable { public let quadro: CGRect, texto: String?, forma: String }
@@ -19,6 +19,7 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     public let aoVivo = AoVivo()
     /// Trabalho que segue sem ocupar o mouse. Sem ele, "pesquisar" e "vigiar" não existem.
     public var fundo: Fundo?
+    public var gatilhos: Gatilhos?
     /// Chamado antes de cada passo; devolve true se o dono mexeu no Mac e foi preciso esperar.
     public var vez: (Date) async throws -> Bool = { _ in false }
     /// Pausa extra antes de agir, para quem quer acompanhar.
@@ -74,6 +75,9 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                     return Resultado(feito: true, texto: p.texto ?? "Pronto", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_)
                 }
                 if p.acao == "impossivel" { return Resultado(feito: false, texto: p.texto ?? "Não consegui", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
+                if p.acao == "gatilho", let gatilhos {
+                    do { let t = try gatilhos.aplicar(p, dito: dito ?? pedido); return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
+                }
                 if p.acao == "apontar" {
                     let ds = (p.marcas ?? []).prefix(8).compactMap { m in ponto(m.id, m.x, m.y, tela).map { Desenho(quadro: $0, texto: m.texto, forma: m.forma ?? "circulo") } }
                     guard let q = ds.first?.quadro ?? quadroDe(p, tela) else { nota += " \(n + 1): não achei esse ponto."; break }

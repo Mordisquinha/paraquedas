@@ -14,6 +14,10 @@ let arquivoHistorico: URL = {
     if let p = e["PILOTO_HISTORICO"] { return URL(fileURLWithPath: p) }
     return e["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("historico.jsonl") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-\(UUID().uuidString).jsonl")
 }()
+let arquivoGatilhos: URL = {
+    let e = ProcessInfo.processInfo.environment; if let p = e["PILOTO_GATILHOS"] { return URL(fileURLWithPath: p) }
+    return e["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("gatilhos.json") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-gatilhos-\(UUID().uuidString).json")
+}()
 /// Conversas, áudios, telas e fotos, uma pasta por dia. No ensaio, numa pasta temporária.
 let pastaDiario: URL = {
     let e = ProcessInfo.processInfo.environment

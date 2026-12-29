@@ -16,7 +16,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var tarefa: Task<Void, Never>?, resposta: CheckedContinuation<Bool, Never>?, exigeFrase = false, antesDaPergunta = "", ultimoFinal = true
     private var historico: [(texto: String, em: Date)] = [], ultimaAcao: Date?, parcial = "", espera: Task<Void, Never>?, geracao = 0
     private var ouvindo = false, agir = UserDefaults.standard.bool(forKey: "agir"), pendente: Decisao?
-    private let visor = Visor(), anel = Anel(), memoria = Memoria(arquivoHistorico), janelaHistorico = JanelaHistorico(), diario_ = Diario(pastaDiario), voz = Voz()
+    private let visor = Visor(), anel = Anel(), memoria = Memoria(arquivoHistorico), janelaHistorico = JanelaHistorico(), diario_ = Diario(pastaDiario), voz = Voz(), gatilhos = Gatilhos(arquivoGatilhos)
     private var emCurso: (fala: String, passos: [String], inicio: Date)?
     /// Ele terminou com uma pergunta; a próxima fala pode ser a resposta.
     private var duvida: (dito: String, em: Date)?
@@ -32,6 +32,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         visor.aoAgir = { [weak self] in self?.confirmar() }; visor.aoParar = { [weak self] in self?.interromper() }; visor.aoEnviar = { [weak self] in self?.pedir($0) }
         Maos.aoClicar = { [weak self] in self?.visor.atravessar($0) }
         agente.aoMirar = { [weak self] ds, fica in self?.marcar(); self?.anel.marcar(ds, fica: fica) }
+        agente.gatilhos = gatilhos; gatilhos.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu() } }
         agente.fundo = fundo; agente.vez = { [weak self] em in try await self?.darVez(em) ?? false }; agente.folga = passoAPasso ? 0.8 : 0
         fundo.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu() } }
         fundo.aoTerminar = { [weak self] i, t, bem in self?.chegouDoFundo(i, t, bem) }
@@ -106,6 +107,13 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if agir, let f = falta { let i = NSMenuItem(title: "⚠️ Permitir \(f)…", action: #selector(abrirPermissao), keyEquivalent: ""); i.target = self; m.addItem(i) }
         for f in fundo.itens { let i = NSMenuItem(title: "Parar: \(f.titulo.prefix(48))", action: #selector(pararFundo(_:)), keyEquivalent: ""); i.target = self; i.representedObject = f.id; m.addItem(i) }
         if !fundo.itens.isEmpty { m.addItem(.separator()) }
+        let g = NSMenuItem(title: gatilhos.itens.isEmpty ? "Gatilhos" : "Gatilhos (\(gatilhos.itens.filter(\.ligado).count) ligados)", action: nil, keyEquivalent: ""), sub = NSMenu(); g.submenu = sub; m.addItem(g)
+        for x in gatilhos.itens {
+            let i = NSMenuItem(title: "\(x.quando): \(x.faca.prefix(60))", action: nil, keyEquivalent: ""), o = NSMenu(); i.state = x.ligado ? .on : .off; i.submenu = o; sub.addItem(i)
+            for (t, a) in [(x.ligado ? "Pausar" : "Ligar", #selector(alternarGatilho(_:))), ("Alterar…", #selector(alterarGatilho(_:))), ("Apagar", #selector(apagarGatilho(_:)))] { let k = NSMenuItem(title: t, action: a, keyEquivalent: ""); k.target = self; k.representedObject = x.id; o.addItem(k) }
+        }
+        if !gatilhos.itens.isEmpty { sub.addItem(.separator()) }
+        let novo = NSMenuItem(title: "Novo gatilho…", action: #selector(novoGatilho), keyEquivalent: ""); novo.target = self; sub.addItem(novo)
         for (t, s) in [(ouvindo ? "Parar de ouvir" : "Ouvir", #selector(alternar)), (agir ? "Modo: Agir (mudar para Observar)" : "Modo: Observar (mudar para Agir)", #selector(trocarModo)), ("Testar microfone (20 s)", #selector(testar)), ("Ele se intrometeu (\(erros) até agora)", #selector(errou)), ("Escrever um pedido (⌃⌥Espaço)", #selector(escrever)), (modeloAgente() == .forte ? "Inteligência: máxima (mudar para rápida)" : "Inteligência: rápida (mudar para máxima)", #selector(trocarInteligencia)), (passoAPasso ? "Ritmo: passo a passo (mudar para normal)" : "Ritmo: normal (mudar para passo a passo)", #selector(trocarRitmo)), (porSom ? "Chamar com estalo ou palma: ligado" : "Chamar com estalo ou palma: desligado", #selector(trocarSom)), (responderVoz ? "Responder em voz alta: ligado" : "Responder em voz alta: desligado", #selector(trocarVoz)), (gravarTudo ? "Gravar tudo no Histórico: ligado" : "Gravar tudo no Histórico: desligado", #selector(trocarGravacao)), ("Histórico…", #selector(abrirHistorico)), ("Minhas instruções…", #selector(abrirInstrucoes)), (semEco ? "Cancelar eco: ligado" : "Cancelar eco: desligado", #selector(trocarEco)), ("Sair", #selector(sair))] {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i) }
         item.menu = m
@@ -134,8 +142,29 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         let s = Sons()
         do { try s.ouvir { nome, k in Task { @MainActor [weak self] in self?.chamar(nome, k) } }; sons = s } catch { diario.error("sem reconhecer sons") }
     }
+    @objc private func alternarGatilho(_ i: NSMenuItem) { if let id = i.representedObject as? UUID { gatilhos.alternar(id) } }
+    @objc private func apagarGatilho(_ i: NSMenuItem) { if let id = i.representedObject as? UUID { gatilhos.apagar(id) } }
+    @objc private func alterarGatilho(_ i: NSMenuItem) { if let id = i.representedObject as? UUID, let n = gatilhos.itens.firstIndex(where: { $0.id == id }) { visor.escrever("Altere o gatilho \(n + 1) para ") } }
+    @objc private func novoGatilho() { visor.escrever("Toda vez que eu estalar os dedos, ") }
+    /// O dono já autorizou quando criou: faz direto, mostrando o que é. Esc ou "para" interrompe.
+    @discardableResult private func disparar(_ evento: String, _ valor: String = "") -> Bool {
+        guard agir, tarefa == nil, resposta == nil, !visor.e.escrevendo, let g = gatilhos.disparar(evento, valor) else { return false }
+        espera?.cancel(); geracao += 1; duvida = nil; ultimoDito = nil; pendente = nil; diario.notice("gatilho \(evento, privacy: .public)")
+        comecar(Decisao(confianca: 100, acao: "outra", texto: g.faca), g.faca, nil); visor.e.ouvi = g.quando; return true
+    }
+    private var relogio: Task<Void, Never>?
+    private func vigiarHora() {
+        relogio?.cancel(); relogio = Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(15)); guard !Task.isCancelled else { return }
+            if gatilhos.tem("hora") { let c = Calendar.current.dateComponents([.hour, .minute], from: Date()); disparar("hora", String(format: "%02d:%02d", c.hour!, c.minute!)) } } }
+    }
     private func chamar(_ nome: String, _ k: Double) {
         diario.notice("som \(nome, privacy: .public) confianca=\(k, privacy: .public)")
+        // Gatilho age sem volta: pede mais certeza do que só começar a ouvir, e não vale com o Mac tocando som.
+        let evento = nome == "clapping" ? "palma" : "estalo"
+        if ouvindo, gatilhos.tem(evento) {
+            let mudo = outros.ultimoSom.map { Date().timeIntervalSince($0) > 0.7 } ?? true
+            if mudo, k >= (evento == "palma" ? 0.85 : 0.65), disparar(evento) { return }
+        }
         // Palma numa música ou num vídeo não é o dono chamando.
         guard ouvindo, agir, tarefa == nil, resposta == nil, !(nome == "clapping" && Reuniao.macTocando()) else { return }
         chamado = Date().addingTimeInterval(8); mostrar("Pode falar", dura: 8, fase: .voz)
@@ -198,42 +227,25 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func responder(_ v: Bool) { let r = resposta; resposta = nil; pergunta = nil; exigeFrase = false; r?.resume(returning: v) }
     @objc private func sair() { tarefa?.cancel(); fundo.parar(); sons?.parar(); agente.encerrar(); outros.parar(); Task { await ouvido.parar(); await cerebro.encerrar(); NSApp.terminate(nil) } }
     @objc private func alternar() {
-        if ouvindo { ouvindo = false; vigia?.cancel(); espera?.cancel(); geracao += 1; outros.parar(); sons?.parar(); sons = nil; visor.recolher(ouvindo: false); let o = ouvido; ouvido = Ouvido(); diario_.fecharAudio(); diario_.gravador.limpar(); Task { await o.parar() }; menu(); return }
+        if ouvindo { ouvindo = false; espera?.cancel(); geracao += 1; outros.parar(); sons?.parar(); sons = nil; visor.recolher(ouvindo: false); let o = ouvido; ouvido = Ouvido(); diario_.fecharAudio(); diario_.gravador.limpar(); Task { await o.parar() }; menu(); return }
         Task {
             guard await AVCaptureDevice.requestAccess(for: .audio) else { mostrar("Falta a permissão do Microfone"); return }
             do {
-                await cerebro.aquecer(); try await abrirMicrofone(eco: false)
-                ouvindo = true; ouvirSons(); vigiarMicrofone(); menu(); mostrar(agir ? "Ouvindo" : "Ouvindo. Só observo, não mexo em nada")
+                await cerebro.aquecer(); try await abrirMicrofone()
+                ouvindo = true; ouvirSons(); vigiarHora(); menu(); mostrar(agir ? "Ouvindo" : "Ouvindo. Só observo, não mexo em nada")
                 do { try outros.iniciar() } catch { mostrar("Sem o sinal dos colegas: em reunião, só vou sugerir") ; semSinal = true }
             } catch { mostrar("Não consegui ouvir: \(error.localizedDescription)") }
         }
     }
-    private func abrirMicrofone(eco: Bool) async throws {
+    private func abrirMicrofone() async throws {
         let g = diario_.gravador; ouvido.aoSom = { g.receber($0) }
-        try await ouvido.ouvir(semEco: eco) { [weak self] t in Task { @MainActor in self?.chegou(t) } }; comEco = eco
+        try await ouvido.ouvir(limpo: semEco) { [weak self] t in Task { @MainActor in self?.chegou(t) } }
     }
-    /// O cancelamento de eco baixa o microfone de todos os apps: liga só com som saindo do Mac e desliga quando outro app grava.
-    private func vigiarMicrofone() {
-        vigia?.cancel(); vigia = Task {
-            var e = Escuta()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(300)); guard !Task.isCancelled, ouvindo else { return }
-                let quer = semEco && e.querEco(atual: comEco, outroGravando: Reuniao.outroGravando(), som: voz.falando || Tocador.um.ativo || Reuniao.deFone() ? nil : outros.ultimoSom)
-                guard quer != comEco else { continue }
-                let t0 = Date(); sons?.parar(); sons = nil; let o = ouvido; ouvido = Ouvido(); await o.parar(); guard !Task.isCancelled, ouvindo else { return }
-                do { try await abrirMicrofone(eco: quer); diario.notice("eco=\(quer, privacy: .public) troca=\(Date().timeIntervalSince(t0), privacy: .public)") } catch {
-                    diario.error("microfone não reabriu"); await ouvido.parar(); ouvido = Ouvido(); try? await Task.sleep(for: .seconds(1)); guard !Task.isCancelled, ouvindo else { return }
-                    do { try await abrirMicrofone(eco: false) } catch { alternar(); mostrar("Perdi o microfone. Clique em Ouvir para voltar", dura: 15, fase: .erro); return }
-                }
-                ouvirSons()
-            }
-        }
-    }
-    private var vigia: Task<Void, Never>?, comEco = false, doMac: (texto: String, em: Date)?
-    /// Sem o cancelamento, o microfone também ouve o alto-falante: o que chega junto com som do Mac não é o dono.
+    private var doMac: (texto: String, em: Date)?
+    /// Com o cancelador dando conta, o que sobra é gente. Se ele ainda não aprendeu a sala, o que chega junto com som do Mac não é o dono.
     private func somDoMac(_ s: String) -> Bool {
-        guard semEco, !comEco else { return false }; let t = Date()
-        if let u = outros.ultimoSom, t.timeIntervalSince(u) < 2, !voz.falando, u > voz.calou.addingTimeInterval(0.4), !Reuniao.deFone() { doMac = (s, t); return true }
+        guard Limpeza.uma.reducao < 8 || !semEco else { return false }; let t = Date()
+        if let u = outros.ultimoSom, t.timeIntervalSince(u) < 2, !voz.falando, u > voz.calou.addingTimeInterval(1), !Reuniao.deFone() { doMac = (s, t); return true }
         if let d = doMac, t.timeIntervalSince(d.em) < 10, Diario.mesma(d.texto, s) { return true }; return false
     }
     private var semSinal = false, testeAte: Date?, semEco = UserDefaults.standard.object(forKey: "semEco") as? Bool ?? true
@@ -258,10 +270,13 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     /// Uma fala termina quando o texto fica parado por um instante. Texto novo cancela a decisão em curso.
     private func chegou(_ t: Ouvido.Trecho) {
         guard ouvindo else { return }
-        let s = t.texto.trimmingCharacters(in: .whitespacesAndNewlines); guard !s.isEmpty, !Tocador.um.ativo else { return } // áudio antigo tocando não é ordem
-        if voz.falando, Politica.ordemDeParar(s) { espera?.cancel(); parcial = s; geracao += 1; interromper(); return }
-        if voz.porCima(s) { voz.calar() }
-        guard !voz.falando, !voz.eco(s) else { return }
+        let bruto = t.texto.trimmingCharacters(in: .whitespacesAndNewlines); guard !bruto.isEmpty, !Tocador.um.ativo else { return } // áudio antigo tocando não é ordem
+        // Ele ouve enquanto responde: separa a própria voz da sua e se cala quando você fala por cima.
+        let (s, porCima) = voz.doDono(bruto, final: t.final); guard !s.isEmpty else { return }
+        if porCima, Politica.ordemDeParar(s) { espera?.cancel(); parcial = s; geracao += 1; interromper(); return }
+        if porCima { diario.notice("falou por cima da resposta"); voz.calar() }
+        guard !voz.falando else { return }
+        visor.captou()
         let alheio = somDoMac(s)
         if testeAte == nil { diario_.ouvir(s, final: t.final, app: appDaFrente, doMac: alheio, reuniao: Reuniao.emCurso()) }
         if alheio, testeAte == nil, !(tarefa != nil && Politica.ordemDeParar(s)) { return }
@@ -272,6 +287,9 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if tarefa != nil, Politica.ordemDeParar(s) { espera?.cancel(); interromper(); return }
         if anel.fixo, ["limpa a tela", "limpa isso", "apaga as marcas", "tira as marcas", "pode tirar"].contains(normal(s)) { espera?.cancel(); anel.apagar(); return }
         if tarefa == nil, !fundo.itens.isEmpty, normal(s) == "para tudo" { espera?.cancel(); fundo.parar(); mostrar("Parei o que estava em segundo plano", fase: .pronto); return }
+        if tarefa == nil, resposta == nil, gatilhos.temFrase(s), !Reuniao.emCurso() {
+            espera?.cancel(); espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 700)); if !Task.isCancelled, g == geracao { disparar("frase", s) } }; return
+        }
         espera?.cancel(); adiantar(s)
         // Ele perguntou: "sim", "pode fazer" e "não" respondem, sem clique. Em reunião, um "sim" pode ser para outra pessoa.
         let r = Politica.soResposta(s, antes: antesDaPergunta); if t.final { antesDaPergunta = "" }
@@ -343,7 +361,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if esperandoResposta, Politica.completa(fala) { dito = "\(duvida!.dito). \(fala)" } else if let u = ultimoDito, Date().timeIntervalSince(u.em) < 45, Politica.corrige(fala) { dito = "\(u.dito). \(fala)" }
         ultimoDito = (dito, Date())
         let adiantou = adiantado.flatMap { Date().timeIntervalSince($0.em) < 20 ? $0 : nil }; adiantado = nil
-        duvida = nil; let contexto = memoria.contexto(fala) + (adiantou.map { "\n" + $0.nota } ?? ""); emCurso = (fala, [], Date())
+        duvida = nil; let contexto = memoria.contexto(fala) + gatilhos.resumo + (adiantou.map { "\n" + $0.nota } ?? ""); emCurso = (fala, [], Date())
         tarefa = Task {
             let t0 = Date(); var fim = "", bem = true, falada = false
             visor.e.ouvi = fala; mostrar("Entendi", fase: .agindo)

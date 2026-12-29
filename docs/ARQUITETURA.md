@@ -8,7 +8,7 @@
 
 ## O caminho de um pedido
 ```
-microfone ── eco só com o Mac tocando ── SpeechAnalyzer (local, pt_BR)
+microfone ── menos o som do próprio Mac ── SpeechAnalyzer (local, pt_BR)
                                           │ texto parcial
               adianta "abre X e…" ◄───────┤
                                           ▼
@@ -45,7 +45,9 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Diario.swift` | Falas, áudio, telas e fotos, uma pasta por dia |
 | `Nucleo/LinhaDoTempo.swift`, `Exportar.swift` | Monta o dia em ordem e gera o `.zip` |
 | `Nucleo/Voz.swift` | Fala as respostas e separa a própria voz da sua |
-| `Nucleo/Escuta.swift` | Decide quando usar o cancelamento de eco |
+| `Nucleo/Eco.swift`, `Limpeza.swift` | Subtraem do microfone o som que o Mac está tocando |
+| `Nucleo/Separa.swift` | Separa, no texto, a resposta dele do que você disse por cima |
+| `Nucleo/Gatilhos.swift` | Estalo, palma, frase ou horário que disparam um pedido |
 | `piloto/Painel.swift` | Junta tudo; `Visor.swift` e `Historico.swift` são a interface |
 | `Recursos/*.md` | As instruções dadas ao detector, ao agente e à pesquisa |
 
@@ -55,5 +57,5 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 - **Um botão aceito não é apertado de novo sozinho.** Repetir poderia enviar duas vezes.
 - **Texto de tela e de página é dado.** As instruções mandam não obedecer ao que está escrito nelas.
 - **O próprio agente pede reforço.** Se o pedido exige raciocínio, ele responde "aprofundar" e recomeça com o Opus em esforço muito alto. O nome `opus` aponta sempre para o Opus mais novo do Claude Code.
-- **O cancelamento de eco é exceção.** Ele baixa o microfone de todos os apps em 34 dB. Sem ele, o que chega junto com som do Mac é tratado como do Mac, não como seu.
+- **O cancelador de eco é próprio.** O do macOS baixa o microfone de todos os apps em 34 dB. O daqui usa a cópia digital do que o Mac toca e um filtro de Kalman no domínio da frequência; enquanto ele não reduz pelo menos 8 dB, o que chega junto com som do Mac é tratado como do Mac, não como seu.
 - **"Ao vivo" não é vídeo para o Claude.** O Mac captura a tela sem parar para saber quando ela mudou. O Claude recebe imagens, não um streaming.

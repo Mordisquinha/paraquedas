@@ -28,7 +28,9 @@ public final class Ouvido: @unchecked Sendable {
         return try await texto.trimmingCharacters(in: .whitespaces)
     }
 
-    public func ouvir(semEco: Bool = true, _ aoOuvir: @escaping @Sendable (Trecho) -> Void) async throws {
+    /// `limpo`: tira o som do próprio Mac com o cancelador daqui, sem mexer no volume dos outros apps.
+    /// `semEco`: o recurso do macOS, que baixa o microfone de todos; só para comparar.
+    public func ouvir(semEco: Bool = false, limpo: Bool = true, _ aoOuvir: @escaping @Sendable (Trecho) -> Void) async throws {
         try await AssetInventory.reserve(locale: Locale(identifier: "pt_BR"))
         let t = Self.transcritor(), a = SpeechAnalyzer(modules: [t])
         guard let formato = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else { throw CocoaError(.featureUnsupported) }
@@ -43,7 +45,7 @@ public final class Ouvido: @unchecked Sendable {
         let origem = mic.outputFormat(forBus: 0)
         guard let mono = AVAudioFormat(standardFormatWithSampleRate: origem.sampleRate, channels: 1),
               let conv = AVAudioConverter(from: mono, to: formato) else { throw CocoaError(.featureUnsupported) }
-        mic.installTap(onBus: 0, bufferSize: 2048, format: origem) { [self] b, _ in
+        mic.installTap(onBus: 0, bufferSize: 2048, format: origem) { [self] b, quando in
             guard let m = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength), let de = b.floatChannelData, let para = m.floatChannelData else { return }
             m.frameLength = b.frameLength
             let picos = (0..<Int(origem.channelCount)).map { c in (0..<Int(b.frameLength)).reduce(Float(0)) { max($0, abs(de[c][$1])) } }
@@ -56,6 +58,12 @@ public final class Ouvido: @unchecked Sendable {
             guard let o = AVAudioPCMBuffer(pcmFormat: formato, frameCapacity: n) else { return }
             var dado = false
             conv.convert(to: o, error: nil) { _, s in if dado { s.pointee = .noDataNow; return nil }; dado = true; s.pointee = .haveData; return m }
+            if limpo, !semEco, o.frameLength > 0, formato.sampleRate == Eco.taxa, let i = o.int16ChannelData {
+                let c = Limpeza.uma.passar((0..<Int(o.frameLength)).map { Float(i[0][$0]) / 32768 }, hora: quando.hostTime)
+                guard !c.isEmpty, let q = AVAudioPCMBuffer(pcmFormat: formato, frameCapacity: AVAudioFrameCount(c.count)) else { return }
+                q.frameLength = AVAudioFrameCount(c.count); for k in 0..<c.count { q.int16ChannelData![0][k] = Int16(max(-1, min(1, c[k])) * 32767) }
+                self.aoSom?(q); cont.yield(AnalyzerInput(buffer: q)); return
+            }
             if o.frameLength > 0 { self.aoSom?(o); cont.yield(AnalyzerInput(buffer: o)) }
         }
         motor.prepare(); try motor.start()

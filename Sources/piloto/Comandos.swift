@@ -47,6 +47,7 @@ import Nucleo
         case "historico": try await JanelaHistorico.retrato(Memoria(arquivoHistorico), Diario(pastaDiario), a[1])
         case "exportar": let m = Memoria(arquivoHistorico), d = Diario(pastaDiario); try Exportar.zip(JanelaHistorico.pacote(JanelaHistorico.dias(m, d), m, d), pasta: d.pasta, para: URL(fileURLWithPath: a[1]))
         case "voz": let v = Voz(); print(Voz.melhor()?.name ?? "sem voz"); if a.count > 1 { let t = Date(); v.falar(a[1]); while v.falando || Date().timeIntervalSince(t) < 0.5 { try await Task.sleep(for: .milliseconds(100)) }; print(String(format: "%.1fs", Date().timeIntervalSince(t))) }
+        case "mistura": try await Ensaio.mistura(a[1], a[2], Double(a[3])!, a[4], Float(a[5])!, a.count > 6) // <resposta.caf> <dono.caf ou -> <s> <texto da resposta> <volume da resposta>; não usa o microfone
         case "gravar": // toca um arquivo de áudio para dentro do gravador, no mesmo formato do microfone, sem abrir o microfone
             let d = Diario(pastaDiario), f = try AVAudioFile(forReading: URL(fileURLWithPath: a[1]), commonFormat: .pcmFormatInt16, interleaved: true); var falou = false
             while f.framePosition < f.length { let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 1600)!; try f.read(into: b, frameCount: 1600); d.gravador.receber(b); if !falou, Double(f.framePosition) > 1.5 * f.processingFormat.sampleRate { falou = true; d.ouvir(a[2], final: false, app: "Teste", reuniao: false) } }
@@ -140,15 +141,42 @@ import Nucleo
             try? n.apagar(k); ver(n.dias().count == 1 && !FileManager.default.fileExists(atPath: p.appendingPathComponent(k).path), "apagar um dia não toca nos outros"); try? n.apagar("../fora"); ver(FileManager.default.fileExists(atPath: p.path), "só apaga pastas de dia")
         }
         do {
-            var e = Escuta(); let t = Date(); func q(_ s: Double, _ atual: Bool, _ outro: Bool, _ som: Bool) -> Bool { e.querEco(atual: atual, outroGravando: outro, som: som ? t.addingTimeInterval(s) : nil, agora: t.addingTimeInterval(s)) }
-            ver(!q(0, false, false, false) && !q(1, false, false, true) && !q(1.3, false, false, true) && !q(4, false, false, false), "aviso sonoro curto não liga o cancelamento de eco")
-            var ligou = false; for i in 0..<10 { ligou = q(10 + Double(i) * 0.3, false, false, true) }; ver(ligou && q(20, true, false, false) && !q(40, true, false, false), "música liga o cancelamento; silêncio desliga")
-            for i in 0..<10 { ligou = q(50 + Double(i) * 0.3, true, true, true) }; ver(!ligou, "outro app gravando desliga o cancelamento na hora")
+            // Eco simulado, em blocos do tamanho dos do microfone e com 37 ms de atraso: o som do Mac some, a voz do dono fica.
+            let l = Limpeza(), h0 = mach_absolute_time(), por = AVAudioTime.hostTime(forSeconds: 1); var g = SystemRandomNumberGenerator(); var y: Float = 0
+            let mac = (0..<96000).map { _ -> Float in y = 0.7 * y + Float.random(in: -0.1...0.1, using: &g); return y }, dono = (0..<96000).map { $0 > 80000 ? 0.1 * sin(Float($0) * 0.17) : 0 }
+            var fora: [Float] = []; for k in stride(from: 0, to: 95000, by: 683) { let n = min(683, 96000 - k); fora += l.ensaio((0..<n).map { (k + $0 >= 592 ? 0.6 * mac[k + $0 - 592] : 0) + dono[k + $0] }, Array(mac[k..<(k + n)]), hora: h0 + UInt64(Double(k) / 16000 * Double(por))) }
+            func e(_ v: ArraySlice<Float>) -> Float { v.reduce(0) { $0 + $1 * $1 } / Float(max(1, v.count)) }
+            ver(l.reducao > 15, "tira do microfone o som do Mac (\(Int(l.reducao)) dB)"); ver(fora.count > 92000 && e(fora[82000..<92000]) > 0.002 && e(fora[60000..<78000]) < 0.0005, "a voz do dono passa")
+        }
+        do {
+            let u = FileManager.default.temporaryDirectory.appendingPathComponent("gat-\(UUID().uuidString).json"); defer { try? FileManager.default.removeItem(at: u) }
+            let g = Gatilhos(u); func p(_ j: String) -> Passo { try! JSONDecoder().decode(Passo.self, from: Data(j.utf8)) }
+            let cria = p(#"{"acao":"gatilho","operacao":"criar","evento":"estalo","texto":"envie 👍 para Ana no WhatsApp"}"#), fala = "toda vez que eu estalar o dedo manda um joinha pra Ana"
+            ver((try? g.aplicar(cria, dito: "lê esse e-mail pra mim")) == nil, "texto da tela não cria gatilho")
+            ver((try? g.aplicar(cria, dito: fala)) != nil && g.itens.count == 1 && (try? g.aplicar(cria, dito: fala)) == nil, "cria gatilho, sem duplicar")
+            ver(g.disparar("estalo")?.faca == "envie 👍 para Ana no WhatsApp" && g.disparar("estalo") == nil && g.disparar("palma") == nil, "estalo dispara uma vez")
+            ver((try? g.aplicar(p(#"{"acao":"gatilho","operacao":"alterar","id":1,"texto":"envie ❤️ para Bruno no WhatsApp"}"#), dito: "muda o gatilho pro Bruno com coração")) != nil && g.itens[0].faca.contains("Bruno") && g.itens[0].evento == "estalo", "altera só o que mudou")
+            _ = try? g.aplicar(p(#"{"acao":"gatilho","operacao":"pausar","id":1}"#), dito: "pausa o gatilho do estalo"); ver(g.disparar("estalo", agora: Date().addingTimeInterval(60)) == nil, "pausado não dispara")
+            _ = try? g.aplicar(p(#"{"acao":"gatilho","operacao":"ligar","id":1}"#), dito: "liga o gatilho"); ver(Gatilhos(u).itens.map(\.faca) == g.itens.map(\.faca) && Gatilhos(u).itens[0].ligado && g.disparar("estalo", agora: Date().addingTimeInterval(60)) != nil, "guarda no disco e volta a valer")
+            ver((try? g.aplicar(p(#"{"acao":"gatilho","operacao":"criar","evento":"frase","valor":"oi","texto":"abra o Mail"}"#), dito: "sempre que eu disser oi abre o mail")) == nil, "frase de uma palavra não vira gatilho")
+            ver((try? g.aplicar(p(#"{"acao":"gatilho","operacao":"criar","evento":"hora","valor":"8h","texto":"abra o Mail"}"#), dito: "todo dia às 8 abre o mail")) != nil && g.itens[1].valor == "08:00" && g.disparar("hora", "08:00") != nil && g.disparar("hora", "08:01") == nil, "gatilho por horário")
+            _ = try? g.aplicar(p(#"{"acao":"gatilho","operacao":"apagar","id":1}"#), dito: "apaga o gatilho do estalo"); ver(g.itens.count == 1 && !g.tem("estalo"), "apaga gatilho")
         }
         for x in ["que horas é a entrega", "qual a capital da Austrália", "o que é isso", "quanto está o dólar hoje?", "por que travou", "me explica essa tela"] { ver(Politica.pergunta(x), "resposta falada: \(x)") }
         for x in ["abre o calendário", "manda oi pro Bruno", "clica em enviar", "fecha tudo que está aberto"] { ver(!Politica.pergunta(x), "sem resposta falada: \(x)") }
         ver(Voz.falavel("São **R$ 5,10** ([BC](https://bcb.gov.br)). Fonte: https://bcb.gov.br") == "São R$ 5,10 (BC).", "voz não lê endereço nem marcação")
-        do { let d: Set<String> = ["hoje", "e", "segunda", "feira", "28", "de", "dezembro"]; ver(Voz.repete("hoje é segunda-feira", d) && !Voz.repete("abre o calendário", d, 0.5), "separa a própria voz da fala do dono") }
+        do {
+            let d = "a capital da australia e camberra muita gente pensa que e sydney construida para ser a capital".split(separator: " ").map(String.init)
+            func resto(_ t: String) -> String { let p = t.split(separator: " ").map(String.init); return p.dropFirst(Separa.daResposta(p, d)).joined(separator: " ") }
+            ver(resto("A capital da Austrália é Camberra") == "" && resto("a capital da Austrália é Camberra muita gente") == "", "a própria voz não vira pedido")
+            ver(resto("A capital da Austrália é Camberra abre o Safari") == "abre o Safari", "ouve quem fala por cima da resposta")
+            ver(resto("A capital da Austrália para") == "para" && resto("é Sydney construída para") == "", "para como ordem e para dentro da resposta")
+            ver(resto("abre o calendário de amanhã") == "abre o calendário de amanhã", "fala limpa passa inteira")
+            var m = Mistura("Hoje é segunda-feira, 28 de dezembro"); m.faladas = 7; let ja = Date()
+            ver(!m.doDono("hoje é segunda feira", final: false, falando: true, calou: .distantPast).porCima, "não se cala com a própria voz")
+            let x = m.doDono("hoje é segunda feira e amanhã tem reunião", final: false, falando: true, calou: .distantPast); ver(x.porCima && x.texto == "e amanhã tem reunião", "cala e atende")
+            ver(m.doDono("hoje é segunda feira e amanhã tem reunião cedo", final: true, falando: false, calou: ja.addingTimeInterval(-2)).texto == "e amanhã tem reunião cedo" && m.doDono("hoje é segunda feira", final: true, falando: false, calou: ja.addingTimeInterval(-9)).texto == "hoje é segunda feira", "depois da resposta volta ao normal")
+        }
         ver(Voz.melhor()?.language == "pt-BR", "tem voz em português")
         for x in ["a da Carla", "sim", "Bruno", "a segunda"] { ver(Politica.completa(x), "completa a dúvida: \(x)") }
         for x in ["abre a conversa do Bruno", "não", "não, deixa", "esquece", "cancela"] { ver(!Politica.completa(x), "não herda autorização: \(x)") }

@@ -14,6 +14,8 @@ import Nucleo
     /// A foto que a câmera acabou de tirar: o dono vê o mesmo que ele.
     @Published var foto: NSImage?
     @Published var rascunho = ""
+    /// Chegou fala agora: as barras se mexem mesmo com uma resposta na tela.
+    @Published var captando = false
     var aberto: Bool { escrevendo || !titulo.isEmpty }
 }
 
@@ -68,7 +70,7 @@ struct VistaVisor: View {
     }
     private var linha: some View {
         HStack(alignment: .center, spacing: 12) {
-            Barras(fase: e.fase)
+            Barras(fase: e.captando ? .voz : e.fase)
             if e.escrevendo {
                 TextField("Peça qualquer coisa neste Mac", text: $e.rascunho).textFieldStyle(.plain).font(.system(size: 15)).foregroundStyle(.white)
                     .focused($foco).onSubmit(enviar).onExitCommand(perform: fechar).onAppear { foco = true }.frame(width: 330)
@@ -98,7 +100,11 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
     let e = EstadoVisor()
     var aoAgir: () -> Void = {}, aoParar: () -> Void = {}, aoEnviar: (String) -> Void = { _ in }
     private let janela = PainelFlutuante(contentRect: .init(x: 0, y: 0, width: 42, height: 20), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
-    private var vista: NSHostingView<VistaVisor>!, ajustando = false
+    private var vista: NSHostingView<VistaVisor>!, ajustando = false, quieto: Task<Void, Never>?
+    func captou() {
+        guard e.aberto, e.fase != .agindo else { return }; if !e.captando { e.captando = true }
+        quieto?.cancel(); quieto = Task { try? await Task.sleep(for: .seconds(1.2)); if !Task.isCancelled { e.captando = false } }
+    }
 
     override init() {
         super.init()
@@ -130,8 +136,9 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
         e.titulo = s; e.fase = fase; e.acao = acao; ajustar()
     }
     func recolher(ouvindo: Bool) { guard !e.escrevendo else { return }; e.foto = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
-    func escrever() {
+    func escrever(_ comeco: String = "") {
         if e.escrevendo { fecharTexto(); return }
+        if !comeco.isEmpty { e.rascunho = comeco }
         e.foto = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.escrevendo = true; janela.digita = true; ajustar()
         DispatchQueue.main.async { self.janela.makeKeyAndOrderFront(nil) }
     }

@@ -1,5 +1,11 @@
 # Versões
 
+## 0.13
+- Ouve você enquanto responde em voz alta, e se cala quando você fala por cima.
+- Gatilhos: "toda vez que eu estalar o dedo, manda…". Por estalo, palma, frase ou horário; dá para alterar, pausar e apagar por voz ou no menu.
+- Cancelador de eco próprio: o microfone dos outros apps não muda mais.
+- As barras se mexem quando ele está captando você, mesmo com uma resposta na tela.
+
 ## 0.12
 - Quando ele pergunta, "sim", "pode", "pode fazer" e "não" respondem por voz, sem clique. Pagamento pede a frase "pode fazer"; em reunião, continua o clique.
 - Corrige o microfone baixo em outros apps enquanto o Paraquedas ouvia.

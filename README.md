@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.12 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.13 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 
 O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o login do Claude Code que já está no computador.
 
@@ -17,10 +17,11 @@ O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, esc
 | "Olha isso", mostrando um objeto | Abre a câmera, tira uma foto, mostra a você o que viu, responde e fecha |
 | "Me avisa quando o download terminar" | Vigia a janela enquanto você trabalha |
 | "Quanto está o dólar hoje?" | Pesquisa na web e responde no visor e em voz alta |
+| "Toda vez que eu estalar o dedo, manda um 👍 pra Ana no WhatsApp" | Cria um gatilho. Também vale palma, uma frase ou um horário |
 | "Compara os três contratos e me diz o mais arriscado" | Percebe que é complexo e passa para o Opus pensando mais |
 | "O que eu te pedi ontem?" | Consulta o histórico salvo no Mac |
 
-Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pegue o mouse e ele espera. Diga "para" ou aperte Esc e ele para. Para escrever em vez de falar, use ⌃⌥Espaço.
+Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquanto ele responde: ele se cala e atende. Pegue o mouse e ele espera. Diga "para" ou aperte Esc e ele para. Para escrever em vez de falar, use ⌃⌥Espaço.
 
 ## Instale em três passos
 1. **Baixe** pelo botão acima, abra o `.zip` e arraste o Paraquedas para Aplicativos. Como o repositório é privado, o download só funciona com o GitHub logado numa conta com acesso.
@@ -41,7 +42,8 @@ O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas qu
 - **Não é vídeo.** O Mac acompanha a tela ao vivo, mas o Claude recebe imagens.
 - **Voz real em reunião não foi medida.** As provas usam frases escritas.
 - **O estalo de dedos** foi reconhecido uma vez no uso real; falta medir quantas vezes falha.
-- **Com o Mac tocando som, ele muda o microfone.** O cancelamento de eco do macOS baixa o microfone de todos os apps; ele entra só com som saindo e deve sair quando outro app grava. A troca ao vivo ainda não foi medida.
+- **Com o Mac tocando som alto, ele pode errar palavras suas.** Ele subtrai do microfone o som do próprio Mac, mas sobra um resto, e leva alguns segundos para aprender cada sala.
+- **Gatilho por estalo pode disparar com um barulho parecido.** Ele age sem perguntar: evite para mensagens delicadas. Esc interrompe.
 - **A voz é a do macOS**, que soa menos natural. Ele usa a melhor voz em português instalada.
 - **Grava quem estiver por perto.** O microfone não separa pessoas: avise em reuniões ou desligue a gravação.
 - **Alguns apps não descrevem seus botões**; neles, ele depende só da imagem e erra mais.

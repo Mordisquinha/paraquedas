@@ -47,10 +47,23 @@ Som ambiente medido por um segundo processo, como outro app o receberia:
 | 0.11 ouvindo, com cancelamento sempre ligado | -70 dB |
 | 0.12 ouvindo | -36 dB |
 
-Era o que deixava baixos os áudios do WhatsApp. A 0.12 só liga o recurso com som saindo do Mac. Faltou medir a troca ao vivo: no teste, outro app gravava, e a regra manteve o recurso desligado, como deve.
+Era o que deixava baixos os áudios do WhatsApp. O recurso do macOS saiu; no lugar entrou um cancelador próprio, que não mexe no volume de ninguém.
+
+## Ele ouve você enquanto responde
+Antes, a voz dele e a sua viravam um texto só, e tudo era descartado. Com o alto-falante e o microfone de um MacBook M1, em volume baixo, o som do Mac caiu de 2 para 16 dB abaixo em cerca de 15 segundos de aprendizado.
+
+| Duas vozes misturadas, sala simulada | Sem cancelador | Com cancelador |
+|---|---|---|
+| A resposta dele, sozinha, vira texto | 2 de 2 | 0 de 2 |
+| Você fala por cima ou logo depois, e o pedido chega reconhecível | 2 de 7 | 7 de 7 |
+
+As vozes do ensaio são sintéticas e algumas palavras ainda saem trocadas. O ajuste final foi escolhido nesses mesmos casos, então o resultado real pode ser pior.
+
+## Gatilhos
+14 de 14 pedidos entendidos (criar, alterar, pausar, apagar, listar, perguntar o que falta e recusar pagamento). O estalo foi reconhecido 12 vezes no uso real, com confiança de 0,54 a 0,99; gatilhos exigem 0,65.
 
 ## Ouvindo, o gasto caiu de cerca de 25% para 2% a 10% de um núcleo
-M1, 64 a 77 MB de memória. Com o Mac tocando som, volta a subir, porque o cancelamento entra. O efeito na bateria não foi medido.
+M1, 64 a 77 MB de memória. Com o Mac tocando som, volta a subir, porque o cancelador entra. O efeito na bateria não foi medido.
 
 ## Funções da 0.12
 | Função | Resultado |
