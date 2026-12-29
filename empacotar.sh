@@ -1,8 +1,10 @@
 #!/bin/zsh
-# Monta build/Piloto.app com assinatura local.
+# Monta e assina em build/novo; build/Piloto.app só é trocado se tudo deu certo.
+# O certificado "Piloto Local" mantém a mesma identidade entre versões, para o macOS não esquecer as permissões.
+# SO_MONTAR=1 deixa a versão em build/novo, sem trocar.
 set -e -o pipefail
 cd "${0:A:h}"; rm -f .build/release/piloto; swift build -c release 2>&1 | grep -E "error|Build"; [[ -x .build/release/piloto ]]
-A=build/Piloto.app/Contents; rm -rf build/Piloto.app; mkdir -p $A/MacOS $A/Resources
+B=build/novo/Piloto.app; A=$B/Contents; rm -rf build/novo; mkdir -p $A/MacOS $A/Resources
 cp .build/release/piloto $A/MacOS/Piloto; cp Recursos/*.md $A/Resources/
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -13,4 +15,6 @@ cat > $A/Info.plist <<'P'
 <key>NSSpeechRecognitionUsageDescription</key><string>A transcrição acontece neste Mac.</string>
 <key>NSAudioCaptureUsageDescription</key><string>O Piloto mede só o volume da chamada para saber quando outra pessoa falou. Não grava nem transcreve.</string></dict></plist>
 P
-codesign --force --sign - build/Piloto.app && codesign --verify --strict build/Piloto.app && echo "pronto: build/Piloto.app"
+codesign --force --sign "Piloto Local" --identifier local.piloto.macos $B && codesign --verify --strict $B
+[[ -n "$SO_MONTAR" ]] && { echo "montado: $B"; exit 0; }
+rm -rf build/Piloto.app; mv $B build/Piloto.app; rmdir build/novo; echo "pronto: build/Piloto.app"
