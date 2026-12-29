@@ -24,6 +24,7 @@ Por dentro, o processo ainda se chama `Piloto` e o identificador é `local.pilot
 | `python3 avaliacao/avaliar.py avaliacao/prova.jsonl sonnet` | Se o detector separa fala com ele de conversa |
 | `python3 avaliacao/dificeis.py opus:medium` | Pedidos que exigem raciocínio |
 | `python3 avaliacao/gatilhos.py` | Se ele entende pedidos sobre gatilhos |
+| `python3 avaliacao/projetos.py` | Se ele entende pedidos de trabalho em projetos |
 | `python3 avaliacao/complexos.py` | Se ele percebe quando a tarefa é complexa |
 | `python3 avaliacao/camera.py` | Se "olha isso" abre a câmera ou fala da tela |
 | `PILOTO_TESTE="frase 1\|frase 2" .build/debug/piloto` | O caminho do app, sem microfone. **Age de verdade no Mac** |

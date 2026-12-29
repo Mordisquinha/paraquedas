@@ -46,6 +46,9 @@ import Nucleo
         case "pesquisar": let t = Date(); print(try await Fundo(prompt: promptPesquisa, modelo: modeloAgente).buscar(a[1]), String(format: "| %.1fs", Date().timeIntervalSince(t)))
         case "historico": try await JanelaHistorico.retrato(Memoria(arquivoHistorico), Diario(pastaDiario), a[1])
         case "exportar": let m = Memoria(arquivoHistorico), d = Diario(pastaDiario); try Exportar.zip(JanelaHistorico.pacote(JanelaHistorico.dias(m, d), m, d), pasta: d.pasta, para: URL(fileURLWithPath: a[1]))
+        case "projeto": // <casa de teste> <fazer|criar|retomar> <alvo> <pedido>...: trabalha de verdade, mas só dentro dessa pasta
+            let p = Projetos(URL(fileURLWithPath: a[1] + "/projetos.json"), raiz: URL(fileURLWithPath: a[1] + "/registros"), casa: a[1]); await p.atualizar(); print("projetos:", p.itens.map(\.nome))
+            for x in a.dropFirst(4) { let t = Date(); do { print("»", x); let r = try await p.ensaio(a[3], a[2], x) { print("   ", $0) }; print(String(format: "%.0fs", Date().timeIntervalSince(t)), r) } catch { print("FALHOU", error.localizedDescription) } }
         case "voz": // <texto> [volume 0 a 1] [calar depois de n segundos]
             func memoria() -> Int { var i = mach_task_basic_info(), n = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / 4); _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &n) } }; return Int(i.resident_size) / 1_048_576 }
             let t0 = Date(), antes = memoria(), v = Voz(modelo: pastaVoz); v.volume = a.count > 2 ? Float(a[2]) ?? 1 : 1
@@ -153,6 +156,18 @@ import Nucleo
             var fora: [Float] = []; for k in stride(from: 0, to: 95000, by: 683) { let n = min(683, 96000 - k); fora += l.ensaio((0..<n).map { (k + $0 >= 592 ? 0.6 * mac[k + $0 - 592] : 0) + dono[k + $0] }, Array(mac[k..<(k + n)]), hora: h0 + UInt64(Double(k) / 16000 * Double(por))) }
             func e(_ v: ArraySlice<Float>) -> Float { v.reduce(0) { $0 + $1 * $1 } / Float(max(1, v.count)) }
             ver(l.reducao > 15, "tira do microfone o som do Mac (\(Int(l.reducao)) dB)"); ver(fora.count > 92000 && e(fora[82000..<92000]) > 0.002 && e(fora[60000..<78000]) < 0.0005, "a voz do dono passa")
+        }
+        do {
+            let fm = FileManager.default, c = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("proj-\(UUID().uuidString)").path; defer { try? fm.removeItem(atPath: c) }
+            for d in ["/Trabalho/loja-virtual/.git", "/Trabalho/loja-virtual/src", "/Trabalho/blog/.git", "/registros/a", "/registros/b", "/.oculta"] { try? fm.createDirectory(atPath: c + d, withIntermediateDirectories: true) }
+            func conversa(_ f: String, _ cwd: String, _ t: String) { try? "{\"type\":\"user\",\"cwd\":\"\(cwd)\"}\n{\"type\":\"custom-title\",\"customTitle\":\"\(t)\"}\n".write(toFile: c + f, atomically: true, encoding: .utf8) }
+            conversa("/registros/a/1.jsonl", c + "/Trabalho/loja-virtual/src", "Carrinho de compras"); conversa("/registros/b/2.jsonl", c + "/.oculta", "x"); conversa("/registros/b/3.jsonl", c + "/Trabalho/apagado", "y")
+            let p = Projetos(URL(fileURLWithPath: c + "/projetos.json"), raiz: URL(fileURLWithPath: c + "/registros"), casa: c); p.atualizarJa()
+            ver(Set(p.itens.map(\.nome)) == ["loja-virtual", "blog"] && p.itens.first?.conversas == ["Carrinho de compras"], "acha os projetos do Claude Code, e só os que existem")
+            ver(p.achar("Loja Virtual")?.nome == "loja-virtual" && p.achar("loja")?.nome == "loja-virtual" && p.achar("banco") == nil, "acha projeto pelo nome falado"); ver(p.resumo.contains("~/Trabalho/loja-virtual"), "leva a lista no pedido")
+            ver(Projetos.pediu("muda a cor do botão da loja") && !Projetos.pediu("que horas são"), "só mexe em projeto se a fala pediu trabalho")
+            ver(p.recusa("loja", "fazer", dito: "que horas são") && p.recusa("banco", "fazer", dito: "corrige o banco") && p.recusa("blog", "criar", dito: "cria o blog"), "recusa sem pedido, projeto desconhecido e nome repetido")
+            ver(Projetos.ocupado(c + "/registros/a") && !Projetos.ocupado(c + "/registros/a", agora: Date().addingTimeInterval(120)), "espera outra sessão que está trabalhando ali")
         }
         do {
             let u = FileManager.default.temporaryDirectory.appendingPathComponent("gat-\(UUID().uuidString).json"); defer { try? FileManager.default.removeItem(at: u) }

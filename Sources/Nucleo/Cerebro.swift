@@ -36,6 +36,10 @@ public actor Cerebro {
 
     public func encerrar() { pronto?.matar(); pronto = nil }
 }
+extension Cerebro {
+    /// O Claude Code instalado pelo dono, com o login dele.
+    nonisolated static var claude: String? { ["\(NSHomeDirectory())/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"].first(where: FileManager.default.isExecutableFile) }
+}
 
 final class Sessao: @unchecked Sendable {
     private let p = Process(), entrada = Pipe(), saida = Pipe()
@@ -43,9 +47,7 @@ final class Sessao: @unchecked Sendable {
     var viva: Bool { p.isRunning }
 
     init(prompt: String, modelo: Modelo, ferramentas: String = "") throws {
-        let casa = FileManager.default.homeDirectoryForCurrentUser.path
-        guard let bin = ["\(casa)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
-            .first(where: FileManager.default.isExecutableFile) else { throw Cerebro.Erro.semClaude }
+        guard let bin = Cerebro.claude else { throw Cerebro.Erro.semClaude }
         p.executableURL = URL(fileURLWithPath: bin)
         p.arguments = ["-p", "--model", modelo.nome, "--effort", modelo.esforco, "--input-format", "stream-json", "--output-format", "stream-json",
                        "--verbose", "--tools", ferramentas, "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",

@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.15 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.16 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 
 O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o login do Claude Code que já está no computador.
 
@@ -17,6 +17,8 @@ O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, esc
 | "Olha isso", mostrando um objeto | Abre a câmera, tira uma foto, mostra a você o que viu, responde e fecha |
 | "Me avisa quando o download terminar" | Vigia a janela enquanto você trabalha |
 | "Quanto está o dólar hoje?" | Pesquisa na web e responde no visor e em voz alta |
+| "No projeto da loja, corrige o login e roda os testes" | Entrega ao seu Claude Code, dentro do projeto, e avisa quando terminar |
+| "Cria um site pra minha padaria" | Cria o projeto numa pasta nova, ao lado dos seus |
 | "Toda vez que eu estalar o dedo, manda um 👍 pra Ana no WhatsApp" | Cria um gatilho. Também vale palma, uma frase ou um horário |
 | "Compara os três contratos e me diz o mais arriscado" | Percebe que é complexo e passa para o Opus pensando mais |
 | "O que eu te pedi ontem?" | Consulta o histórico salvo no Mac |
@@ -42,6 +44,7 @@ O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas qu
 - **Não é vídeo.** O Mac acompanha a tela ao vivo, mas o Claude recebe imagens.
 - **Voz real em reunião não foi medida.** As provas usam frases escritas.
 - **Com o Mac tocando som alto, ele pode errar palavras suas.** Ele subtrai do microfone o som do próprio Mac, mas sobra um resto, e leva alguns segundos para aprender cada sala.
+- **Trabalho em projeto altera arquivos sem perguntar.** Antes de mexer, ele guarda o estado num ponto do git; diga "desfaz" para voltar. Projeto sem git ou recém-criado não tem esse ponto. Commit e publicação, só se você pedir.
 - **Gatilho por estalo pode disparar com um barulho parecido.** Quantas vezes isso acontece ainda não foi medido, e ele age sem perguntar: evite para mensagens delicadas. Esc interrompe.
 - **A voz pode errar a pronúncia** de nomes próprios e palavras estrangeiras. A pronúncia do português foi escrita para este projeto.
 - **Grava quem estiver por perto.** O microfone não separa pessoas: avise em reuniões ou desligue a gravação.

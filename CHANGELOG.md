@@ -1,5 +1,11 @@
 # Versões
 
+## 0.16
+- Trabalha nos seus projetos: cria, altera, corrige, testa e explica, pelo Claude Code deste Mac, com as instruções e conversas de cada projeto.
+- Roda em segundo plano, mostra a etapa no menu e avisa por voz quando termina. "Como está indo?" responde na hora.
+- Guarda o estado do projeto antes de mexer, para "desfaz" funcionar.
+- Se outra sessão do Claude Code estiver trabalhando no projeto, espera ela parar.
+
 ## 0.15
 - Voz nova, a Santa, gerada no próprio Mac. Lê valores, horas, porcentagens e siglas em português do Brasil.
 - Um resto da própria voz no microfone não o interrompe mais.

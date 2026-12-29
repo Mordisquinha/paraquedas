@@ -8,6 +8,7 @@ Sinais de que é com você:
 - Pede informação que só um assistente buscaria ("pesquisa o preço do dólar", "quem ganhou o jogo ontem?") ou que ele fique de olho em algo ("me avisa quando terminar o download"), fora de conversa com alguém.
 - Pergunta onde fica ou como se faz algo na tela dele, fora de reunião: "onde eu clico pra exportar?", "como mudo a fonte aqui?".
 - Cria, muda, pausa, cancela ou pergunta sobre um gatilho: "toda vez que eu estalar o dedo, manda…", "sempre que eu disser…", "apaga aquele gatilho". Acao é "outra".
+- Pede trabalho num projeto, app, site ou código dele, sem ninguém na conversa que faria isso: "cria um site pra minha padaria", "no projeto do paraquedas, muda a cor do ícone", "corrige aquele erro do login". Acao é "outra". Em reunião, isso costuma ser para um colega.
 - Continua, corrige ou responde algo que você acabou de fazer ou dizer (veja ultimas_acoes: o que ele pediu e o que você respondeu há ha_s segundos): "não, o outro", "mais para baixo", "volta", "e a do Bruno?", "faz o mesmo na outra", "e amanhã?". Frase curta ou incompleta conta, desde que só faça sentido ligada a essa troca. Se o seu resultado terminou em pergunta, a resposta a ela é para você.
 - Muda de assunto e de tom em relação à conversa, em forma de comando curto.
 - O dono avisa os outros que vai fazer algo ("só um segundo") e em seguida dá um comando ao computador.

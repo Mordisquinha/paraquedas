@@ -20,6 +20,7 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     /// Trabalho que segue sem ocupar o mouse. Sem ele, "pesquisar" e "vigiar" não existem.
     public var fundo: Fundo?
     public var gatilhos: Gatilhos?
+    public var projetos: Projetos?
     /// Chamado antes de cada passo; devolve true se o dono mexeu no Mac e foi preciso esperar.
     public var vez: (Date) async throws -> Bool = { _ in false }
     /// Pausa extra antes de agir, para quem quer acompanhar.
@@ -77,6 +78,14 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                 if p.acao == "impossivel" { return Resultado(feito: false, texto: p.texto ?? "Não consegui", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
                 if p.acao == "gatilho", let gatilhos {
                     do { let t = try gatilhos.aplicar(p, dito: dito ?? pedido); return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
+                }
+                if p.acao == "projeto", let projetos, let fundo {
+                    do {
+                        var avisa: @MainActor (String) -> Void = { _ in }
+                        let (nome, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, texto: p.texto ?? pedido, dito: dito ?? pedido) { avisa($0) }
+                        fundo.projeto(nome) { a in avisa = a; return try await trabalho() }
+                        return Resultado(feito: true, texto: p.operacao == "criar" ? "Criando o projeto \(nome). Pode seguir, eu aviso" : "Trabalhando em \(nome). Pode seguir, eu aviso", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
+                    } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
                 }
                 if p.acao == "apontar" {
                     let ds = (p.marcas ?? []).prefix(8).compactMap { m in ponto(m.id, m.x, m.y, tela).map { Desenho(quadro: $0, texto: m.texto, forma: m.forma ?? "circulo") } }

@@ -71,6 +71,9 @@ As vozes do ensaio são sintéticas e algumas palavras ainda saem trocadas. O aj
 | Memória residente, com o modelo mapeado do disco | 335 a 385 MB; o macOS pode liberar a maior parte |
 | Palavras erradas ao transcrever de volta | 5 em 87; a voz do macOS errou 4 |
 
+## Projetos
+15 de 15 pedidos entendidos: projeto certo, criar ou alterar, retomar conversa, desfazer, andamento, e não confundir com pedidos comuns. Num projeto de teste, ele achou o erro, corrigiu e rodou o teste em 9 s, desfez em 5 s sem tocar em outro arquivo e não fez commit. Projetos grandes ainda não foram medidos.
+
 ## Gatilhos
 14 de 14 pedidos entendidos (criar, alterar, pausar, apagar, listar, perguntar o que falta e recusar pagamento). O estalo foi reconhecido 12 vezes no uso real, com confiança de 0,54 a 0,99.
 

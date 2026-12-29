@@ -16,7 +16,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var tarefa: Task<Void, Never>?, resposta: CheckedContinuation<Bool, Never>?, exigeFrase = false, antesDaPergunta = "", ultimoFinal = true
     private var historico: [(texto: String, em: Date)] = [], ultimaAcao: Date?, parcial = "", espera: Task<Void, Never>?, geracao = 0
     private var ouvindo = false, agir = UserDefaults.standard.bool(forKey: "agir"), pendente: Decisao?
-    private let visor = Visor(), anel = Anel(), memoria = Memoria(arquivoHistorico), janelaHistorico = JanelaHistorico(), diario_ = Diario(pastaDiario), voz = Voz(modelo: pastaVoz), gatilhos = Gatilhos(arquivoGatilhos)
+    private let visor = Visor(), anel = Anel(), memoria = Memoria(arquivoHistorico), janelaHistorico = JanelaHistorico(), diario_ = Diario(pastaDiario), voz = Voz(modelo: pastaVoz), gatilhos = Gatilhos(arquivoGatilhos), projetos = Projetos(arquivoProjetos, raiz: ProcessInfo.processInfo.environment["PILOTO_CASA"].map { URL(fileURLWithPath: $0 + "/registros") }, casa: ProcessInfo.processInfo.environment["PILOTO_CASA"] ?? NSHomeDirectory())
     private var emCurso: (fala: String, passos: [String], inicio: Date)?
     /// Ele terminou com uma pergunta; a próxima fala pode ser a resposta.
     private var duvida: (dito: String, em: Date)?
@@ -32,6 +32,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         visor.aoAgir = { [weak self] in self?.confirmar() }; visor.aoParar = { [weak self] in self?.interromper() }; visor.aoEnviar = { [weak self] in self?.pedir($0) }
         Maos.aoClicar = { [weak self] in self?.visor.atravessar($0) }
         agente.aoMirar = { [weak self] ds, fica in self?.marcar(); self?.anel.marcar(ds, fica: fica) }
+        agente.projetos = projetos; Task { await projetos.atualizar() }
         agente.gatilhos = gatilhos; gatilhos.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu(); self?.ouvirSons() } }
         agente.fundo = fundo; agente.vez = { [weak self] em in try await self?.darVez(em) ?? false }; agente.folga = passoAPasso ? 0.8 : 0
         fundo.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu() } }
@@ -79,6 +80,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             if f.hasPrefix("txt:") { pedir(String(f.dropFirst(4))) } else { chegou(.init(texto: cont.count > 1 ? cont[0] : par[0], final: false)) }
             if cont.count > 1 { try? await Task.sleep(for: .seconds(2)); chegou(.init(texto: cont[0] + cont[1], final: false)) } // pausa no meio do ditado
             for _ in 0..<250 { try? await Task.sleep(for: .milliseconds(100)); if resposta != nil, !dita { dita = true; if par.count > 1 { try? await Task.sleep(for: .milliseconds(300)); chegou(.init(texto: par[1], final: false)) } else { responder(false) } }; if Date().timeIntervalSince(t0) > 4, tarefa == nil { break } }
+            for _ in 0..<900 where !fundo.itens.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }; if !fundo.itens.isEmpty { print("   segundo plano não terminou"); fundo.parar() }; try? await Task.sleep(for: .milliseconds(600))
             print("» \(f) | fala até 1ª ação:", marca.map { String(format: "%.2fs", $0.timeIntervalSince(t0)) } ?? "não agiu")
         }
         await cerebro.encerrar(); agente.encerrar(); exit(0)
@@ -110,7 +112,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         let m = NSMenu(); m.delegate = self
         m.addItem(withTitle: "\(Marca.nome) \(Self.versao)", action: nil, keyEquivalent: "")
         if agir, let f = falta { let i = NSMenuItem(title: "⚠️ Permitir \(f)…", action: #selector(abrirPermissao), keyEquivalent: ""); i.target = self; m.addItem(i) }
-        for f in fundo.itens { let i = NSMenuItem(title: "Parar: \(f.titulo.prefix(48))", action: #selector(pararFundo(_:)), keyEquivalent: ""); i.target = self; i.representedObject = f.id; m.addItem(i) }
+        for f in fundo.itens { let i = NSMenuItem(title: "Parar: \(f.titulo.prefix(48))" + (f.etapa.isEmpty ? "" : " (\(f.etapa.prefix(40)))"), action: #selector(pararFundo(_:)), keyEquivalent: ""); i.target = self; i.representedObject = f.id; m.addItem(i) }
         if !fundo.itens.isEmpty { m.addItem(.separator()) }
         let g = NSMenuItem(title: gatilhos.itens.isEmpty ? "Gatilhos" : "Gatilhos (\(gatilhos.itens.filter(\.ligado).count) ligados)", action: nil, keyEquivalent: ""), sub = NSMenu(); g.submenu = sub; m.addItem(g)
         for x in gatilhos.itens {
@@ -184,9 +186,11 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     private func chegouDoFundo(_ i: Fundo.Item, _ t: String, _ bem: Bool) {
         guardar(Registro(pedido: "(\(i.tipo) em segundo plano) \(i.titulo)", resultado: t, feito: bem)); diario.notice("fundo \(i.tipo, privacy: .public) ok=\(bem, privacy: .public) segundos=\(Date().timeIntervalSince(i.inicio), privacy: .public)")
+        // Terminou perguntando: a próxima fala é a resposta, e volta para o mesmo projeto.
+        if i.tipo == "projeto", bem, t.hasSuffix("?") { duvida = ("projeto \(i.titulo)", Date()) }
         Task { // não atropela o que estiver em andamento
             while tarefa != nil || visor.e.escrevendo { try? await Task.sleep(for: .milliseconds(300)) }
-            visor.e.ouvi = i.titulo; mostrar(t, dura: max(20, Double(t.count) / 10), fase: bem ? .pronto : .erro); ultimaAcao = Date(); if i.tipo != "vigia" { dizer(t) }
+            visor.e.ouvi = i.tipo == "projeto" ? "Projeto \(i.titulo)" : i.titulo; mostrar(t, dura: max(20, Double(t.count) / 10), fase: bem ? .pronto : .erro); ultimaAcao = Date(); if i.tipo != "vigia" { dizer(t) }
         }
     }
     /// "Abre o WhatsApp e…": abre enquanto o resto da frase ainda está vindo.
@@ -362,7 +366,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if esperandoResposta, Politica.completa(fala) { dito = "\(duvida!.dito). \(fala)" } else if let u = ultimoDito, Date().timeIntervalSince(u.em) < 45, Politica.corrige(fala) { dito = "\(u.dito). \(fala)" }
         ultimoDito = (dito, Date())
         let adiantou = adiantado.flatMap { Date().timeIntervalSince($0.em) < 20 ? $0 : nil }; adiantado = nil
-        duvida = nil; let contexto = memoria.contexto(fala) + gatilhos.resumo + (adiantou.map { "\n" + $0.nota } ?? ""); emCurso = (fala, [], Date())
+        duvida = nil; let contexto = memoria.contexto(fala) + gatilhos.resumo + projetos.resumo + fundo.resumo + (adiantou.map { "\n" + $0.nota } ?? ""); emCurso = (fala, [], Date())
         tarefa = Task {
             let t0 = Date(); var fim = "", bem = true, falada = false
             visor.e.ouvi = fala; mostrar("Entendi", fase: .agindo)
@@ -388,7 +392,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             diario.notice("fim em \(Date().timeIntervalSince(t0), privacy: .public)s")
             guardar(Registro(pedido: fala, resultado: fim, feito: bem, app: appDaFrente, passos: emCurso?.passos ?? [], inicio: emCurso?.inicio ?? t0)); emCurso = nil
             let perguntou = fim.hasSuffix("?"); if perguntou { duvida = (dito, Date()) }
-            ultimaAcao = Date(); tarefa = nil; mostrar(fim, dura: max(perguntou ? 12 : visor.e.foto != nil ? 10 : 4, Double(fim.count) / (falada ? 11 : 13) + (falada ? 2 : 0)), fase: perguntou ? .pergunta : bem ? .pronto : .erro)
+            ultimaAcao = Date(); tarefa = nil; mostrar(fim, dura: max(perguntou ? 12 : visor.e.foto != nil ? 10 : 4, Double(fim.count) / (falada ? 11 : 13) + (falada ? 2 : 0)), fase: perguntou ? .pergunta : bem ? .pronto : .erro); Task { await projetos.atualizar() }
             if !bem || perguntou { gatilhos.esvaziar() } // deu errado: não repete o erro
             if let g = gatilhos.proximo() { iniciar(g) } else if falada { dizer(fim) }
         }

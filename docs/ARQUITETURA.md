@@ -48,6 +48,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Eco.swift`, `Limpeza.swift` | Subtraem do microfone o som que o Mac está tocando |
 | `Nucleo/Voz.swift`, `Santa.swift`, `Pronuncia.swift` | Voz das respostas: texto vira fonemas do português do Brasil e o Kokoro (CoreML) gera o som no Mac |
 | `Nucleo/Separa.swift` | Separa, no texto, a resposta dele do que você disse por cima |
+| `Nucleo/Projetos.swift` | Acha os projetos do Claude Code e roda `claude -p` dentro deles, com as instruções, memórias e conectores do dono |
 | `Nucleo/Gatilhos.swift` | Estalo, palma, frase ou horário que disparam um pedido |
 | `piloto/Painel.swift` | Junta tudo; `Visor.swift` e `Historico.swift` são a interface |
 | `Recursos/*.md` | As instruções dadas ao detector, ao agente e à pesquisa |
