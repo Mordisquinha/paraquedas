@@ -25,7 +25,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         for a in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "") where a.processIdentifier != getpid() {
             a.terminate(); Task { try? await Task.sleep(for: .seconds(2)); if !a.isTerminated { a.forceTerminate() } } }
         menu(); alternar()
-        if agir { agente.aquecer(); avisarFalta() }
+        if agir { agente.aquecer(); pedirPermissoes(); avisarFalta() }
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
     }
 
@@ -49,7 +49,13 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         guard let f = falta else { return false }
         mostrar("Não consigo agir: falta permitir \(f)", dura: 8); return true
     }
+    /// O pedido é o que faz o Piloto aparecer nas listas dos Ajustes.
+    private func pedirPermissoes() {
+        if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
+        if !AXIsProcessTrusted() { AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+    }
     @objc private func abrirPermissao() {
+        pedirPermissoes()
         let p = falta == "Gravação de Tela" ? "Privacy_ScreenCapture" : "Privacy_Accessibility"
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(p)")!)
     }
@@ -66,7 +72,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     func menuDidClose(_ m: NSMenu) { DispatchQueue.main.async { self.menu() } } // permissões podem ter mudado
     @objc private func trocarModo() {
         agir.toggle(); UserDefaults.standard.set(agir, forKey: "agir"); menu()
-        if agir { agente.aquecer(); CGRequestScreenCaptureAccess(); AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+        if agir { agente.aquecer(); pedirPermissoes() }
     }
     private var erros: Int { UserDefaults.standard.integer(forKey: "intromissoes") }
     @objc private func errou() { UserDefaults.standard.set(erros + 1, forKey: "intromissoes"); diario.notice("intromissão marcada"); interromper(); menu() }
