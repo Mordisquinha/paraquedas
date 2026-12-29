@@ -26,6 +26,7 @@ public actor Cerebro {
 
 final class Sessao: @unchecked Sendable {
     private let p = Process(), entrada = Pipe(), saida = Pipe()
+    private var linhas: AsyncLineSequence<FileHandle.AsyncBytes>.AsyncIterator?
     var viva: Bool { p.isRunning }
 
     init(prompt: String, modelo: String) throws {
@@ -43,13 +44,19 @@ final class Sessao: @unchecked Sendable {
     }
 
     func perguntar(_ texto: String, limite: Double) async throws -> String {
-        let msg: [String: Any] = ["type": "user", "message": ["role": "user", "content": texto]]
-        var linha = try JSONSerialization.data(withJSONObject: msg); linha.append(10)
+        defer { matar() }
+        return try await trocar(texto, limite: limite)
+    }
+
+    /// Um turno da conversa. A sessão continua aberta para o próximo.
+    func trocar(_ conteudo: Any, limite: Double) async throws -> String {
+        var linha = try JSONSerialization.data(withJSONObject: ["type": "user", "message": ["role": "user", "content": conteudo]]); linha.append(10)
         try entrada.fileHandleForWriting.write(contentsOf: linha)
-        try entrada.fileHandleForWriting.close()
         let vigia = Task { try await Task.sleep(for: .seconds(limite)); self.matar() }
-        defer { vigia.cancel(); matar() }
-        for try await l in saida.fileHandleForReading.bytes.lines {
+        defer { vigia.cancel() }
+        var it = linhas ?? saida.fileHandleForReading.bytes.lines.makeAsyncIterator()
+        defer { linhas = it }
+        while let l = try await it.next() {
             guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any], o["type"] as? String == "result" else { continue }
             guard o["is_error"] as? Bool != true, let r = o["result"] as? String else { throw Cerebro.Erro.respostaInvalida }
             return r

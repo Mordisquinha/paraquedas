@@ -3,12 +3,13 @@ import ApplicationServices
 
 @MainActor public enum Maos {
     public enum Erro: LocalizedError {
-        case naoAchei(String), semAcessibilidade, naoSei(String), senha
+        case naoAchei(String), semAcessibilidade, naoSei(String), senha, coberto
         public var errorDescription: String? {
             switch self {
             case .naoAchei(let s): "Não achei “\(s)”"
             case .semAcessibilidade: "Falta a permissão de Acessibilidade"
             case .naoSei(let s): "Ainda não sei fazer: \(s)"
+            case .coberto: "Outra janela está na frente do alvo"
             case .senha: "Campo de senha: digite você"
             }
         }
@@ -54,53 +55,79 @@ import ApplicationServices
             app.terminate()
             for _ in 0..<30 { if app.isTerminated { return "Fechei \(d.alvo)" }; try await Task.sleep(for: .milliseconds(100)) }
             return "\(d.alvo) pediu algo antes de fechar"
-        case "clicar":
-            let e = try achar(d.alvo)
-            guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else { throw Erro.naoAchei(d.alvo) }
-            return "Cliquei em \(d.alvo)"
-        case "digitar":
-            try exigirAX(); if focoEmSenha() { throw Erro.senha }
-            for parte in Array(d.texto.utf16).pedacos(18) {
-                for baixo in [true, false] {
-                    let ev = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: baixo)
-                    ev?.keyboardSetUnicodeString(stringLength: parte.count, unicodeString: parte); ev?.post(tap: .cghidEventTap)
-                }
-            }
-            return "Digitei, sem enviar"
-        case "rolar":
-            try exigirAX()
-            let sobe = normal(d.alvo + " " + d.texto).split(separator: " ").contains { ["cima", "sobe", "subir", "topo", "up"].contains(String($0)) }
-            for _ in 0..<12 { CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: sobe ? 45 : -45, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); try await Task.sleep(for: .milliseconds(12)) }
-            return "Rolei"
+        case "volume": try volume(d.alvo + d.texto); return "Volume ajustado"
         default: throw Erro.naoSei(d.alvo.isEmpty ? d.acao : d.alvo)
         }
     }
 
     static func exigirAX() throws { if !AXIsProcessTrusted() { throw Erro.semAcessibilidade } }
     static func attr(_ e: AXUIElement, _ a: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil }
-    static func focoEmSenha() -> Bool {
-        guard let f = attr(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute) else { return false }
-        return attr(f as! AXUIElement, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole
-    }
-    static func achar(_ nome: String) throws -> AXUIElement {
+
+    /// Eventos vão direto ao processo do app, então não caem na janela em que você estiver digitando.
+    static func digitar(_ texto: String, _ pid: pid_t) async throws {
         try exigirAX()
-        guard let app = NSWorkspace.shared.frontmostApplication else { throw Erro.naoAchei(nome) }
-        let raiz = AXUIElementCreateApplication(app.processIdentifier); AXUIElementSetMessagingTimeout(raiz, 0.5)
-        let q = normal(nome), fim = Date().addingTimeInterval(1.5)
-        var fila = [raiz], i = 0, exatos: [AXUIElement] = [], parciais: [AXUIElement] = []
-        while i < fila.count, i < 4000, Date() < fim {
-            let e = fila[i]; i += 1
-            var acoes: CFArray?; AXUIElementCopyActionNames(e, &acoes)
-            if (acoes as? [String])?.contains(kAXPressAction) == true {
-                let r = [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { attr(e, $0) as? String }.map(normal)
-                if r.contains(q) { exatos.append(e) } else if r.contains(where: { $0.hasPrefix(q + " ") }) { parciais.append(e) }
+        let foco = attr(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute)
+        if let f = foco, attr(f as! AXUIElement, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole { throw Erro.senha }
+        for parte in Array(texto.utf16).pedacos(18) {
+            for baixo in [true, false] {
+                let ev = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: baixo)
+                ev?.keyboardSetUnicodeString(stringLength: parte.count, unicodeString: parte); ev?.postToPid(pid)
             }
-            fila += attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            try await Task.sleep(for: .milliseconds(8))
         }
-        // Dois candidatos iguais: não adivinha.
-        if exatos.count == 1 { return exatos[0] }
-        if exatos.isEmpty, parciais.count == 1 { return parciais[0] }
-        throw Erro.naoAchei(nome)
+    }
+
+    /// Clique de verdade, só se a janela visível naquele ponto for mesmo do app alvo.
+    static func cliqueReal(_ c: CGPoint, _ pid: pid_t) async throws {
+        try exigirAX()
+        if !noTopo(c, pid) {
+            NSRunningApplication(processIdentifier: pid)?.activate()
+            let raiz = AXUIElementCreateApplication(pid)
+            AXUIElementSetAttributeValue(raiz, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            if let j = attr(raiz, kAXMainWindowAttribute) { AXUIElementPerformAction(j as! AXUIElement, kAXRaiseAction as CFString) }
+            for _ in 0..<10 where !noTopo(c, pid) { try await Task.sleep(for: .milliseconds(60)) }
+            guard noTopo(c, pid) else { throw Erro.coberto }
+        }
+        let antes = CGEvent(source: nil)?.location
+        for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap); try await Task.sleep(for: .milliseconds(15))
+        }
+        if let antes { CGWarpMouseCursorPosition(antes) }
+    }
+
+    static func noTopo(_ c: CGPoint, _ pid: pid_t) -> Bool {
+        let ws = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let topo = ws.first { w in
+            guard (w[kCGWindowLayer as String] as? Int) == 0, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return false }
+            return r.contains(c) }
+        return topo?[kCGWindowOwnerPID as String] as? pid_t == pid
+    }
+
+    static func rolar(cima: Bool, em janela: CGRect?, _ pid: pid_t) async throws {
+        try exigirAX()
+        for _ in 0..<14 {
+            let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: cima ? 45 : -45, wheel2: 0, wheel3: 0)
+            if let j = janela { e?.location = CGPoint(x: j.midX, y: j.midY) }
+            e?.postToPid(pid); try await Task.sleep(for: .milliseconds(12))
+        }
+    }
+
+    static let codigos: [String: CGKeyCode] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
+        "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "plus": 24, "9": 25, "7": 26, "minus": 27, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "return": 36, "enter": 36, "l": 37, "j": 38,
+        "k": 40, "n": 45, "m": 46, "tab": 48, "space": 49, "delete": 51, "esc": 53, "home": 115, "pageup": 116, "end": 119, "pagedown": 121, "left": 123, "right": 124, "down": 125, "up": 126]
+    static func tecla(_ t: String, _ pid: pid_t) throws {
+        try exigirAX()
+        let ps = t.lowercased().replacingOccurrences(of: " ", with: "").split(separator: "+").map(String.init)
+        guard let k = ps.last.flatMap({ codigos[$0] }) else { throw Erro.naoSei("tecla \(t)") }
+        var f: CGEventFlags = []
+        for m in ps.dropLast() { switch m { case "cmd": f.insert(.maskCommand); case "shift": f.insert(.maskShift); case "alt", "option": f.insert(.maskAlternate); case "ctrl": f.insert(.maskControl); default: throw Erro.naoSei("tecla \(t)") } }
+        for b in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: b); e?.flags = f; e?.postToPid(pid) }
+    }
+
+    static func volume(_ alvo: String) throws {
+        guard let n = Int(alvo.filter(\.isNumber)), (0...100).contains(n) else { throw Erro.naoSei("volume \(alvo)") }
+        var erro: NSDictionary?; NSAppleScript(source: "set volume output volume \(n)")?.executeAndReturnError(&erro)
+        if erro != nil { throw Erro.naoSei("volume") }
     }
 }
 extension Array { func pedacos(_ n: Int) -> [[Element]] { stride(from: 0, to: count, by: n).map { Array(self[$0..<Swift.min($0 + n, count)]) } } }

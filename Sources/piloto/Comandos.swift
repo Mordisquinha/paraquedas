@@ -15,6 +15,7 @@ import Nucleo
             await c.encerrar()
         case "fazer": print(try await Maos.fazer(Decisao(confianca: 100, acao: a[1], alvo: a.count > 2 ? a[2] : "")))
         case "diagnostico": await Diagnostico.rodar(a[1])
+        case "bancada": try await Bancada.medir(a.count > 1 ? a[1] : "sonnet")
         case "reuniao": print(Reuniao.emCurso())
         default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
         }
@@ -27,8 +28,11 @@ import Nucleo
         ver(Politica.julgar(.init(confianca: 49, acao: "abrir_app")) == .ignorar, "abaixo de 50 ignora")
         ver(Politica.julgar(.init(confianca: 60, acao: "abrir_app")) == .sugerir, "entre 50 e 69 só sugere")
         ver(Politica.julgar(.init(confianca: 85, acao: "abrir_app", alvo: "Notas")) == .agir, "acima de 70 age")
-        for x in ["Enviar", "Apagar conversa", "Excluir", "Publicar", "Pagar agora", "Finalizar compra", "todos os aplicativos"] {
+        for x in ["Enviar", "Apagar conversa", "Excluir", "Publicar", "Pagar agora", "Finalizar compra"] {
             ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) != .agir, "pede confirmação: \(x)") }
+        ver(Politica.julgar(.init(confianca: 99, acao: "fechar_app", alvo: "todos os aplicativos")) != .agir, "pede confirmação: fechar tudo")
+        for x in ["Página 2", "Anexar", "Posterior"] { ver(Politica.julgar(.init(confianca: 99, acao: "clicar", alvo: x)) == .agir, "não pede confirmação à toa: \(x)") }
+        for x in ["return", "cmd+return", "cmd+delete", "cmd+q", "cmd+w", "delete", "space"] { ver(!Politica.teclaLivre(x), "tecla pede confirmação: \(x)") }
         ver(Politica.julgar(.init(confianca: 95, acao: "nenhuma")) == .ignorar, "nenhuma nunca age")
         ver(Maos.acharApp("calendario") != nil && Maos.acharApp("Calendário") != nil, "acha Calendário com e sem acento")
         ver(Maos.acharApp("notas") != nil, "acha Notas")

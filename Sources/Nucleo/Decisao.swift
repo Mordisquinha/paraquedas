@@ -28,11 +28,17 @@ public enum Veredito: Equatable, Sendable { case agir, confirmar(String), sugeri
 
 public enum Politica {
     public static let limiarAgir = 70, limiarSugerir = 50
-    static let perigosas = ["envi", "mand", "apag", "exclu", "delet", "remov", "public", "post", "compr", "pag", "assin", "confirm", "transfer",
-                            "send", "delete", "remove", "publish", "buy", "pay", "submit", "finaliz", "lixeira", "trash", "todos", "tudo"]
+    static let perigosas = ["envi", "manda", "apag", "exclu", "delet", "remov", "public", "posta", "compra", "pagar", "pague", "pagamento", "assinar", "confirm", "transfer",
+                            "send", "remove", "publish", "buy", "pay", "submit", "purchase", "finaliz", "lixeira", "trash", "erase", "limpar", "sair", "encerrar"]
+    /// Teclas que não enviam, não apagam e não fecham nada sem volta. O resto pede clique do dono.
+    static let teclasLivres: Set<String> = ["cmd+t", "cmd+l", "cmd+n", "cmd+f", "cmd+c", "cmd+z", "cmd+r", "cmd+a", "cmd+s", "cmd+plus", "cmd+minus", "cmd+0", "cmd+1", "cmd+2", "cmd+3", "cmd+4", "cmd+5",
+        "cmd+6", "cmd+7", "cmd+8", "cmd+9", "esc", "tab", "shift+tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end", "ctrl+tab", "ctrl+shift+tab", "cmd+shift+t"]
+    public static func textoPerigoso(_ s: String) -> Bool { normal(s).split(separator: " ").contains { p in perigosas.contains { p.hasPrefix($0) } } }
+    public static func teclaLivre(_ t: String) -> Bool { teclasLivres.contains(t.lowercased().replacingOccurrences(of: " ", with: "")) }
     public static func perigosa(_ d: Decisao) -> Bool {
-        let t = normal(d.alvo + " " + (d.acao == "digitar" ? "" : d.texto))
-        return t.split(separator: " ").contains { p in perigosas.contains { p.hasPrefix($0) } }
+        if d.acao == "fechar_app" { return normal(d.alvo).split(separator: " ").contains { ["todos", "tudo", "todas"].contains($0) } }
+        if d.acao == "tecla" { return !teclaLivre(d.alvo) }
+        return d.acao == "clicar" && textoPerigoso(d.alvo + " " + d.texto)
     }
     public static func julgar(_ d: Decisao) -> Veredito {
         if d.acao == "nenhuma" || d.confianca < limiarSugerir { return .ignorar }
