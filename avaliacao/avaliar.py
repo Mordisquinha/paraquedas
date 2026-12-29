@@ -11,7 +11,7 @@ def um(c):
         d=json.loads(re.search(r'\{.*\}',res['result'],re.S)[0]); return c,d,res.get('duration_ms',0)/1000,time.time()-t
     except Exception as e: return c,None,0,time.time()-t
 cs=[json.loads(l) for l in open(arq)]
-with ThreadPoolExecutor(4) as ex: R=list(ex.map(um,cs))
+with ThreadPoolExecutor(3) as ex: R=list(ex.map(um,cs))
 falhas=[r for r in R if r[1] is None]; R=[r for r in R if r[1]]
 claros=[r for r in R if not r[0].get('ambiguo')]
 print(f"{modelo}: {len(R)} respostas, {len(falhas)} falhas, mediana {sorted(r[2] for r in R)[len(R)//2]:.2f}s")
