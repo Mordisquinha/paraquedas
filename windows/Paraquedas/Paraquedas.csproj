@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net9.0-windows10.0.19041.0</TargetFramework><RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained>
     <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>disable</ImplicitUsings><Nullable>enable</Nullable><LangVersion>latest</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>Paraquedas</AssemblyName><RootNamespace>Paraquedas</RootNamespace><Version>0.2.0</Version><ApplicationIcon>Recursos/Paraquedas.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>Paraquedas</AssemblyName><RootNamespace>Paraquedas</RootNamespace><Version>0.3.0</Version><ApplicationIcon>Recursos/Paraquedas.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages><NoWarn>WFO0003;CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>

@@ -1,9 +1,9 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.22 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
-<p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.2/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
-<p align="center">Windows 0.2 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
+<p align="center">Versão 0.23 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
+<p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
 Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o Claude Code que já está no computador, com o seu login.
 
@@ -65,7 +65,7 @@ As falas foram escritas por IA, e parte já era conhecida no ajuste: **leia como
 
 <p align="center"><img src="docs/imagens/preparo.png" width="380" alt="Tela da primeira abertura, com cada permissão, o motivo e o botão Permitir tudo"></p>
 
-Nessa tela, **Fazer o que você pede** já vem ligado. Desligue ali se preferir que ele só diga o que faria. Câmera, som do Mac e pastas são opcionais. Para rever depois: **Ajustes > Permissões**.
+Depois disso, é só falar: ele faz o que você pede, e **Esc** interrompe. Câmera, som do Mac e pastas são opcionais. Para rever depois: **Ajustes > Permissões**.
 
 No Windows, os passos são outros e nada foi testado num PC: veja [Windows](docs/WINDOWS.md).
 

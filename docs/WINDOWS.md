@@ -22,7 +22,7 @@ São 11 frases escritas para o teste: um bom sinal, não uma medida de precisão
 2. **Tenha o Claude Code** para Windows com login feito.
 3. **Tenha o [Visual C++ Redistributable x64](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)**, da Microsoft. Se faltar, o app foi feito para avisar.
 4. **Abra `Paraquedas.exe`.** Ele não tem assinatura digital, então o Windows pode bloquear: "Mais informações" e "Executar assim mesmo".
-5. **Ligue o microfone** na tela de aviso. Ele começa no modo **Observar**; para ele fazer o que você pede, escolha **Agir** no ícone perto do relógio.
+5. **Ligue o microfone** na tela de aviso. A partir daí ele já faz o que você pede, com clique e digitação. Comece por algo que dê para desfazer; Esc interrompe.
 
 **Ctrl+Alt+P** liga e desliga a escuta. No teclado "Estados Unidos Internacional", AltGr+P escreve ö e passaria a acionar o atalho: troque em **Atalho da escuta**, no ícone.
 
@@ -36,7 +36,7 @@ Se falhar, o motivo está em `%LOCALAPPDATA%\Paraquedas\paraquedas.log`. O arqui
 - Não separa quem falou, e guarda só os pedidos: não há Histórico com áudio e telas.
 
 ## O que sai do PC
-O áudio é transcrito no próprio PC e não é gravado. **O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, também no modo Observar. No modo Agir, durante um pedido, vai também a imagem da janela.
+O áudio é transcrito no próprio PC e não é gravado. **O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**. Durante um pedido, vai também a imagem da janela.
 
 ## Como funciona
 **Simples:** ele ouve, transforma a fala em texto no PC, pergunta ao Claude se era com ele e, se era, olha a janela, clica e digita até terminar.

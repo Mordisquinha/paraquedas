@@ -4,8 +4,8 @@ import Nucleo
 
 /// O que se escolhe uma vez e se esquece. Fica fora do menu para o menu ficar curto.
 @MainActor struct Ajustes {
-    enum Acao { case agir, voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir, atalho, vivo }
-    var versao: String, agir: Bool, voz: Bool, gravar: Bool, passo: Bool, rapida: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
+    enum Acao { case voz, gravar, passo, rapida, eco, testar, errou, instrucoes, permitir, atalho, vivo }
+    var versao: String, voz: Bool, gravar: Bool, passo: Bool, rapida: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
     /// O que o botão do atalho mostra, e a explicação embaixo.
     var atalho = Tecla.ouvir.texto, gravando = false, recado: String?
     /// Faz a mudança e devolve como ficou.
@@ -22,7 +22,6 @@ struct VistaAjustes: View {
             }.accessibilityElement(children: .combine)
             if let f = a.falta { HStack { Text("Falta permitir \(f) para ele mexer na tela.").font(.system(size: 13)); Spacer(); botao("Permitir…", .permitir) }.padding(14).background(Tinta.coral.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous)) }
             grupo("Como ele age") {
-                chave("Fazer o que você pede", "Desligado, ele só mostra o que faria.", a.agir, .agir); risco
                 chave("Responder em voz alta", "Em reunião a resposta fica só na tela.", a.voz, .voz); risco
                 chave("Ir passo a passo", "Mais devagar, para você acompanhar.", a.passo, .passo); risco
                 chave("Pensar menos e responder antes", "Usa o Sonnet no lugar do Opus.", a.rapida, .rapida); risco

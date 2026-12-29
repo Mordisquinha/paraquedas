@@ -16,7 +16,7 @@ namespace Paraquedas;
 public sealed class Painel
 {
     readonly Dispatcher ui = Dispatcher.CurrentDispatcher; readonly Visor visor = new(); readonly Ouvido ouvido = new(); readonly Voz voz = new(); readonly Memoria memoria = new(); readonly Gatilhos gatilhos = new(); readonly Fundo fundo = new(); readonly Projetos projetos = new();
-    readonly Agente agente; Cerebro cerebro = null!; readonly F.NotifyIcon icone; readonly List<(string Texto, DateTime Em)> falas = new(); readonly Queue<(string Pedido, string Dito)> fila = new(); CancellationTokenSource? atual; bool pausado, saindo, agir = File.Exists(Dados.Arquivo("agir")); (string Pedido, DateTime Em)? duvida; string ultimaHora = "";
+    readonly Agente agente; Cerebro cerebro = null!; readonly F.NotifyIcon icone; readonly List<(string Texto, DateTime Em)> falas = new(); readonly Queue<(string Pedido, string Dito)> fila = new(); CancellationTokenSource? atual; bool pausado, saindo; (string Pedido, DateTime Em)? duvida; string ultimaHora = "";
     readonly Atalho atalho; readonly System.Drawing.Icon aceso, apagado; bool pronto, ligando; DateTime surdoAte = DateTime.MinValue;
     public Painel()
     {
@@ -32,7 +32,7 @@ public sealed class Painel
     {
         visor.Mostrar("", "Preparando a escuta…"); await Task.WhenAll(projetos.Atualizar(), Task.Run(ouvido.Carregar), Task.Run(() => { Maos.Apps(); }));
         cerebro = new Cerebro(Dados.Recurso("decisor.md").Replace("deste Mac", "deste PC").Replace("Mac", "PC") + "\n\nApps instalados: " + string.Join(", ", Maos.Apps().Select(a => a.Nome).Take(250))); cerebro.Aquecer(); agente.Aquecer(); ouvido.Ouvir(); pronto = true; var tecla = Atalho.Gravado(); var livre = atalho.Usar(tecla);
-        visor.Mostrar("", Sessao.Achar() == null ? "Ouço você, mas não achei o Claude Code neste PC. Instale e faça login." : (agir ? "Pronto. Pode falar." : "Pronto, só observando. Para eu fazer, escolha Agir no ícone perto do relógio.") + (voz.Nome == null ? " Não há voz em português no Windows, então respondo só por escrito." : "") + (!livre ? $" Outro programa já usa {tecla}: escolha outro atalho no ícone." : tecla != "" ? $" {tecla} liga e desliga a escuta." : ""), 8);
+        visor.Mostrar("", Sessao.Achar() == null ? "Ouço você, mas não achei o Claude Code neste PC. Instale e faça login." : "Pronto. Pode falar." + (voz.Nome == null ? " Não há voz em português no Windows, então respondo só por escrito." : "") + (!livre ? $" Outro programa já usa {tecla}: escolha outro atalho no ícone." : tecla != "" ? $" {tecla} liga e desliga a escuta." : ""), 8);
     }
     void Pulso()
     {
@@ -62,12 +62,11 @@ public sealed class Painel
         Decisao? r; try { r = await cerebro.Decidir(new { reuniao = EmReuniao(), app = Win.App(Olhos.EmFoco()), historico = antes, fala = s, ultimas_acoes = memoria.Trocas() }, CancellationToken.None); } catch (Aviso e) { visor.Mostrar("", e.Message, 8); return; }
         if (pausado || r == null || r.acao == "nenhuma" || r.confianca < 50) return;
         if (r.confianca < 70 && !await visor.Perguntar(s, new Confirmacao("Isso era comigo?"))) { visor.Hide(); return; }
-        if (r.simples == true && r.acao is "abrir_app" or "volume" && atual == null && agir) try { if (r.acao == "volume") Maos.Volume(r.alvo); else { visor.Mostrar(s, $"Abrindo {r.alvo}", 0, true); await Maos.Abrir(r.alvo); } Fim(s, s, r.acao == "volume" ? $"Volume em {r.alvo}" : $"Abri {r.alvo}", true, false); return; } catch (Aviso) { }
+        if (r.simples == true && r.acao is "abrir_app" or "volume" && atual == null) try { if (r.acao == "volume") Maos.Volume(r.alvo); else { visor.Mostrar(s, $"Abrindo {r.alvo}", 0, true); await Maos.Abrir(r.alvo); } Fim(s, s, r.acao == "volume" ? $"Volume em {r.alvo}" : $"Abri {r.alvo}", true, false); return; } catch (Aviso) { }
         Pedir(s, s);
     }
     async void Pedir(string pedido, string dito)
     {
-        if (!agir) { visor.Mostrar(dito, "Entendi que era comigo, mas estou só observando. Para eu fazer, escolha Agir no ícone perto do relógio.", 8); return; }
         if (atual != null) { if (fila.Count < 5) fila.Enqueue((pedido, dito)); return; } fila.Enqueue((pedido, dito));
         while (fila.TryDequeue(out var p))
         {
@@ -82,14 +81,12 @@ public sealed class Painel
     void Menu()
     {
         var m = icone.ContextMenuStrip!.Items; m.Clear(); F.ToolStripMenuItem I(string t, Action f) { var i = new F.ToolStripMenuItem(t); i.Click += (_, _) => f(); return i; } string Curto(string s) => s.Length > 60 ? s[..60] + "…" : s;
-        var ouvir = I(pausado ? "Voltar a ouvir" : "Parar de ouvir", Pausar); ouvir.ShortcutKeyDisplayString = atalho.Atual; m.Add(ouvir); m.Add(I(agir ? "Modo: Agir (trocar para Observar)" : "Modo: Observar (trocar para Agir)", Trocar)); foreach (var t in fundo.Itens.ToArray()) m.Add(I($"Cancelar {t.Tipo}: {Curto(t.Titulo)}", () => fundo.Parar(t))); m.Add(new F.ToolStripSeparator());
+        var ouvir = I(pausado ? "Voltar a ouvir" : "Parar de ouvir", Pausar); ouvir.ShortcutKeyDisplayString = atalho.Atual; m.Add(ouvir); foreach (var t in fundo.Itens.ToArray()) m.Add(I($"Cancelar {t.Tipo}: {Curto(t.Titulo)}", () => fundo.Parar(t))); m.Add(new F.ToolStripSeparator());
         var g = new F.ToolStripMenuItem("Gatilhos"); if (gatilhos.Itens.Count == 0) g.DropDownItems.Add(new F.ToolStripMenuItem("Nenhum. Peça por voz: “sempre que eu disser…”") { Enabled = false });
         foreach (var x in gatilhos.Itens.ToArray()) { var i = new F.ToolStripMenuItem(Curto($"{x.Quando}: {x.faca}")) { Checked = x.ligado }; i.DropDownItems.Add(I(x.ligado ? "Pausar" : "Ligar", () => gatilhos.Alternar(x))); i.DropDownItems.Add(I("Apagar", () => gatilhos.Apagar(x))); g.DropDownItems.Add(i); } m.Add(g);
         var teclas = new F.ToolStripMenuItem("Atalho da escuta"); foreach (var o in Atalho.Opcoes.Append("")) { var i = I(o == "" ? "Nenhum" : o, () => TrocarAtalho(o)); i.Checked = o == atalho.Atual; teclas.DropDownItems.Add(i); } m.Add(teclas);
         m.Add(I("Abrir a pasta de dados", () => Process.Start(new ProcessStartInfo(Dados.Pasta) { UseShellExecute = true })?.Dispose())); m.Add(new F.ToolStripSeparator()); m.Add(I("Sair", Sair));
     }
-    /// Começa observando: diz que entendeu, sem mexer em nada.
-    void Trocar() { agir = !agir; var f = Dados.Arquivo("agir"); if (agir) File.WriteAllText(f, ""); else { Parar(); File.Delete(f); } visor.Mostrar("", agir ? "Agora eu faço o que você pedir. Esc interrompe." : "Agora só observo, sem mexer em nada.", 5); }
     /// Menu e atalho. Desligar fecha o microfone; o que já foi pedido continua.
     async void Pausar()
     {

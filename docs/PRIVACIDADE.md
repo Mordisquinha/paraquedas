@@ -5,7 +5,7 @@
 | Áudio do microfone | Não | Nunca. Fica gravado só no Mac, se **Gravar tudo** estiver ligado |
 | Texto do que o microfone captou | **Sim** | Sempre que ele está ouvindo, mesmo se a fala não era para ele: é assim que ele decide |
 | Fala dos colegas na chamada | Só o fato de que alguém falou | Durante reuniões. Mas quem fala perto do seu microfone é transcrito como você |
-| Janela em foco (imagem e elementos) | Sim | No modo Agir, durante um pedido |
+| Janela em foco (imagem e elementos) | Sim | Durante um pedido |
 | Tela inteira | Sim | Só se o agente precisar olhar fora da janela. Pode incluir outras janelas abertas |
 | Foto da câmera | Sim | Quando você mostra algo ("olha isso"). Fica guardada no Histórico |
 | Nomes dos apps, dos menus e do Dock | Sim | Junto dos pedidos |

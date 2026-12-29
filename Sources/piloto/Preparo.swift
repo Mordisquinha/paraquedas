@@ -76,13 +76,10 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin }
 @MainActor final class Preparo: ObservableObject {
     @Published var estados: [Permissao: Situacao] = [:]
     @Published var atual: Permissao?
-    /// Guardado na hora: reabrir no meio não pode perder a escolha.
-    @Published var agir: Bool { didSet { aoEscolher(agir) } }
-    var aoEscolher: (Bool) -> Void = { _ in }
     /// Aberto direto de Downloads, o macOS roda o app de um lugar provisório.
     let foraDoLugar: Bool
     private let porteiro: Porteiro, passo: Duration; private var pulou = false, pediuTela = false, trabalho: Task<Void, Never>?
-    init(_ p: Porteiro, agir: Bool, foraDoLugar: Bool = Bundle.main.bundlePath.contains("/AppTranslocation/"), passo: Duration = .milliseconds(700)) { porteiro = p; self.agir = agir; self.foraDoLugar = foraDoLugar; self.passo = passo }
+    init(_ p: Porteiro, foraDoLugar: Bool = Bundle.main.bundlePath.contains("/AppTranslocation/"), passo: Duration = .milliseconds(700)) { porteiro = p; self.foraDoLugar = foraDoLugar; self.passo = passo }
 
     var faltam: [Permissao] { Permissao.allCases.filter { estados[$0] != .ok } }
     var pronto: Bool { !estados.isEmpty && faltam.isEmpty }
@@ -117,9 +114,7 @@ struct VistaPreparo: View {
             if !e.foraDoLugar {
             VStack(spacing: 0) { ForEach(Permissao.allCases) { p in linha(p); if p != .tela { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 50) } } }
                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Toggle(isOn: $e.agir) { VStack(alignment: .leading, spacing: 2) { Text("Fazer o que você pede").font(.system(size: 14)); Text("Desligado, ele só diz o que faria. Dá para mudar em Ajustes.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)) }.frame(maxWidth: .infinity, alignment: .leading) }
-                .toggleStyle(.switch).padding(14).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Text("O áudio não sai deste Mac. O texto do que o microfone capta vai ao Claude enquanto ele ouve, e a imagem da janela vai junto dos pedidos.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
+            Text("Ele faz o que você pede, e Esc interrompe. O áudio não sai deste Mac. O texto do que o microfone capta vai ao Claude enquanto ele ouve, e a imagem da janela vai junto dos pedidos.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
                 if !e.pronto, !e.foraDoLugar { botao(e.basta ? "Começar sem o resto" : "Agora não", false, comecar) }
@@ -164,9 +159,9 @@ struct VistaPreparo: View {
 }
 
 @MainActor final class JanelaPreparo: NSObject, NSWindowDelegate {
-    private var janela: NSWindow?, e: Preparo?, vigia: Task<Void, Never>?, fim: (Bool) -> Void = { _ in }
+    private var janela: NSWindow?, e: Preparo?, vigia: Task<Void, Never>?, fim: () -> Void = {}
     var aberta: Bool { janela?.isVisible == true }
-    func abrir(_ e: Preparo, _ fim: @escaping (_ agir: Bool) -> Void) {
+    func abrir(_ e: Preparo, _ fim: @escaping () -> Void) {
         if aberta { NSApp.activate(ignoringOtherApps: true); janela?.makeKeyAndOrderFront(nil); return }
         self.e = e; self.fim = fim
         let v = NSHostingView(rootView: VistaPreparo(e: e, comecar: { [weak self] in self?.janela?.close() }, reabrir: { Self.reabrir() }))
@@ -178,7 +173,7 @@ struct VistaPreparo: View {
         vigia = Task { [weak self] in var antes = 99
             while !Task.isCancelled { await e.olhar(); let n = e.faltam.count; if n < antes, antes != 99, self?.janela?.isKeyWindow == false { NSApp.activate(ignoringOtherApps: true) }; antes = n; try? await Task.sleep(for: .seconds(e.estados[.claude] == .ok ? 2 : 4)) } }
     }
-    func windowWillClose(_ n: Notification) { vigia?.cancel(); e?.parar(); janela?.contentView = nil; let a = e?.agir ?? false; e = nil; fim(a) }
+    func windowWillClose(_ n: Notification) { vigia?.cancel(); e?.parar(); janela?.contentView = nil; e = nil; fim() }
     /// A cópia nova encerra esta ao abrir.
     static func reabrir() { let c = NSWorkspace.OpenConfiguration(); c.createsNewApplicationInstance = true; NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) }
 }

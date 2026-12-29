@@ -4,6 +4,13 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.23
+- **Saiu o modo Observar.** Ele sempre faz o que você pede; a opção sumiu dos Ajustes e da tela da primeira abertura. Quem estava só observando passa a ter os pedidos atendidos.
+- Continua perguntando quando não sabe se a fala era com ele, e antes de pagar ou de apagar e enviar algo que você não pediu. **Esc** interrompe, e o atalho desliga a escuta.
+
+## Windows 0.3, experimental
+- **Saiu o modo Observar.** Ele já começa fazendo o que você pede, com clique e digitação. Como a versão nunca foi testada num Windows, comece por algo que dê para desfazer.
+
 ## 0.22
 - **Todas as permissões são pedidas na primeira abertura**, numa tela só, com o motivo de cada uma. Ele só começa a ouvir depois dela.
 - A tela confere também se o Claude Code está instalado e com login, e baixa o português do ditado, que não vem em todo Mac.

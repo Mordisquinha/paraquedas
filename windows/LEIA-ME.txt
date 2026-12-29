@@ -12,8 +12,8 @@ Use primeiro num PC sem nada importante aberto.
    não tem assinatura digital: "Mais informações" e "Executar assim mesmo".
 5. Leia o aviso e ligue o microfone. O ícone fica perto do relógio.
 
-Ele começa no modo Observar: diz quando entendeu, sem mexer em nada. Para ele fazer o
-que você pede, clique com o botão direito no ícone e escolha Agir.
+A partir daí ele já faz o que você pede, com clique e digitação. Esta versão nunca foi
+testada num Windows: comece por algo que dê para desfazer.
 
 Ctrl+Alt+P liga e desliga a escuta. Para trocar a combinação, use o ícone.
 Esc interrompe o que ele estiver fazendo. Para sair, use o botão direito no ícone.
