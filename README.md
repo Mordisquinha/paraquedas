@@ -26,6 +26,15 @@ Bancada própria, que registra o que foi clicado de fato: Sonnet 8/8 depois de c
 Apps reais: busca no Dicionário e no Catálogo de Fontes funcionaram. São só 3 pedidos.
 Rodar: `.build/debug/piloto bancada sonnet`.
 
+## Ritmo (0.4): da última palavra à primeira ação
+Medido com `avaliacao/ritmo.sh`, pelo caminho do app, sem microfone (não inclui o atraso da transcrição).
+| Pedido | Antes | Depois |
+|---|---|---|
+| Abrir um app pelo nome | 1,9 s | 0,8 s |
+| Pedido que usa a tela | 3,2 a 3,5 s | 2,3 a 2,5 s |
+
+O que mudou: decide enquanto a fala assenta, fotografa a janela em paralelo (a imagem só é enviada se o pedido for para o Piloto) e abre ou fecha apps sem o Claude fora de reunião. O piso atual são duas idas ao Claude, cerca de 1 s cada.
+
 ## Ainda não provado
 O caminho completo no app: voz real, modo Agir e clique de confirmação. Reunião real. WhatsApp, navegador, Slack e outros apps do dia a dia. Consumo da cota e da memória.
 

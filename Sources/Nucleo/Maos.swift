@@ -36,6 +36,33 @@ import ApplicationServices
         return nil
     }
 
+    /// Pedido que o Mac entende sozinho: verbo + nome exato de um app instalado, e mais nada.
+    public static func atalho(_ fala: String) -> Decisao? {
+        var p = normal(fala).split(separator: " ").map(String.init)
+        guard p.count >= 2, p.count <= 6 else { return nil }
+        let v = p.removeFirst()
+        let acao = ["abre", "abra", "abrir"].contains(v) ? "abrir_app" : ["fecha", "feche", "fechar"].contains(v) ? "fechar_app" : ""
+        guard !acao.isEmpty else { return nil }
+        if ["o", "a"].contains(p[0]) { p.removeFirst() }
+        if let u = p.last, p.count > 1, ["ai", "agora"].contains(u) { p.removeLast() }
+        let nome = p.joined(separator: " ")
+        guard nome.count > 2, let u = appExato(nome) else { return nil }
+        return Decisao(confianca: 100, acao: acao, alvo: u.deletingPathExtension().lastPathComponent, simples: true)
+    }
+    private static var catalogo: (em: Date, nomes: [String: URL])?
+    static func appExato(_ q: String) -> URL? {
+        if catalogo == nil || Date().timeIntervalSince(catalogo!.em) > 300 {
+            var n: [String: URL] = [:]
+            for p in pastas { for f in (try? FileManager.default.contentsOfDirectory(atPath: p)) ?? [] where f.hasSuffix(".app") {
+                let u = URL(fileURLWithPath: p).appendingPathComponent(f)
+                for x in [String(f.dropLast(4))] + nomesEmPortugues(u) where n[normal(x)] == nil { n[normal(x)] = u }
+            } }
+            catalogo = (Date(), n)
+        }
+        return catalogo!.nomes[normal(q)]
+    }
+    public static func prepararCatalogo() { _ = appExato("x") }
+
     /// O nome em português vem do próprio app, seja qual for o idioma do Mac ("Calendar" -> "Calendário").
     static func nomesEmPortugues(_ app: URL) -> [String] {
         let r = app.appendingPathComponent("Contents/Resources")

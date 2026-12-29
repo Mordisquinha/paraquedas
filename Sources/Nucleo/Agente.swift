@@ -14,7 +14,7 @@ struct Plano: Decodable { var passos: [Passo] }
     public func encerrar() { pronta?.matar(); pronta = nil }
 
     /// `pidFixo` prende o agente a um app; sem ele, segue a janela em foco.
-    public func cumprir(_ pedido: String, pidFixo: pid_t? = nil, maxTurnos: Int = 10, aviso: (String) -> Void = { _ in },
+    public func cumprir(_ pedido: String, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 10, aviso: (String) -> Void = { _ in },
                         confirmar: (String) async -> Bool) async throws -> Resultado {
         let t0 = Date(); aquecer()
         guard let s = pronta else { throw Cerebro.Erro.semClaude }
@@ -24,7 +24,7 @@ struct Plano: Decodable { var passos: [Passo] }
             try Task.checkCancellation()
             guard let pid = pidFixo ?? NSWorkspace.shared.frontmostApplication?.processIdentifier else { throw Olhos.Erro.semJanela }
             var tela: Tela?
-            do { tela = try await Olhos.olhar(pid: pid) } catch Olhos.Erro.semJanela { nota += " Não há janela em foco." }
+            do { if turno == 1, let t = telaPronta, t.pid == pid { tela = t } else { tela = try await Olhos.olhar(pid: pid) } } catch Olhos.Erro.semJanela { nota += " Não há janela em foco." }
             var bloco: [[String: Any]] = []
             if let tela { bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": tela.jpeg.base64EncodedString()]]) }
             bloco.append(["type": "text", "text": (turno == 1 ? "Pedido do dono: \(pedido)\n" : "") + (nota.isEmpty ? "" : "Resultado dos passos:\(nota)\n")

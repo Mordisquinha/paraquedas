@@ -39,6 +39,8 @@ import Nucleo
         for x in ["return", "cmd+return", "cmd+delete", "cmd+q", "cmd+w", "delete", "space"] { ver(!Politica.teclaLivre(x), "tecla pede confirmação: \(x)") }
         ver(Maos.appInicial("Abre o Dicionário e procura saudade")?.lastPathComponent == "Dictionary.app", "acha o app no começo do pedido")
         ver(Maos.appInicial("abre a conversa do Bruno") == nil, "não confunde conversa com app")
+        ver(Maos.atalho("Fecha o Dicionário.")?.acao == "fechar_app" && Maos.atalho("abre o calendário aí") != nil, "atalho local reconhece app exato")
+        for x in ["abre a janela aí então", "fecha o navegador e abre de novo", "abre a porta", "abre o calendário na semana que vem", "Paula, abre o Dicionário", "fecha a janela, então"] { ver(Maos.atalho(x) == nil, "atalho ignora: \(x)") }
         ver(Politica.ordemDeParar("Para!") && !Politica.ordemDeParar("para o Bruno"), "entende ordem de parar")
         ver(!Politica.rapida(.init(confianca: 99, acao: "abrir_app", alvo: "Notas", simples: false)), "pedido composto vai ao agente")
         ver(Politica.julgar(.init(confianca: 95, acao: "nenhuma")) == .ignorar, "nenhuma nunca age")

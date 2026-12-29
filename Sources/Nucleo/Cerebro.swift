@@ -17,7 +17,9 @@ public actor Cerebro {
         pronto = nil
         defer { aquecer() }
         let corpo = String(data: try JSONEncoder().encode(c), encoding: .utf8)!
-        guard let d = Decisao.ler(try await s.perguntar(corpo, limite: limite)) else { throw Erro.respostaInvalida }
+        aquecer() // o próximo já sobe enquanto este responde
+        let r = try await withTaskCancellationHandler { try await s.perguntar(corpo, limite: limite) } onCancel: { s.matar() }
+        guard let d = Decisao.ler(r) else { throw Erro.respostaInvalida }
         return d
     }
 

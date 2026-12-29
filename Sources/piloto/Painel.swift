@@ -19,7 +19,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private let roteiro = ProcessInfo.processInfo.environment["PILOTO_TESTE"]?.split(separator: "|").map(String.init)
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        montarAviso()
+        montarAviso(); Maos.prepararCatalogo()
         if let roteiro { agir = true; Task { await ensaiar(roteiro) }; return }
         // Só um Piloto por vez: a versão que acabou de abrir encerra a anterior.
         for a in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "") where a.processIdentifier != getpid() {
@@ -35,12 +35,15 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func ensaiar(_ frases: [String]) async {
         ouvindo = true; await cerebro.aquecer(); agente.aquecer(); try? await Task.sleep(for: .seconds(1))
         for f in frases {
-            print("» \(f)"); let t0 = Date(); parcial = ""; chegou(.init(texto: f, final: true))
+            let t0 = Date(); parcial = ""; marca = nil; chegou(.init(texto: f, final: false))
             for _ in 0..<250 { try? await Task.sleep(for: .milliseconds(100)); if resposta != nil { responder(false) }; if Date().timeIntervalSince(t0) > 4, tarefa == nil { break } }
+            print("» \(f) | fala até 1ª ação:", marca.map { String(format: "%.2fs", $0.timeIntervalSince(t0)) } ?? "não agiu")
         }
         await cerebro.encerrar(); agente.encerrar(); exit(0)
     }
 
+    private var marca: Date? // primeira ação desde a última fala, só para medir
+    private func marcar() { if marca == nil { marca = Date() } }
     private var falta: String? { !AXIsProcessTrusted() ? "Acessibilidade" : !CGPreflightScreenCaptureAccess() ? "Gravação de Tela" : nil }
     @discardableResult private func avisarFalta() -> Bool {
         guard let f = falta else { return false }
@@ -109,27 +112,34 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if testeAte != nil { espera?.cancel(); mostrar("Ouvi: \(s)", dura: 20); return }
         if tarefa != nil, Politica.ordemDeParar(s) { espera?.cancel(); interromper(); return }
         espera?.cancel()
-        espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 600)); if !Task.isCancelled, g == geracao { await decidir(s, g) } }
+        // Decide cedo, age só quando a fala assentou. Texto novo cancela tudo antes de qualquer ação.
+        let assentar = Date().addingTimeInterval(t.final ? 0.25 : 0.6)
+        espera = Task { try? await Task.sleep(for: .milliseconds(200)); if !Task.isCancelled, g == geracao { await decidir(s, g, assentar) } }
     }
-    private func decidir(_ fala: String, _ g: Int) async {
+    private func decidir(_ fala: String, _ g: Int, _ assentar: Date) async {
         guard fala.split(separator: " ").count > 1 else { return }
         // Parcial e final da mesma fala: igual não decide de novo; continuação substitui a anterior.
         if let u = historico.last, Date().timeIntervalSince(u.em) < 4 {
             if normal(u.texto) == normal(fala) { return }
             if normal(fala).hasPrefix(normal(u.texto)) { historico.removeLast() }
         }
-        let agora = Date()
+        let agora = Date(), reuniao = Reuniao.emCurso()
+        func assentou() async -> Bool { try? await Task.sleep(for: .seconds(max(0, assentar.timeIntervalSinceNow))); return !Task.isCancelled && g == geracao && ouvindo }
         var h = historico.suffix(3).filter { agora.timeIntervalSince($0.em) < 90 }.map { Fala(quem: "dono", texto: $0.texto, ha_s: Int(agora.timeIntervalSince($0.em))) }
-        if let o = outros.ultimaFala, agora.timeIntervalSince(o) < 30 { h.append(Fala(quem: "outro", texto: "(alguém falou; conteúdo oculto)", ha_s: Int(agora.timeIntervalSince(o)))) }
+        // Fora de reunião, som saindo do Mac é música ou vídeo, não um colega.
+        if reuniao, let o = outros.ultimaFala, agora.timeIntervalSince(o) < 30 { h.append(Fala(quem: "outro", texto: "(alguém falou; conteúdo oculto)", ha_s: Int(agora.timeIntervalSince(o)))) }
         historico.append((fala, agora)); if historico.count > 10 { historico.removeFirst() }
-        let reuniao = Reuniao.emCurso()
         let c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: fala, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) })
-        guard let d = try? await cerebro.decidir(c), g == geracao, ouvindo else { return }
+        if !reuniao, agir, let d = Maos.atalho(fala) { if await assentou() { diario.notice("atalho local"); comecar(d, fala, nil) }; return }
+        // A foto fica no Mac; só vai ao Claude se o pedido for mesmo para o Piloto.
+        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let foto = agir && falta == nil && Maos.appInicial(fala) == nil ? pid.map { p in Task { try? await Olhos.olhar(pid: p) } } : nil
+        guard let d = try? await cerebro.decidir(c), await assentou() else { foto?.cancel(); return }
         diario.notice("decisao confianca=\(d.confianca, privacy: .public) acao=\(d.acao, privacy: .public) simples=\(d.simples == true, privacy: .public) segundos=\(Date().timeIntervalSince(agora), privacy: .public) reuniao=\(reuniao, privacy: .public)")
         var v = Politica.julgar(d); if semSinal, reuniao, v == .agir { v = .sugerir }
         switch v {
         case .ignorar: return
-        case .agir where agir: comecar(d, fala)
+        case .agir where agir: comecar(d, fala, foto)
         case .agir: mostrar("Eu faria: \(resumo(d))")
         case .sugerir: mostrar("É comigo? \(resumo(d))", d, fala)
         case .confirmar(let m): mostrar("\(m): \(resumo(d))", d, fala)
@@ -137,22 +147,24 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     private func resumo(_ d: Decisao) -> String { [d.acao.replacingOccurrences(of: "_", with: " "), d.alvo, d.texto].filter { !$0.isEmpty }.joined(separator: " · ") }
     /// Um pedido novo dirigido ao Piloto substitui o que estiver em andamento.
-    private func comecar(_ d: Decisao, _ fala: String) {
+    private func comecar(_ d: Decisao, _ fala: String, _ foto: Task<Tela?, Never>?) {
         tarefa?.cancel(); responder(false)
         tarefa = Task {
             let t0 = Date(); var fim = ""
             do {
-                if Politica.rapida(d) { fim = try await Maos.fazer(d) } else {
+                if Politica.rapida(d) { fim = try await Maos.fazer(d); marcar() } else {
                     guard !avisarFalta() else { tarefa = nil; return }
+                    var tela = await foto?.value
                     // "Abre X e faz Y": abre já, sem mandar ao Claude a janela que estava na frente.
                     if let u = Maos.appInicial(fala) ?? (d.acao == "abrir_app" ? Maos.acharApp(d.alvo) : nil) {
                         mostrar(try await Maos.fazer(Decisao(confianca: 100, acao: "abrir_app", alvo: u.deletingPathExtension().lastPathComponent)), dura: 15)
+                        tela = nil; marcar()
                         for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.bundleURL?.standardizedFileURL != u.standardizedFileURL { try await Task.sleep(for: .milliseconds(50)) }
                         try await Task.sleep(for: .milliseconds(300))
                     }
                     var pedido = fala
                     if let a = anterior, Date().timeIntervalSince(a.em) < 60 { pedido = "\(fala)\n(Pedido anterior, só para contexto: “\(a.pedido)”. Resultado: \(a.fim))" }
-                    let r = try await agente.cumprir(pedido, aviso: { self.mostrar($0.prefix(1).uppercased() + $0.dropFirst() + "…", dura: 15) }, confirmar: perguntar)
+                    let r = try await agente.cumprir(pedido, telaPronta: tela, aviso: { self.marcar(); self.mostrar($0.prefix(1).uppercased() + $0.dropFirst() + "…", dura: 15) }, confirmar: perguntar)
                     fim = r.texto
                     diario.notice("tarefa feito=\(r.feito, privacy: .public) turnos=\(r.turnos, privacy: .public) primeira=\(r.primeiraAcao ?? -1, privacy: .public) total=\(r.total, privacy: .public)")
                 }
@@ -170,7 +182,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     @objc private func confirmar() {
         if resposta != nil { responder(true); return }
-        guard let d = pendente else { return }; let f = falaPendente; pendente = nil; comecar(d, f)
+        guard let d = pendente else { return }; let f = falaPendente; pendente = nil; comecar(d, f, nil)
     }
 
     private func montarAviso() {
