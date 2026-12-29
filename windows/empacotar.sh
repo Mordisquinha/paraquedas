@@ -8,6 +8,6 @@ export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 [[ -f Modelos/whisper/$M ]] || { mkdir -p Modelos/whisper; curl -fL -o Modelos/whisper/$M https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$M; }
 [[ "$(shasum -a 256 Modelos/whisper/$M | cut -d' ' -f1)" == $SHA ]] || { echo "modelo diferente do esperado"; exit 1; }
 rm -rf $O windows/Paraquedas/obj windows/Paraquedas/bin; mkdir -p $O  # sem sobra de testar.sh
-$D publish windows/Paraquedas -c Release -p:EnableWindowsTargeting=true "-p:PathMap=$PWD=/_" -o $O/Paraquedas -v q  # PathMap: sem o caminho deste Mac no app
+$D publish windows/Paraquedas -c Release -p:EnableWindowsTargeting=true "-p:PathMap=$PWD=/_" -p:EnableSourceLink=false -o $O/Paraquedas -v q  # PathMap: sem o caminho deste Mac no app
 rm -rf $O/Paraquedas/runtimes/win-(arm64|x86)(N); mkdir $O/Paraquedas/Modelo; cp -c Modelos/whisper/$M $O/Paraquedas/Modelo/; cp windows/LEIA-ME.txt windows/LICENCAS.txt $O/Paraquedas/
 (cd $O && zip -qrX -1 Paraquedas-Windows.zip Paraquedas); du -h $O/Paraquedas-Windows.zip
