@@ -64,14 +64,21 @@ import Nucleo
         case "conferir": // <app> <versão>: a assinatura e a versão servem para substituir este?
             do { try Atualizador.conferir(URL(fileURLWithPath: a[1]), versao: a[2], requisito: Atualizador.requisitoDeste()!); print("aceita") } catch { print("recusa:", error.localizedDescription) }
         case "login": Porteiro.abrirLogin(); try await Task.sleep(for: .seconds(2)) // com PILOTO_CLAUDE de mentira, prova a janela do Terminal
+        case "som": // <saída> <antigo|novo>: pede o som do Mac de um jeito ou de outro e diz o que o macOS respondeu
+            let t = Date(), o = SinalDosOutros(); var r = "antes \(String(describing: Porteiro.somDoMac()))"
+            if a[2] == "livre" { // o app continua respondendo enquanto o macOS segura o pedido?
+                var veio = false, voltas = 0; Task { try? await o.iniciar(); veio = true }; while Date().timeIntervalSince(t) < 4 { try await Task.sleep(for: .milliseconds(20)); voltas += 1 }
+                try "som aberto: \(veio) | a tela girou \(voltas) vezes em 4 s".write(toFile: a[1], atomically: true, encoding: .utf8); o.parar(); return }
+            if a[2] == "novo" { let x = await Porteiro.pedirSom(limite: 8); r += " | resposta \(String(describing: x))" } else { do { try await o.iniciar(); r += " | abriu" } catch { r += " | erro \(error)" }; try await Task.sleep(for: .seconds(8)); o.parar() }
+            try (r + " | depois \(String(describing: Porteiro.somDoMac())) em \(Int(Date().timeIntervalSince(t))) s").write(toFile: a[1], atomically: true, encoding: .utf8)
         case "permissoes": // <saida.txt>: o que este app já tem, sem pedir nada
-            let p = Porteiro.deVerdade(SinalDosOutros()); var l: [String] = []; for x in Permissao.allCases { l.append("\(x.nome): \(await p.ver(x))") }
+            let p = Porteiro.deVerdade(); var l: [String] = []; for x in Permissao.allCases { l.append("\(x.nome): \(await p.ver(x))") }
             try l.joined(separator: "\n").write(toFile: a[1], atomically: true, encoding: .utf8)
         case "preparo": // <foto.png> <claude=semLogin,camera=negada,...|tudo> [permissao em curso]: o desenho da tela, sem pedir nada
             let e = Preparo(Porteiro(ver: { _ in .falta }, pedir: { _ in }), foraDoLugar: a.contains("fora")); let nomes: [String: Situacao] = ["ok": .ok, "falta": .falta, "negada": .negada, "semLogin": .semLogin, "semCodigo": .semCodigo]
             for x in Permissao.allCases { e.estados[x] = a[2] == "tudo" ? .ok : .falta }
             for x in a[2].split(separator: ",") { let y = x.split(separator: "=").map(String.init); if y.count == 2, let p = Permissao(rawValue: y[0]) { e.estados[p] = nomes[y[1]] } }
-            if a.count > 3, let p = Permissao(rawValue: a[3]) { e.atual = p }
+            if a.count > 3, let p = Permissao(rawValue: a[3]) { e.atual = p; e.demora = a.contains("demora") }
             let v = NSHostingView(rootView: VistaPreparo(e: e)); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); print("altura", v.bounds.height)
@@ -329,6 +336,10 @@ import Nucleo
             let k = Mac(); k.e = Dictionary(uniqueKeysWithValues: Permissao.allCases.map { ($0, .ok) }); k.e[.acessibilidade] = .falta; k.e[.tela] = .falta; k.nunca = [.acessibilidade, .tela]; let s = novo(k); await s.olhar(); s.tudo()
             await espera { s.atual == .acessibilidade && !k.pedidas.isEmpty }; try await Task.sleep(for: .milliseconds(40)); let parada = k.pedidas == [.acessibilidade] && !s.reabrir; s.pular(); await espera { s.reabrir }
             ver(parada && k.pedidas == [.acessibilidade, .tela] && s.reabrir && !s.basta, "espera a pessoa ligar na lista, deixa pular e oferece reabrir"); s.parar()
+            var pedidos: [Permissao] = []; let surdo = Preparo(Porteiro(ver: { [.som, .camera].contains($0) ? .falta : .ok }, pedir: { p in pedidos.append(p); if p == .som { while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) } } }), foraDoLugar: false, passo: .milliseconds(5))
+            await surdo.olhar(); surdo.tudo(); await espera { surdo.atual == .som }; try await Task.sleep(for: .milliseconds(60)); let preso = surdo.atual == .som; surdo.pular(); await espera { surdo.atual == nil }
+            ver(preso && pedidos == [.som, .camera] && surdo.basta, "o macOS não responde ao som do Mac: dá para pular, e o resto segue")
+            pedidos = []; surdo.tudo(); await espera { surdo.atual == .som }; surdo.so(.camera); await espera { surdo.atual == nil }; ver(pedidos.last == .camera && surdo.atual == nil, "clicar em outra linha abandona a que está esperando")
             let c = Mac(); c.e = Dictionary(uniqueKeysWithValues: Permissao.allCases.map { ($0, .ok) }); c.e[.claude] = .semLogin; let z = novo(c); await z.olhar(); ver(!z.basta && z.faltam == [.claude], "sem login no Claude não diz que está pronto")
             z.tudo(); await espera { z.pronto && z.atual == nil }; ver(c.pedidas == [.claude] && z.pronto, "Permitir tudo inclui entrar na conta do Claude")
             let y = Mac(); y.e = Dictionary(uniqueKeysWithValues: Permissao.allCases.map { ($0, .ok) }); y.e[.camera] = .falta; y.e[.claude] = .falta; let w = novo(y); await w.olhar(); w.tudo(); await espera { w.estados[.camera] == .ok && w.atual == nil }

@@ -29,7 +29,11 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
 @MainActor struct Porteiro {
     var ver: (Permissao) async -> Situacao, pedir: (Permissao) async -> Void
 
-    static func deVerdade(_ outros: SinalDosOutros) -> Porteiro {
+    /// O macOS disse sim nesta execução, mesmo que a consulta ainda responda o que valia antes.
+    private(set) static var somDado = false
+    /// Falso enquanto a permissão não veio: abrir o som do Mac assim mesmo faria a pergunta e congelaria o app.
+    static var podeAbrirSom: Bool { let s = somDoMac(); return somDado || s == nil || s == .ok }
+    static func deVerdade() -> Porteiro {
         func midia(_ t: AVMediaType) -> Situacao { switch AVCaptureDevice.authorizationStatus(for: t) { case .authorized: .ok; case .notDetermined: .falta; default: .negada } }
         let d = UserDefaults.standard
         return Porteiro(ver: { p in
@@ -38,7 +42,7 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
             case .idioma: await Ouvido.idiomaPronto() ? .ok : .falta
             case .microfone: midia(.audio)
             case .camera: midia(.video)
-            case .som: somDoMac() ?? (d.bool(forKey: "somPedido") ? .ok : .falta)
+            case .som: somDado ? .ok : somDoMac() ?? (d.bool(forKey: "somPedido") ? .ok : .falta)
             case .pastas: d.bool(forKey: "pastasPedidas") ? await lerPastas() ? .ok : .negada : .falta
             case .acessibilidade: AXIsProcessTrusted() ? .ok : .falta
             case .tela: CGPreflightScreenCaptureAccess() ? .ok : .falta
@@ -55,7 +59,9 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
             case .camera: if midia(.video) == .negada { ajustes("Privacy_Camera") } else { _ = await AVCaptureDevice.requestAccess(for: .video) }
             case .som:
                 if somDoMac() == .negada { ajustes("Privacy_AudioCapture"); return }
-                try? outros.iniciar(); for _ in 0..<120 where somDoMac() == .falta { try? await Task.sleep(for: .milliseconds(500)) }; outros.parar(); d.set(true, forKey: "somPedido")
+                // Nunca abrindo o som para ver se ele pergunta: isso congela o app inteiro até a janela do macOS ser respondida.
+                if await pedirSom(limite: 120) == true { somDado = true }
+                d.set(true, forKey: "somPedido")
             case .pastas: if d.bool(forKey: "pastasPedidas") { ajustes("Privacy_FilesAndFolders") } else { _ = await lerPastas(); d.set(true, forKey: "pastasPedidas") }
             // O pedido põe o Paraquedas na lista; a janela do macOS só aparece na primeira vez, por isso a lista abre junto.
             case .acessibilidade: AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary); if d.bool(forKey: "axPedida") { ajustes("Privacy_Accessibility") }; d.set(true, forKey: "axPedida")
@@ -69,7 +75,15 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
         await Task.detached { ["Desktop", "Documents", "Downloads"].map { (try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/" + $0)) != nil }.allSatisfy { $0 } }.value
     }
     /// O macOS não oferece consulta pública para esta permissão. Se a consulta interna sumir, vale o que já foi pedido.
-    private static func somDoMac() -> Situacao? {
+    /// Pede do mesmo jeito que o macOS pede as outras: com resposta. Só abrir o som não garante que a pergunta apareça. `nil`: sem resposta a tempo, ou sem como pedir.
+    static func pedirSom(limite: Double) async -> Bool? {
+        typealias F = @convention(c) (CFString, CFDictionary?, @escaping @convention(block) (Bool) -> Void) -> Void
+        guard let h = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_LAZY), let s = dlsym(h, "TCCAccessRequest") else { return nil }
+        let r = Resposta(); unsafeBitCast(s, to: F.self)("kTCCServiceAudioCapture" as CFString, nil) { v in Task { @MainActor in r.v = v } }
+        let t = Date(); while r.v == nil, Date().timeIntervalSince(t) < limite, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }; return r.v
+    }
+    private final class Resposta { var v: Bool? }
+    static func somDoMac() -> Situacao? {
         typealias F = @convention(c) (CFString, CFDictionary?) -> Int32
         guard let h = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_LAZY), let s = dlsym(h, "TCCAccessPreflight") else { return nil }
         switch unsafeBitCast(s, to: F.self)("kTCCServiceAudioCapture" as CFString, nil) { case 0: return .ok; case 1: return .negada; default: return .falta }
@@ -86,6 +100,8 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
 @MainActor final class Preparo: ObservableObject {
     @Published var estados: [Permissao: Situacao] = [:]
     @Published var atual: Permissao?
+    /// O macOS está esperando uma resposta há um tempo: a janela dele pode estar escondida.
+    @Published var demora = false
     /// Aberto direto de Downloads, o macOS roda o app de um lugar provisório.
     let foraDoLugar: Bool
     private let porteiro: Porteiro, passo: Duration; private var pulou = false, pediuTela = false, trabalho: Task<Void, Never>?
@@ -104,9 +120,15 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
     func so(_ p: Permissao) { trabalho?.cancel(); trabalho = Task { await uma(p); if !Task.isCancelled { atual = nil } } }
     func pular() { pulou = true }
     func parar() { trabalho?.cancel(); atual = nil }
+    private final class Fim { var veio = false }
+    private static let pergunta: Set<Permissao> = [.microfone, .som, .camera, .pastas]
     /// Uma por vez: a próxima só é pedida depois da resposta a esta, para as janelas do macOS não se empilharem.
     func uma(_ p: Permissao) async {
-        atual = p; pulou = false; await porteiro.pedir(p); if p == .tela { pediuTela = true }
+        atual = p; pulou = false; demora = false; defer { demora = false }
+        // Nenhum pedido segura a tela: dá para pular qualquer um, mesmo que o macOS nunca responda.
+        let fim = Fim(), t0 = Date(), pedido = Task { await porteiro.pedir(p); fim.veio = true }
+        while !fim.veio, !pulou, !Task.isCancelled { try? await Task.sleep(for: min(passo, .milliseconds(100))); if !demora, Self.pergunta.contains(p), Date().timeIntervalSince(t0) > 5 { demora = true } }
+        if !fim.veio { pedido.cancel() }; if Task.isCancelled { return }; if p == .tela { pediuTela = true }
         estados[p] = await porteiro.ver(p)
         while p.naLista || p == .claude, estados[p] != .ok, !pulou, !Task.isCancelled { try? await Task.sleep(for: p == .claude ? passo * 4 : passo); estados[p] = await porteiro.ver(p) }
     }
@@ -133,7 +155,7 @@ struct VistaPreparo: View {
                 if e.foraDoLugar { botao("Fechar", true) { NSApp.terminate(nil) } }
                 else if e.pronto { botao("Começar", true, comecar) }
                 else if e.reabrir { botao("Já liguei, reabrir", true, reabrir) }
-                else if let p = e.atual { if p.naLista || p == .claude { botao("Pular", false) { e.pular() } }; ProgressView().controlSize(.small) }
+                else if e.atual != nil { botao("Pular", false) { e.pular() }; ProgressView().controlSize(.small) }
                 else { botao("Permitir tudo", true) { e.tudo() }.disabled(e.estados.isEmpty) }
             }
         }
@@ -161,6 +183,7 @@ struct VistaPreparo: View {
         case (.claude, .semLogin): "Falta entrar na sua conta."
         case (.claude, .semCodigo): "O app está aqui. Abra a aba Code nele e comece um chat."
         case (.claude, _): "Não achei neste Mac, e sem ele não funciona. Baixe e entre."
+        case (_, _) where e.atual == p && e.demora: "Responda à janela do macOS. Ela pode estar atrás das outras. Se não achar, clique em Pular."
         case (.tela, _) where e.reabrir: "Ligou o Paraquedas na lista? Reabra para valer."
         case (_, _) where e.atual == p && p.naLista: "Ligue o Paraquedas na lista dos Ajustes do Sistema." + (Self.administrador ? "" : " Esta conta não é administradora: o macOS pede a senha de quem administra o Mac.")
         case (_, .negada): "Foi recusada. Só dá para ligar nos Ajustes do Sistema."

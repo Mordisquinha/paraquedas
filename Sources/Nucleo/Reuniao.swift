@@ -49,7 +49,11 @@ public final class SinalDosOutros: @unchecked Sendable {
     /// Qualquer som saindo do Mac, mesmo baixo.
     public var ultimoSom: Date? { trava.withLock { som } }
 
-    public func iniciar() throws {
+    private let fila = DispatchQueue(label: "som dos outros", qos: .userInitiated)
+    /// Fora da tela: o macOS pode segurar esta chamada por muito tempo, e o app não pode congelar junto.
+    public func iniciar() async throws { try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in fila.async { do { self.fechar(); try self.abrir(); c.resume() } catch { c.resume(throwing: error) } } } }
+    public func parar() { fila.async { self.fechar() } }
+    private func abrir() throws {
         let d = CATapDescription(stereoGlobalTapButExcludeProcesses: []); d.isPrivate = true; d.muteBehavior = .unmuted
         try ok(AudioHardwareCreateProcessTap(d, &tap))
         let conf: [String: Any] = [kAudioAggregateDeviceNameKey: "Piloto", kAudioAggregateDeviceUIDKey: UUID().uuidString,
@@ -77,9 +81,9 @@ public final class SinalDosOutros: @unchecked Sendable {
                 if v > 0.002 { self?.trava.withLock { let t = Date(); self?.som = t; if v > 0.01 { self?.ultima = t } } }
             })
             try ok(AudioDeviceStart(agregado, proc))
-        } catch { parar(); throw error }
+        } catch { fechar(); throw error }
     }
-    public func parar() {
+    private func fechar() {
         if let proc { AudioDeviceStop(agregado, proc); AudioDeviceDestroyIOProcID(agregado, proc) }
         if agregado != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(agregado) }
         if tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap) }

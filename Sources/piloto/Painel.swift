@@ -123,7 +123,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func prepararMac(aoAbrir: Bool = false) {
         let d = UserDefaults.standard; if d.string(forKey: "preparo") != "feito" { d.set("andando", forKey: "preparo"); if d.object(forKey: "chatAoVivo") == nil, faltaEssencial { d.set(true, forKey: "chatAoVivo") } } // a tela conta, e Ajustes desliga
         let some = aoAbrir && faltaEssencial // com tudo pronto desde o começo, a tela espera a pessoa
-        janelaPreparo.abrir(Preparo(.deVerdade(aoAbrir ? outros : SinalDosOutros())), sozinha: some) { [weak self] in
+        janelaPreparo.abrir(Preparo(.deVerdade()), sozinha: some) { [weak self] in
             // Fechada porque o app está saindo (a versão nova abriu, por exemplo): a preparação não terminou.
             guard let self, !encerrando else { return }; d.set("feito", forKey: "preparo"); diario.notice("preparo fechado, falta=\(self.falta ?? "nada", privacy: .public)")
             menu(); if aoAbrir { comecarAOuvir() } else { agente.aquecer() }
@@ -395,7 +395,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
                 if som { tocar(true) }; ouvirSons(); vigiarHora(); menu()
                 if tarefa == nil, resposta == nil, pendente == nil { mostrar("Ouvindo") }
                 if saidas == nil { saidas = Aparelhos { [weak self] l in if l == .saida { Task { @MainActor in self?.refazerSinal() } } } }
-                do { try outros.iniciar() } catch { mostrar("Sem o sinal dos colegas: em reunião, só vou sugerir") ; semSinal = true }
+                await abrirSinal()
             } catch { ligando = false; ouvindo = false; ouvido = Ouvido(); fechando = Task { await o.parar() }; menu(); mostrar("Não consegui ouvir: \(error.localizedDescription)", dura: 6, fase: .erro) }
         }
     }
@@ -445,7 +445,14 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     private var saidas: Aparelhos?, refazendo: Task<Void, Never>?
     private func refazerSinal() {
-        refazendo?.cancel(); refazendo = Task { try? await Task.sleep(for: .milliseconds(600)); guard !Task.isCancelled, ouvindo else { return }; outros.parar(); do { try outros.iniciar(); semSinal = false } catch { semSinal = true; diario.error("sem o som do Mac") } }
+        refazendo?.cancel(); refazendo = Task { try? await Task.sleep(for: .milliseconds(600)); guard !Task.isCancelled, ouvindo else { return }; await abrirSinal() }
+    }
+    /// Sem a permissão, segue sem o som do Mac: em reunião ele só sugere. Pedir é com a tela de permissões.
+    private func abrirSinal() async {
+        guard Porteiro.podeAbrirSom else { semSinal = true; diario.notice("som do Mac sem permissão"); return }
+        semSinal = true // até abrir: uma janela do macOS sem resposta, mesmo de outro app, segura este pedido na fila
+        do { try await outros.iniciar(); semSinal = false } catch { diario.error("sem o som do Mac") }
+        if !ouvindo { outros.parar() }
     }
     private var doMac: (texto: String, em: Date)?
     /// Com o cancelador dando conta, o que sobra é gente. Se ele ainda não aprendeu a sala, o que chega junto com som do Mac não é o dono.

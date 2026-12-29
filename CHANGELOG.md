@@ -4,6 +4,11 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.28
+- **"Som do Mac" não trava mais a tela de permissões.** O app congelava até a janela do macOS ser respondida, e ela podia estar escondida atrás das outras. O pedido agora é feito sem segurar nada.
+- **Qualquer etapa pode ser pulada.** Se o macOS demorar, a linha avisa que há uma janela esperando resposta.
+- Sem essa permissão ele funciona normalmente; em reunião, só sugere em vez de agir sozinho.
+
 ## 0.27
 - **Pôr ou tirar o fone não desliga mais a escuta.** O macOS para a captura quando o microfone muda, e ele seguia dizendo que ouvia, sem ouvir nada. Agora ele passa para o microfone novo sozinho, mostra qual está usando e volta quando você tira o fone.
 - Se ficar sem microfone nenhum, ele avisa e volta a ouvir quando um aparecer.
