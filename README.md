@@ -1,6 +1,6 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
-<p align="center"><a href="../../releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
+<p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
 <p align="center">Versão 0.11.1 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 
 O Paraquedas ouve, entende se a fala era para ele e faz no Mac: abre, clica, escreve, envia, pesquisa e mostra onde fica. Não há palavra de ativação nem chave de API: ele usa o login do Claude Code que já está no computador.
