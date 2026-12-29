@@ -4,6 +4,9 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.21.1
+- O pacote passou a incluir o texto completo da licença Apache 2.0 da voz Santa. O funcionamento é igual ao da 0.21.
+
 ## 0.21
 - **O chat da tarefa aparece ao vivo no Claude**, na lista do Claude Code, com o pedido, os passos e a resposta. Quando você volta à tarefa, ela continua no mesmo chat.
 - O botão **Ver chat** do cartão funciona também durante o trabalho.

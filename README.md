@@ -1,7 +1,7 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.21 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
+<p align="center">Versão 0.21.1 · macOS 26 · Apple Silicon · exige <a href="https://claude.com/claude-code">Claude Code</a> com login feito</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.2/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.2 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -97,4 +97,5 @@ O Histórico salva, só no seu Mac, os pedidos, as falas com áudio, as telas qu
 | [Medições](docs/MEDICOES.md) | O que foi testado e com que resultado |
 | [Skydive](docs/SKYDIVE.md) | O que o app da OpenAI faz e este não, e vice-versa |
 | [Desenvolvimento](docs/DESENVOLVIMENTO.md) | Montar, testar e publicar |
+| [Licença da voz](Recursos/LICENCA-VOZ.txt) | De onde vem a voz Santa e sob quais termos |
 | [Versões](CHANGELOG.md) | O que mudou em cada uma |
