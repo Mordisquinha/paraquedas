@@ -54,6 +54,7 @@ import Nucleo
             let t = Date(), novo = try await Atualizador.baixar(n, para: app, requisito: r) { p in if Int(p * 100) % 25 == 0 { print("baixado \(Int(p * 100))%") } }; print("trocado; o antigo ficou em", try Atualizador.trocar(app, por: novo).path, String(format: "%.0f s", Date().timeIntervalSince(t)))
         case "conferir": // <app> <versão>: a assinatura e a versão servem para substituir este?
             do { try Atualizador.conferir(URL(fileURLWithPath: a[1]), versao: a[2], requisito: Atualizador.requisitoDeste()!); print("aceita") } catch { print("recusa:", error.localizedDescription) }
+        case "login": Porteiro.abrirLogin(); try await Task.sleep(for: .seconds(2)) // com PILOTO_CLAUDE de mentira, prova a janela do Terminal
         case "permissoes": // <saida.txt>: o que este app já tem, sem pedir nada
             let p = Porteiro.deVerdade(SinalDosOutros()); var l: [String] = []; for x in Permissao.allCases { l.append("\(x.nome): \(await p.ver(x))") }
             try l.joined(separator: "\n").write(toFile: a[1], atomically: true, encoding: .utf8)

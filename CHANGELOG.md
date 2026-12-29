@@ -4,6 +4,10 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.25
+- **O Terminal fecha sozinho depois do login no Claude.** Fecha só a janela que o Paraquedas abriu; se ela tiver outras abas, fica. Se o login não terminar, continua aberta e diz o que fazer.
+- O comando de instalação passou para o começo do README.
+
 ## Instalador, 29/12/2026
 - **Instala com uma linha no Terminal**, sem o bloqueio da primeira abertura. Confere o SHA-256 e a assinatura, não pede senha e, se algo falhar, mantém o app que já estava lá.
 

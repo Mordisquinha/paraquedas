@@ -1,7 +1,15 @@
 ![Paraquedas: fale com o Mac, ele sabe quando é com ele](docs/imagens/banner.png)
 
+**Instale no Mac com uma linha.** Abra o **Terminal**, cole e aperte Return:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instalar.sh | bash
+```
+
+Depois, clique em **Permitir tudo** na tela que abrir. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
+
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.24 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.25 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -60,18 +68,12 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 As falas foram escritas por IA, e parte já era conhecida no ajuste: **leia como otimista**. O método e os erros estão em [Medições](docs/MEDICOES.md).
 
 ## Instale com uma linha, sem o bloqueio do macOS
-Abra o **Terminal**, cole e aperte Return:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instalar.sh | bash
-```
-
-Ele baixa a versão mais recente, confere, põe em Aplicativos e abre. Na tela que aparece, **clique em Permitir tudo**. Não pede senha.
+O comando está [no começo desta página](#readme). Ele baixa a versão mais recente, confere, põe em Aplicativos e abre. Na tela que aparece, **clique em Permitir tudo**. Não pede senha.
 
 **Por que não é bloqueado:** o bloqueio vem de uma marca que o navegador põe no que você baixa, e o Terminal não põe. O app não foi verificado pela Apple; no lugar disso, [o instalador](instalar.sh) só aceita o pacote idêntico ao publicado aqui e com a assinatura do Paraquedas.
 
 ### Prefere o botão de download?
-1. **Baixe** pelo botão no alto, abra o `.zip` e arraste o Paraquedas para Aplicativos.
+1. **Baixe** pelo botão no começo, abra o `.zip` e arraste o Paraquedas para Aplicativos.
 2. **Libere a primeira abertura.** O macOS deve bloquear. Vá em Ajustes do Sistema > Privacidade e Segurança e clique em **Abrir Mesmo Assim**.
 3. **Clique em Permitir tudo.** Na primeira abertura, uma tela pede tudo de uma vez, antes de começar a ouvir. Ela acha o Claude deste Mac, inclusive o que vem dentro do app, e diz o que falta se ele não estiver instalado ou sem login. O macOS pergunta uma por uma; Acessibilidade e Gravação de Tela você liga na lista dos Ajustes, e no fim ele pode pedir para reabrir.
 
@@ -79,7 +81,7 @@ Ele baixa a versão mais recente, confere, põe em Aplicativos e abre. Na tela q
 
 Depois disso, é só falar: ele faz o que você pede, e **Esc** interrompe. Câmera, som do Mac e pastas são opcionais. Para rever depois: **Ajustes > Permissões**.
 
-**Vem da 0.23 ou de antes?** Rode a linha acima ou baixe mais esta vez à mão: aquelas versões ainda não sabiam se atualizar.
+**Vem da 0.23 ou de antes?** Rode a linha do começo ou baixe mais esta vez à mão: aquelas versões ainda não sabiam se atualizar.
 
 No Windows, os passos são outros e nada foi testado num PC: veja [Windows](docs/WINDOWS.md).
 

@@ -47,7 +47,7 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
             switch p {
             case .claude:
                 switch await claude() { case .ok: break
-                case .semLogin: if let u = Cerebro.roteiroDeLogin() { NSWorkspace.shared.open(u) }
+                case .semLogin: abrirLogin()
                 case .semCodigo: if let a = appDoClaude { NSWorkspace.shared.open(a) }
                 default: NSWorkspace.shared.open(URL(string: "https://claude.com/download")!) }
             case .idioma: do { try await Ouvido.baixarIdioma() } catch { NSLog("Idioma do ditado: \(error)") }
@@ -73,6 +73,11 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
         typealias F = @convention(c) (CFString, CFDictionary?) -> Int32
         guard let h = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_LAZY), let s = dlsym(h, "TCCAccessPreflight") else { return nil }
         switch unsafeBitCast(s, to: F.self)("kTCCServiceAudioCapture" as CFString, nil) { case 0: return .ok; case 1: return .negada; default: return .falta }
+    }
+    static func abrirLogin() {
+        let t = "com.apple.Terminal", aberto = !NSRunningApplication.runningApplications(withBundleIdentifier: t).isEmpty
+        guard let u = Cerebro.roteiroDeLogin(sair: !aberto), let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: t) else { return }
+        NSWorkspace.shared.open([u], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
     static var appDoClaude: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") }
     static func claude() async -> Situacao { switch await Cerebro.situacao(app: appDoClaude != nil) { case .pronto: .ok; case .semLogin: .semLogin; case .semCodigo: .semCodigo; case .ausente: .falta } }

@@ -65,9 +65,45 @@ extension Cerebro {
         trava.withLock { escolhido = responde }; return responde != nil ? .semLogin : app ? .semCodigo : .ausente
     }
     /// O login é do próprio Claude, numa janela do Terminal: ele abre o navegador, e lá dá para colar o código se for preciso.
-    nonisolated public static func roteiroDeLogin() -> URL? {
+    /// Quando a conta entra, a janela fecha sozinha. Se não entrar, fica aberta com o motivo. `sair`: o Terminal só abriu para isto.
+    nonisolated public static func roteiroDeLogin(sair: Bool) -> URL? {
         guard let bin = claude else { return nil }; let u = FileManager.default.temporaryDirectory.appendingPathComponent("Entrar no Claude.command")
-        let t = "#!/bin/zsh\nclear; echo 'Entre na sua conta do Claude no navegador. Depois, volte ao Paraquedas.'; echo\nexec '\(bin.replacingOccurrences(of: "'", with: "'\\''"))' auth login\n"
+        let t = #"""
+        #!/bin/zsh
+        # Criado pelo Paraquedas para entrar na conta do Claude. Apaga a si mesmo no fim.
+        setopt no_monitor; CLAUDE='BIN'; SAIR=SAIDA; rm -f "$0"
+        clear; echo 'Entre na sua conta do Claude no navegador. Esta janela fecha sozinha.'; echo
+        # O login pode ficar esperando uma tecla depois de pronto: quem decide que acabou é a conta.
+        { while sleep 2; do if "$CLAUDE" auth status >/dev/null 2>&1; then sleep 1; pkill -TERM -P $$ -f 'auth login'; break; fi; kill -0 $$ 2>/dev/null || break; done } &
+        "$CLAUDE" auth login
+        if ! "$CLAUDE" auth status >/dev/null 2>&1; then kill %1 2>/dev/null; echo; echo 'O login não terminou. Volte ao Paraquedas e clique em Entrar de novo.'; exit 1; fi
+        # O número do terminal é reaproveitado por janelas já encerradas: vale a que ainda está ocupada, por este roteiro. Janela com outras abas fica.
+        J=$(osascript - "$TTY" 2>/dev/null <<'FIM'
+        on run a
+          tell application "Terminal"
+            repeat with j in (every window)
+              try
+                if (count of tabs of j) is 1 and tty of tab 1 of j is item 1 of a and busy of tab 1 of j then return id of j
+              end try
+            end repeat
+          end tell
+          return ""
+        end run
+        FIM
+        )
+        # Espera o shell sair, para o Terminal não perguntar se pode fechar.
+        [[ "$J" == <-> ]] && nohup osascript - $J $SAIR >/dev/null 2>&1 <<'FIM' &!
+        on run a
+          delay 0.7
+          tell application "Terminal"
+            close (every window whose id is (item 1 of a as integer))
+            delay 0.5
+            if item 2 of a is "1" and (count of (every window whose visible is true)) is 0 then quit
+          end tell
+        end run
+        FIM
+        exit 0
+        """#.replacingOccurrences(of: "BIN", with: bin.replacingOccurrences(of: "'", with: "'\\''")).replacingOccurrences(of: "SAIDA", with: sair ? "1" : "0") + "\n"
         do { try t.write(to: u, atomically: true, encoding: .utf8); try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: u.path); return u } catch { return nil }
     }
 }
