@@ -36,7 +36,7 @@ func instrucoes() -> String {
 /// Sempre o mais rápido. Quando o pedido exige mais, ele mesmo passa para o Opus ("aprofundar").
 func modeloAgente() -> Modelo { .rapido }
 func promptPesquisa() -> String { recurso("pesquisa") + "\nHoje é " + Date().formatted(Date.FormatStyle(date: .complete, time: .shortened, locale: Locale(identifier: "pt_BR"))) + "." + instrucoes() }
-@MainActor func promptAgente() -> String { recurso("agente") + "\n\nApps instalados neste Mac: " + Maos.instalados() + instrucoes() }
+@MainActor func promptAgente() -> String { recurso("agente") + "\n\nSeu nome, escolhido pelo dono: \(Nome.atual)." + "\n\nApps instalados neste Mac: " + Maos.instalados() + instrucoes() }
 
 if args.count > 1 {
     _ = MainActor.assumeIsolated { NSApplication.shared.setActivationPolicy(.accessory) } // ScreenCaptureKit exige conexão com a tela

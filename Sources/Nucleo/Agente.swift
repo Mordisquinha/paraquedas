@@ -21,6 +21,8 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     public var fundo: Fundo?
     public var gatilhos: Gatilhos?
     public var projetos: Projetos?
+    /// Troca o próprio nome; devolve como ficou.
+    public var aoNome: ((String) throws -> String)?
     public var aoMostrarChat: (Tarefa) -> Void = { _ in }
     /// Abre o que a tarefa deixou pronto.
     public var aoVer: (Tarefa) -> Void = { _ in }
@@ -87,6 +89,9 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                     return Resultado(feito: true, texto: p.texto ?? "Pronto", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_)
                 }
                 if p.acao == "impossivel" { return Resultado(feito: false, texto: p.texto ?? "Não consegui", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
+                if p.acao == "nome", let aoNome {
+                    do { let t = try aoNome(p.texto ?? ""); return Resultado(feito: true, texto: "Pronto. Pode me chamar de \(t)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) } catch { return Resultado(feito: false, texto: error.localizedDescription, turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
+                }
                 if p.acao == "gatilho", let gatilhos {
                     do { let t = try gatilhos.aplicar(p, dito: dito ?? pedido); return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
                 }

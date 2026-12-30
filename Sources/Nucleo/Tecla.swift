@@ -6,7 +6,7 @@ public struct Tecla: Codable, Equatable, Sendable {
     public var codigo: UInt32, modos: UInt32, nome: String
     public init(codigo: UInt32, modos: UInt32, nome: String) { self.codigo = codigo; self.modos = modos; self.nome = nome }
     /// P de Paraquedas. No Windows é Ctrl+Alt+P: as mesmas teclas.
-    public static let ouvir = Tecla(codigo: 35, modos: ctrl | opcao, nome: "P"), escrever = Tecla(codigo: 49, modos: ctrl | opcao, nome: "Espaço")
+    public static let ouvir = Tecla(codigo: 35, modos: ctrl | opcao, nome: "P")
     public var texto: String { [(Self.ctrl, "⌃"), (Self.opcao, "⌥"), (Self.shift, "⇧"), (Self.cmd, "⌘")].filter { modos & $0.0 != 0 }.map(\.1).joined() + nome }
     static let funcoes: [UInt32: String] = [122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12", 105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20"]
     static let outras: [UInt32: String] = [49: "Espaço", 36: "↩", 48: "⇥", 123: "←", 124: "→", 125: "↓", 126: "↑", 115: "↖", 119: "↘", 116: "⇞", 121: "⇟"]
@@ -16,7 +16,6 @@ public struct Tecla: Codable, Equatable, Sendable {
     }
     /// Por que esta combinação não serve. Um atalho global toma a tecla de todos os apps: ⌘C deixaria de copiar e ⌥P deixaria de escrever π.
     public var recusa: String? {
-        if self == .init(codigo: Self.escrever.codigo, modos: Self.escrever.modos, nome: nome) { return "⌃⌥Espaço já abre a caixa de escrever." }
         let quantos = [Self.ctrl, Self.opcao, Self.shift, Self.cmd].filter { modos & $0 != 0 }.count, forte = modos & (Self.ctrl | Self.cmd) != 0
         if Self.funcoes[codigo] != nil { return quantos >= 1 ? nil : "Junte ⌃, ⌥, ⇧ ou ⌘ a \(nome)." }
         return quantos >= 2 && forte ? nil : "Use duas teclas de apoio, com ⌃ ou ⌘ entre elas, como ⌃⌥P."

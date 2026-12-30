@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.29 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.30 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -40,7 +40,8 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 | Para | Faça |
 |---|---|
 | Ligar ou desligar a escuta | **⌃⌥P**, em qualquer app. Um som avisa, e desligar fecha o microfone. Dá para trocar a combinação em Ajustes |
-| Escrever em vez de falar | **⌃⌥Espaço** |
+| Chamar pelo nome | Escolha o nome em **Ajustes**, ou diga "seu nome agora é Nina". Depois, "Nina, abre a planilha" vale até no meio de uma reunião. Sem o nome também funciona |
+| Minimizar os cartões | O botão **–**; clique nos anéis do canto para voltar |
 | Interromper | Diga "para" ou aperte **Esc** |
 
 ## Trabalhos longos andam ao lado, sem tomar a sua tela

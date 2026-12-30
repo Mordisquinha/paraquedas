@@ -86,7 +86,7 @@ struct VistaCartoes: View {
         }.buttonStyle(.plain).fixedSize().help(fala).accessibilityLabel("Mostrar cartões. \(fala)")
     }
     private func placa<V: View>(_ v: V, raio: CGFloat, _ borda: Color) -> some View {
-        v.background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill()).overlay(Tinta.fundo.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: raio, style: .continuous)) }
+        v.background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill()).overlay(Tinta.fundo.opacity(0.6)).clipShape(RoundedRectangle(cornerRadius: raio, style: .continuous)).allowsHitTesting(false) } // o corte só esconde a sobra da imagem: sem isto, o fundo de um cartão engole os cliques do cartão de cima
             .overlay(RoundedRectangle(cornerRadius: raio, style: .continuous).strokeBorder(borda.opacity(0.3), lineWidth: 1))
     }
     /// Depois de um minuto o que está pronto encolhe e espera, sem ocupar a tela.

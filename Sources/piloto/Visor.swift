@@ -10,13 +10,11 @@ import Nucleo
     @Published var titulo = ""
     @Published var ouvi = ""
     @Published var acao: String?
-    @Published var escrevendo = false
     /// A câmera ao vivo: o dono vê o mesmo que ele.
     @Published var foto: NSImage?
-    @Published var rascunho = ""
     /// Chegou fala agora: as barras se mexem mesmo com uma resposta na tela.
     @Published var captando = false
-    var aberto: Bool { escrevendo || !titulo.isEmpty }
+    var aberto: Bool { !titulo.isEmpty }
 }
 
 enum Tinta {
@@ -46,8 +44,7 @@ struct Barras: View {
 
 struct VistaVisor: View {
     @ObservedObject var e: EstadoVisor
-    var agir: () -> Void = {}, parar: () -> Void = {}, escrever: () -> Void = {}, enviar: () -> Void = {}, fechar: () -> Void = {}
-    @FocusState private var foco: Bool
+    var agir: () -> Void = {}, parar: () -> Void = {}
 
     var body: some View {
         Group { if e.aberto { aberta } else { recolhida } }
@@ -56,8 +53,8 @@ struct VistaVisor: View {
             .fixedSize()
     }
     private var recolhida: some View {
-        Button(action: escrever) { Barras(fase: e.fase).padding(.horizontal, 12).frame(height: 20).contentShape(Rectangle()) }
-            .buttonStyle(.plain).help("Escrever um pedido (⌃⌥Espaço)").accessibilityLabel(e.fase == .desligado ? "Paraquedas parado. Escrever um pedido" : "Paraquedas ouvindo. Escrever um pedido")
+        Barras(fase: e.fase).padding(.horizontal, 12).frame(height: 20).contentShape(Rectangle())
+            .help(e.fase == .desligado ? "Parado" : "Ouvindo").accessibilityElement().accessibilityLabel(e.fase == .desligado ? "Paraquedas parado" : "Paraquedas ouvindo")
     }
     private var aberta: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -71,34 +68,28 @@ struct VistaVisor: View {
     private var linha: some View {
         HStack(alignment: .center, spacing: 12) {
             Barras(fase: e.captando ? .voz : e.fase)
-            if e.escrevendo {
-                TextField("Peça qualquer coisa neste Mac", text: $e.rascunho).textFieldStyle(.plain).font(.system(size: 15)).foregroundStyle(.white)
-                    .focused($foco).onSubmit(enviar).onExitCommand(perform: fechar).onAppear { foco = true }.frame(width: 330)
-                redondo("arrow.up", "Enviar pedido", cheio: true, enviar).disabled(e.rascunho.trimmingCharacters(in: .whitespaces).isEmpty)
-            } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    if !e.ouvi.isEmpty { Text("“\(e.ouvi)”").font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)).lineLimit(1).truncationMode(.head) }
-                    Text(e.titulo).font(.system(size: 15, weight: .medium)).foregroundStyle(.white).lineLimit(9).fixedSize(horizontal: false, vertical: true)
-                }.frame(width: 330, alignment: .leading).accessibilityElement(children: .combine)
-                if let a = e.acao {
-                    Button(action: agir) { Text(a).font(.system(size: 13, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 30).background(Tinta.de(e.fase), in: Capsule()) }.buttonStyle(.plain)
-                }
-                if e.fase == .agindo || e.fase == .pergunta { redondo("stop.fill", "Parar (Esc)", parar) } else { redondo("keyboard", "Escrever um pedido (⌃⌥Espaço)", escrever) }
+            VStack(alignment: .leading, spacing: 2) {
+                if !e.ouvi.isEmpty { Text("“\(e.ouvi)”").font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)).lineLimit(1).truncationMode(.head) }
+                Text(e.titulo).font(.system(size: 15, weight: .medium)).foregroundStyle(.white).lineLimit(9).fixedSize(horizontal: false, vertical: true)
+            }.frame(width: 330, alignment: .leading).accessibilityElement(children: .combine)
+            if let a = e.acao {
+                Button(action: agir) { Text(a).font(.system(size: 13, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 30).background(Tinta.de(e.fase), in: Capsule()) }.buttonStyle(.plain)
             }
-        }.padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 10)
+            if e.fase == .agindo || e.fase == .pergunta { redondo("stop.fill", "Parar (Esc)", parar) }
+        }.padding(.leading, 18).padding(.trailing, e.fase == .agindo || e.fase == .pergunta || e.acao != nil ? 10 : 18).padding(.vertical, 10)
     }
-    private func redondo(_ icone: String, _ nome: String, cheio: Bool = false, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Image(systemName: icone).font(.system(size: 12, weight: .semibold)).foregroundStyle(cheio ? .black : .white.opacity(0.85)).frame(width: 30, height: 30).background(cheio ? Tinta.lilas : .white.opacity(0.10), in: Circle()) }
+    private func redondo(_ icone: String, _ nome: String, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Image(systemName: icone).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85)).frame(width: 30, height: 30).background(.white.opacity(0.10), in: Circle()) }
             .buttonStyle(.plain).help(nome).accessibilityLabel(nome)
     }
 }
 
-final class PainelFlutuante: NSPanel { var digita = false; override var canBecomeKey: Bool { digita } }
+final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false } }
 
 /// Janela do visor. Não ativa o Piloto: o app em que você está continua na frente.
 @MainActor final class Visor: NSObject, NSWindowDelegate {
     let e = EstadoVisor()
-    var aoAgir: () -> Void = {}, aoParar: () -> Void = {}, aoEnviar: (String) -> Void = { _ in }
+    var aoAgir: () -> Void = {}, aoParar: () -> Void = {}
     private let janela = PainelFlutuante(contentRect: .init(x: 0, y: 0, width: 42, height: 20), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
     private var vista: NSHostingView<VistaVisor>!, ajustando = false, quieto: Task<Void, Never>?
     func captou() {
@@ -108,7 +99,7 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
 
     override init() {
         super.init()
-        vista = NSHostingView(rootView: VistaVisor(e: e, agir: { [weak self] in self?.aoAgir() }, parar: { [weak self] in self?.aoParar() }, escrever: { [weak self] in self?.escrever() }, enviar: { [weak self] in self?.enviar() }, fechar: { [weak self] in self?.fecharTexto() }))
+        vista = NSHostingView(rootView: VistaVisor(e: e, agir: { [weak self] in self?.aoAgir() }, parar: { [weak self] in self?.aoParar() }))
         janela.level = .statusBar; janela.isOpaque = false; janela.backgroundColor = .clear; janela.hasShadow = true; janela.hidesOnDeactivate = false
         janela.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]; janela.isMovableByWindowBackground = true
         janela.sharingType = .readOnly // aparece em prints e quando a tela é compartilhada
@@ -131,22 +122,9 @@ final class PainelFlutuante: NSPanel { var digita = false; override var canBecom
         }
     }
     func mostrar(_ s: String, fase: EstadoVisor.Fase, acao: String? = nil) {
-        guard !e.escrevendo else { return } // não apaga o que você está escrevendo
         e.titulo = s; e.fase = fase; e.acao = acao; ajustar()
     }
-    func recolher(ouvindo: Bool) { guard !e.escrevendo else { return }; e.foto = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
-    func escrever(_ comeco: String = "") {
-        if e.escrevendo { fecharTexto(); return }
-        if !comeco.isEmpty { e.rascunho = comeco }
-        e.foto = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.escrevendo = true; janela.digita = true; ajustar()
-        DispatchQueue.main.async { self.janela.makeKeyAndOrderFront(nil) }
-    }
-    private func soltar() { e.escrevendo = false; janela.digita = false; janela.orderOut(nil) } // devolve o teclado ao app da frente
-    private func fecharTexto() { soltar(); e.rascunho = ""; recolher(ouvindo: e.fase != .desligado) }
-    private func enviar() {
-        let t = e.rascunho.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }
-        soltar(); e.rascunho = ""; aoEnviar(t)
-    }
+    func recolher(ouvindo: Bool) { e.foto = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
 
     /// Imagens de cada estado, para conferir o desenho sem abrir o app.
     static func retratos(_ pasta: String) throws {
@@ -209,7 +187,7 @@ struct VistaMarca: View {
 /// Atalhos que valem em qualquer app. Não exigem permissão nem leem o que se digita: o sistema só avisa quando a combinação é apertada.
 /// ⌃Espaço troca o idioma do teclado e ⌥Espaço é do ChatGPT; por isso ⌃⌥.
 @MainActor enum Atalho {
-    enum Qual: UInt32 { case escrever = 1, ouvir }
+    enum Qual: UInt32 { case ouvir = 2 }
     private static var acoes: [UInt32: () -> Void] = [:], refs: [UInt32: EventHotKeyRef] = [:], pronto = false
     static func ligar(_ q: Qual, _ t: Tecla, _ f: @escaping () -> Void) -> Bool {
         if !pronto {

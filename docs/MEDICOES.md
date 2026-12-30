@@ -2,6 +2,17 @@
 
 Tudo em 28/12/2026, num MacBook com M1 e 8 GB. As falas de teste foram escritas por IA e parte delas já era conhecida quando o detector foi ajustado: leia os números como otimistas.
 
+## 0.30: chamar pelo nome
+| Prova | Resultado |
+|---|---|
+| Pedidos com o nome ou sobre o nome (16) | 16 atendidos |
+| Conversas em que o nome é citado (8) | 7 ignoradas |
+| Provas anteriores repetidas: pedidos (25) e conversas (28) | 25 atendidos e 0 intromissões |
+| O nome na transcrição, 8 nomes em voz sintética, no começo ou no fim da frase | 16 de 16 |
+| "Ei, nome", sem mais nada | 6 de 8 |
+
+O erro foi "Nina está travando quando eu compartilho a tela, resolva isso". Voz humana, com ruído e sotaque, não foi medida.
+
 ## 0.29: os pedidos que ele ignorava, medidos com o histórico de um dia real
 | Prova | Antes | Agora |
 |---|---|---|

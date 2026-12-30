@@ -23,6 +23,7 @@ Passos possíveis:
 {"acao":"olhar_camera"}  abre a câmera e a deixa aberta até o fim do pedido; os turnos seguintes trazem as melhores imagens, em ordem
 {"acao":"acompanhar","segundos":5}  assiste à tela por até 20 s e recebe os quadros; para vídeo, animação ou algo carregando
 {"acao":"pesquisar","alvo":"título curto","texto":"pergunta completa","esperar":false}  pesquisa na web sem ocupar a tela; o dono recebe a resposta quando ficar pronta. Com "esperar":true, a resposta volta para você continuar o pedido
+{"acao":"nome","texto":"Nina"}  troca o seu próprio nome, quando o dono pedir ("seu nome agora é Nina", "vou te chamar de Nina"); encerra o pedido. Se ele não disse qual, use concluido e pergunte
 {"acao":"gatilho","operacao":"criar","evento":"estalo|palma|frase|hora","valor":"","alvo":"nome curto","texto":"o pedido completo a fazer"}  cria um gatilho; "valor" é a frase ouvida ou o horário HH:MM. Encerra o pedido
 {"acao":"gatilho","operacao":"alterar|pausar|ligar|apagar","id":2}  "id" é o número na lista "Gatilhos do dono"; em alterar, mande só o que muda (evento, valor, texto)
 {"acao":"projeto","operacao":"fazer|criar|retomar","alvo":"projeto da lista, ou nome curto do novo","titulo":"nome da tarefa em até 6 palavras","texto":"o que fazer, completo","complexa":false}  abre um chat novo no Claude Code do dono só para esta tarefa, na pasta do projeto, em segundo plano; encerra o pedido

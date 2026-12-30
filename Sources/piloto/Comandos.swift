@@ -113,6 +113,19 @@ import Nucleo
             if let s = Double(a[1]) { let c = Cartoes(); c.e.v = Cartoes.exemplos(); c.e.noCanto = a.count > 3; if a.count > 2 { try await Task.sleep(for: .seconds(1.2)); c.fotografar(a[2]) }; try await Task.sleep(for: .seconds(s)); break }
             let e = EstadoCartoes(); e.v = Cartoes.exemplos(); e.noCanto = a.count > 2; e.aberto = e.v[0].id; let r = ImageRenderer(content: VistaCartoes(e: e).padding(16).background(Color(white: 0.75)).environment(\.fotografando, true)); r.scale = 2
             try NSBitmapImageRep(cgImage: r.cgImage!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
+        case "ajustesvivos": // <segundos>: a janela de Ajustes aceitando clique e texto, para provar o campo do nome
+            let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching(); let fim = Date().addingTimeInterval(Double(a[1])!)
+            let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, voz: true, gravar: true, passo: false, eco: true, erros: 0, falta: nil, fazer: { _ in nil }, nomear: { do { try Nome.guardar($0); return nil } catch { return error.localizedDescription } })))
+            let w = NSWindow(contentRect: .init(x: 40, y: 40, width: 520, height: 700), styleMask: [.titled], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.contentView = v; w.orderBack(nil)
+            while Date() < fim { if let e = app.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02), inMode: .default, dequeue: true) { app.sendEvent(e) }; try await Task.sleep(for: .milliseconds(2)) }
+        case "cartoesvivos": // <segundos> <ms entre mudanças>: os cartões de verdade, aceitando clique, com a tarefa andando sem parar
+            let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching(); let c = Cartoes(), fim = Date().addingTimeInterval(Double(a[1])!), passo = Double(a[2])! / 1000
+            var itens = Cartoes.exemplos().filter { $0.fim == nil }.map(\.item), n = 0, prox = Date(); c.atualizar(itens)
+            while Date() < fim {
+                if let e = app.nextEvent(matching: .any, until: Date().addingTimeInterval(0.01), inMode: .default, dequeue: true) { app.sendEvent(e) }
+                if passo > 0, Date() > prox { n += 1; itens[0].andar(.etapa("Comando: passo \(n)")); if n % 5 == 0 { itens[0].andar(.ramo("r\(n)", "Parte \(n)")) }; c.atualizar(itens); prox = Date().addingTimeInterval(passo) }
+                try await Task.sleep(for: .milliseconds(2))
+            }
         case "simultaneos": // <casa de teste> <pasta das fotos> <pedido>...: trabalhos de verdade ao mesmo tempo, com foto dos cartões a cada mudança de etapa
             let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: NSHomeDirectory() + "/.claude/projects"), casa: a[1]), f = Fundo(prompt: promptPesquisa, modelo: modeloAgente), c = Cartoes(), t0 = Date(); var visto = "", n = 0
             p.aoVivo = { ProcessInfo.processInfo.environment["PILOTO_VIVO"] != nil }
@@ -166,6 +179,10 @@ import Nucleo
         for x in ["Enviar", "Apagar conversa", "Comprar agora", "Publicar"] { ver(!Politica.jaPediu("clica ali do lado", botao: x), "pergunta o que não foi pedido: \(x)") }
         ver(Politica.jaPediu("escreve ok e envia", botao: "Enviar", ditado: ["ok"]) && Politica.jaPediu("manda oi pro Bruno", botao: "Enviar", ditado: ["oi"]), "não pergunta envio já pedido")
         ver(Politica.jaPediu("apaga essa nota", botao: "Apagar") && !Politica.jaPediu("envia isso", botao: "Apagar"), "apagar só se pediu apagar")
+        for (f, n, r) in [("Nina abre o YouTube", "Nina", "abre o YouTube"), ("Ei, Nina, pausa o vídeo.", "Nina", "pausa o vídeo"), ("Pausar o vídeo Nina.", "Nina", "Pausar o vídeo"), ("Nina.", "Nina", ""), ("Jarves, que horas são?", "Jarvis", "que horas são?"), ("para quedas abre o Safari", "Paraquedas", "abre o Safari"),
+                          ("Tá bom, pessoal. Nina, abre a planilha", "Nina", "abre a planilha"), ("abre a agenda, sexta-feira", "Sexta-feira", "abre a agenda"), ("fecha isso Zeka por favor", "Zeca", "fecha isso")] { ver(Nome.chamou(f, n) == r, "chamou \(n): \(f) → \(Nome.chamou(f, n) ?? "nada")") }
+        for (f, n) in [("manda uma mensagem pra Nina", "Nina"), ("eu falei com a Nina ontem", "Nina"), ("menina, que calor", "Nina"), ("abre o YouTube", "Nina"), ("a Nina chegou", "Nina"), ("o arquivo da Nina", "Nina"), ("nunca abre", "Luna"), ("para tudo", "Paraquedas")] { ver(Nome.chamou(f, n) == nil, "não chamou \(n): \(f)") }
+        for n in ["Para", "sim", "", "Zé", "um nome comprido demais aqui", "Abre", "Pausa"] { ver((try? Nome.conferir(n)) == nil, "nome recusado: \(n)") }; for n in ["Nina", " Zeca. ", "Sexta-feira", "Jarvis", "Paraquedas", "Claude"] { ver((try? Nome.conferir(n)) != nil, "nome aceito: \(n)") }
         for x in ["escreve ok sem enviar", "escreve ok e não envia", "escreve ok"] { ver(!Politica.jaPediu(x, botao: "Enviar", ditado: ["ok"]), "não autoriza envio: \(x)") }
         ver(!Politica.jaPediu("escreve me envia o relatório", botao: "Enviar", ditado: ["Me envia o relatório"]) && !Politica.jaPediu("escreve me envia o relatório", botao: "Enviar", ditado: ["Me envie o relatório"]), "texto ditado não autoriza envio")
         ver(!Politica.jaPediu("compra esse livro", botao: "Comprar agora") && !Politica.jaPediu("manda o pix", botao: "Enviar pagamento"), "pagamento sempre pergunta")
@@ -323,7 +340,7 @@ import Nucleo
         for x in ["abre a conversa do Bruno", "não", "não, deixa", "esquece", "cancela"] { ver(!Politica.completa(x), "não herda autorização: \(x)") }
         let T = { (c: UInt32, m: UInt32, n: String) in Tecla(codigo: c, modos: m, nome: n) }
         ver(Tecla.ouvir.texto == "⌃⌥P" && Tecla.ouvir.recusa == nil && T(101, Tecla.ctrl, "F9").recusa == nil && T(35, Tecla.cmd | Tecla.shift, "P").recusa == nil, "atalho da escuta: ⌃⌥P e outros bons são aceitos")
-        ver([T(8, Tecla.cmd, "C"), T(35, Tecla.opcao, "P"), T(35, Tecla.opcao | Tecla.shift, "P"), T(35, 0, "P"), T(101, 0, "F9"), T(49, Tecla.ctrl | Tecla.opcao, "Espaço")].allSatisfy { $0.recusa != nil }, "atalho que quebraria outros apps é recusado")
+        ver([T(8, Tecla.cmd, "C"), T(35, Tecla.opcao, "P"), T(35, Tecla.opcao | Tecla.shift, "P"), T(35, 0, "P"), T(101, 0, "F9")].allSatisfy { $0.recusa != nil } && T(49, Tecla.ctrl | Tecla.opcao, "Espaço").recusa == nil, "atalho que quebraria outros apps é recusado")
         ver(Tecla.nome(35, "p") == "P" && Tecla.nome(49, " ") == "Espaço" && Tecla.nome(101, nil) == "F9" && Tecla.nome(53, "\u{1b}") == nil, "tecla tem nome")
         ver(NSSound(data: Toque.onda(ligou: true)).map { abs($0.duration - 0.17) < 0.01 } == true && Toque.onda(ligou: true) != Toque.onda(ligou: false), "som de ligar e de desligar")
         ver(!Atalho.doSistema(.ouvir), "o macOS não usa ⌃⌥P")

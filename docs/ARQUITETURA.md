@@ -34,6 +34,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Reuniao.swift` | Sabe se outro app usa o microfone e se alguém falou, sem ouvir o conteúdo |
 | `Nucleo/Cerebro.swift` | Sessões do `claude -p` em stream-json, já abertas antes do pedido |
 | `Nucleo/Decisao.swift` | Limiares e política: o que pode seguir sem perguntar |
+| `Nucleo/Nome.swift` | O nome dele: acha o chamado no começo ou no fim da fala, tolera erro de transcrição e separa "Nina, abre" de "falei com a Nina" |
 | `Nucleo/Agente.swift` | Ciclo ver, agir, conferir (até 40 turnos; para se repetir o mesmo plano) |
 | `Nucleo/Olhos.swift` | Foto da janela e lista de elementos da Acessibilidade |
 | `Nucleo/AoVivo.swift` | Captura contínua a até 10 quadros por segundo, só durante tarefas |

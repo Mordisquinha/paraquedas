@@ -6,14 +6,20 @@ import Nucleo
 @MainActor struct Ajustes {
     enum Acao { case voz, gravar, passo, eco, testar, errou, instrucoes, permitir, atalho, vivo, versao }
     var versao: String, voz: Bool, gravar: Bool, passo: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
+    var nome = Nome.padrao
     /// O que o botão do atalho mostra, e a explicação embaixo.
     var atalho = Tecla.ouvir.texto, gravando = false, recado: String?
     /// Faz a mudança e devolve como ficou.
     var fazer: (Acao) -> Ajustes?
+    /// Guarda o nome novo; devolve o motivo quando não serve.
+    var nomear: (String) -> String? = { _ in nil }
 }
 
 struct VistaAjustes: View {
     @State var a: Ajustes
+    @State private var nome: String
+    @State private var recadoNome: String?
+    init(a: Ajustes) { _a = State(initialValue: a); _nome = State(initialValue: a.nome) }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
@@ -23,6 +29,11 @@ struct VistaAjustes: View {
             }
             if let f = a.falta { HStack { Text("Falta permitir \(f) para ele mexer na tela.").font(.system(size: 13)); Spacer(); botao("Permitir…", .permitir) }.padding(14).background(Tinta.coral.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous)) }
             grupo("Como ele age") {
+                HStack {
+                    textos("Nome dele", recadoNome ?? "Chame por ele e ele sabe que é com ele. Sem o nome também funciona."); Spacer()
+                    TextField("Paraquedas", text: $nome).textFieldStyle(.roundedBorder).font(.system(size: 14)).frame(width: 130).onSubmit(nomear).accessibilityLabel("Nome dele")
+                    if nome.trimmingCharacters(in: .whitespaces) != a.nome { Button("Salvar", action: nomear) }
+                }.padding(.horizontal, 14).padding(.vertical, 6); risco
                 chave("Responder em voz alta", "Em reunião a resposta fica só na tela.", a.voz, .voz); risco
                 chave("Ir passo a passo", "Mais devagar, para você acompanhar.", a.passo, .passo); risco
                 chave("Mostrar o chat das tarefas no Claude", "Ao vivo. A conversa fica também na sua conta.", a.vivo, .vivo); risco
@@ -36,11 +47,13 @@ struct VistaAjustes: View {
                 acao("Testar o microfone", "Mostra na tela o que ele escuta por 20 segundos.", "Testar", .testar); risco
                 acao("Ele se intrometeu?", a.erros == 0 ? "Marque quando ele responder sem ser chamado." : "Marcado \(a.erros) \(a.erros == 1 ? "vez" : "vezes") até agora.", "Marcar", .errou)
             }
-            Text("Para escrever um pedido em vez de falar, aperte ⌃⌥Espaço ou clique na cápsula no alto da tela.").font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 28).padding(.top, 34).padding(.bottom, 26).frame(width: 520).foregroundStyle(.white)
         .background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill().opacity(0.35)).clipped().ignoresSafeArea() }
         .tint(Tinta.lilas)
+    }
+    private func nomear() {
+        if let erro = a.nomear(nome) { recadoNome = erro } else { nome = nome.split(separator: " ").joined(separator: " "); a.nome = nome; recadoNome = "Pronto. Diga “\(nome), abre o YouTube”." }
     }
     private var risco: some View { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 14) }
     private func grupo(_ t: String, @ViewBuilder _ c: () -> some View) -> some View {

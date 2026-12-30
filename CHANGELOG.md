@@ -4,6 +4,12 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.30
+- **Dê um nome a ele.** Escolha em Ajustes, ou diga "seu nome agora é Nina". "Nina, abre a planilha" é sempre com ele, também em reunião. Dizer só "Nina" faz ele esperar o pedido. Sem o nome, tudo continua funcionando.
+- Citar o nome não é chamar: "falei com a Nina ontem" ele ignora.
+- **O botão de minimizar voltou a funcionar.** Com dois ou mais cartões na tela, o fundo invisível de um cobria os botões do outro.
+- **A caixa de escrever saiu.** Fica só a cápsula pequena; ela abre apenas para mostrar o que ele ouviu, faz e responde. O atalho ⌃⌥Espaço ficou livre para outros apps.
+
 ## 0.29
 - **Ordem clara não é mais ignorada.** "Maximize o vídeo" era descartado porque havia som tocando, e "abra o YouTube" logo depois de uma conversa era tomado por conversa. Repetir uma ordem ignorada agora também conta. Ditar um texto para o Claude deixou de virar pedido.
 - **Sempre o modelo mais rápido.** A escolha entre rápido e lento saiu dos Ajustes: ele mesmo passa para o Opus quando a tarefa é complexa, inclusive nas tarefas de código.
