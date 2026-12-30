@@ -10,6 +10,8 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     public var numero: Int, nome: String, pasta: String, pedido: String, resultado: String, usada: Date, estado: Estado, pid: Int32?
     /// O app do Claude já tem este chat na lista.
     public var mostrado: Bool?
+    /// Começou no Opus: os ajustes seguintes continuam nele.
+    public var opus: Bool?
     /// O endereço do chat ao vivo no Claude, quando o Controle Remoto entrou.
     public var remoto: String?
     /// O documento ou endereço que ela deixou pronto.
@@ -114,11 +116,12 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     - A última mensagem será lida em voz alta: no máximo três frases em português, sem marcação, dizendo o que mudou, o que testou e o que ficou faltando. Se algo falhou ou foi bloqueado, diga.
     """
 
+    public static func usaOpus(dito: String, criar: Bool, complexa: Bool?, antes: Bool) -> Bool { criar || antes || complexa != false || !Politica.retoque(dito) }
     public enum Modo: String { case fazer, criar, retomar, voltar }
     /// "Resume tudo o que você ouviu ontem": só nesse caso o chat fica sabendo onde está o Histórico.
     static func sobreOPassado(_ dito: String) -> Bool { let s = " " + normal(dito) + " "; return [" ouviu ", " viu ", " falei ", " conversei ", " falamos ", " historico", " pedi ", " mostrei ", " mencionei ", " foi feito "].contains { s.contains($0) } }
     /// Confere o pedido e devolve o trabalho, que roda em segundo plano, com o número do chat dele.
-    func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, complexa: Bool = false, avisar: @escaping @MainActor (Andamento) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
+    func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, complexa: Bool? = nil, avisar: @escaping @MainActor (Andamento) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
         let antiga = modo == .voltar ? tarefas.first { $0.numero == numero } : nil
         if modo == .voltar, antiga == nil { throw Erro("não existe tarefa com esse número; use fazer ou criar") }
         // Ajuste no que acabou de ser feito ("mais escuro") não precisa de verbo de trabalho.
@@ -137,8 +140,9 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
             t = Tarefa(id: id, numero: (tarefas.map(\.numero).max() ?? 0) + 1, nome: nome, pasta: pasta, pedido: dito, resultado: "", usada: Date(), estado: .andando, pid: nil)
             comeco += ["--session-id", id, "--name", nome]
         }
-        // O comum vai no modelo mais rápido; o complexo, no Opus mais novo, pensando mais.
-        comeco += complexa ? ["--model", "opus", "--effort", "xhigh"] : ["--model", "sonnet"]
+        // Mexer em projeto é trabalho pesado até prova em contrário: só um retoque vai no modelo rápido, e quem começou no Opus fica nele.
+        t.opus = Self.usaOpus(dito: dito, criar: modo == .criar, complexa: complexa, antes: antiga?.opus == true)
+        comeco += t.opus == true ? ["--model", "opus", "--effort", complexa == false ? "high" : "xhigh"] : ["--model", "sonnet"]
         let dados = arquivo.deletingLastPathComponent().path
         let fala = abertura + "Fala literal do dono: “\(dito)”\n\nPedido: \(texto)" + (registros.isEmpty ? "" : "\n\nConversas anteriores deste projeto: \(registros)")
             + (Self.sobreOPassado(dito) ? "\n\nO dono falou do que já aconteceu. Os pedidos dele ao Paraquedas estão em \(dados)/historico.jsonl, um por linha, e o que o Paraquedas ouviu e viu em \(dados)/Diario/AAAA-MM-DD/dia.jsonl. Leia só o trecho de que este pedido precisa; as falas podem ser de outras pessoas." : "")

@@ -86,7 +86,12 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             if f.hasPrefix("perg:") { // perg:[$]pergunta>>fala que já estava na transcrição>>resposta. "$" é pagamento
                 let q = String(f.dropFirst(5)).components(separatedBy: ">>"), paga = q[0].hasPrefix("$"); parcial = q[1]; ultimoFinal = q[1].isEmpty
                 let r = Task { await perguntar(Confirmacao(texto: q[0], envio: false, pagamento: paga)) }; try? await Task.sleep(for: .milliseconds(300))
-                chegou(.init(texto: q[2], final: false)); try? await Task.sleep(for: .milliseconds(1200)); let abriu = resposta != nil; if abriu { responder(false) }
+                if q[2].hasPrefix("audio:") { // resposta falada de verdade
+                    ensaioComSom = true; ouvido = Ouvido(); ouvido.aoVoz = { [weak self] n, f in Task { @MainActor in self?.voz(n, f) } }
+                    try? await ouvido.ouvir(arquivo: URL(fileURLWithPath: String(q[2].dropFirst(6)))) { [weak self] t in Task { @MainActor in self?.chegou(t) } }
+                    await ouvido.parar(); ensaioComSom = false
+                } else { chegou(.init(texto: q[2], final: false)) }
+                try? await Task.sleep(for: .milliseconds(1200)); let abriu = resposta != nil; if abriu { responder(false) }
                 print("» \(f) =>", abriu ? "sem resposta" : await r.value ? "FEZ" : "RECUSOU"); continue
             }
             if f.contains("@@") { // pedaços com pausa: cada um chega parcial e, 0,4 s depois, final com outra pontuação, como na transcrição de verdade
@@ -95,6 +100,11 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
                 let t1 = Date(); for _ in 0..<400 { try? await Task.sleep(for: .milliseconds(100)); if Date().timeIntervalSince(t1) > 6, tarefa == nil { break } }
                 for _ in 0..<700 where !fundo.itens.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }; for x in projetos.tarefas { print("   [tarefa \(x.numero)] \(x.id.prefix(8)) \(x.nome) | \(x.estado.rawValue) | \(x.resultado)") }
                 fundo.parar(); print("» \(f) => pedido:", memoria.registros.last?.pedido ?? "PERDIDO"); continue
+            }
+            if f.hasPrefix("audio:") { // audio:<gravação>: o caminho inteiro da voz, em tempo real, com um arquivo no lugar do microfone
+                ensaioComSom = true; ouvido = Ouvido(); ouvido.aoVoz = { [weak self] n, f in Task { @MainActor in self?.voz(n, f) } }; print("» \((f as NSString).lastPathComponent)")
+                do { try await ouvido.ouvir(arquivo: URL(fileURLWithPath: String(f.dropFirst(6)))) { [weak self] t in Task { @MainActor in self?.chegou(t) } } } catch { print("   ERRO", error) }
+                try? await Task.sleep(for: .seconds(2)); await ouvido.parar(); ensaioComSom = false; continue
             }
             if f.hasPrefix("som:") { // som:<vezes>: estalos seguidos, com 1,1 s entre eles
                 for _ in 0..<(Int(f.dropFirst(4)) ?? 1) { ouviuSom("finger_snapping", 0.55); try? await Task.sleep(for: .milliseconds(1100)) }
@@ -340,7 +350,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             }
             // Trabalho longo: você já está em outra coisa. O cartão mostra; a voz diz uma frase.
             if bem, t.hasSuffix("?") { duvida = ("tarefa \(i.titulo)", Date()); dizer("\(i.titulo): " + (t.split(whereSeparator: { ".!\n".contains($0) }).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? t)); return }
-            if ver, let c = i.chat { antesDaPergunta = ultimoFinal ? "" : parcial; convite = (c, Date().addingTimeInterval(25)) }
+            if ver, let c = i.chat { vouPerguntar(); convite = (c, Date().addingTimeInterval(25)) }
             dizer(bem ? "Pronto: \(i.titulo)." + (ver ? " Quer ver?" : "") : "Não consegui terminar: \(i.titulo).")
         }
     }
@@ -386,7 +396,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func escutar(_ v: Bool, som: Bool = true) {
         guard v else {
             if ligando { desistiu = true; return }; guard ouvindo else { return }
-            ouvindo = false; espera?.cancel(); geracao += 1; convite = nil; outros.parar(); somDoComputador.desligar(); if tarefa == nil { Camera.uma.desligar() }; sons?.parar(); sons = nil
+            ouvindo = false; vozAberta = false; julgando?.cancel(); espera?.cancel(); geracao += 1; convite = nil; outros.parar(); somDoComputador.desligar(); if tarefa == nil { Camera.uma.desligar() }; sons?.parar(); sons = nil
             let o = ouvido, antes = fechando; ouvido = Ouvido(); diario_.fecharAudio(); diario_.gravador.limpar(); fechando = Task { await antes?.value; await o.parar() }; menu(); diario.notice("escuta desligada")
             if som { tocar(false) }
             if tarefa == nil, resposta == nil, pendente == nil { visor.recolher(ouvindo: false); if som { mostrar("Parei de ouvir. O microfone está fechado", dura: 2.5) } }
@@ -442,6 +452,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     private func abrirMicrofone() async throws {
         let g = diario_.gravador; ouvido.aoSom = { g.receber($0) }; ouvido.aoTrocar = { [weak self] t in Task { @MainActor in self?.trocouMicrofone(t) } }
+        ouvido.aoVoz = { [weak self] n, f in Task { @MainActor in self?.voz(n, f) } }
         try await ouvido.ouvir(limpo: semEco) { [weak self] t in Task { @MainActor in self?.chegou(t) } }
     }
     /// O fone entrou ou saiu: a fala já se religou sozinha; aqui voltam os estalos e o sinal do som do Mac.
@@ -537,13 +548,15 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if !alheio, tarefa == nil, testeAte == nil, !Camera.uma.ligada, Politica.mostrando(s, reuniao: reuniao) { diario.notice("camera adiantada"); Camera.uma.adiantar(); fecharCamera() }
         if alheio, testeAte == nil, !(tarefa != nil && Politica.ordemDeParar(s)) { return }
         if resto == "", testeAte == nil {
-            guard tarefa == nil, resposta == nil, pendente == nil else { return }
+            guard resposta == nil, pendente == nil, soTexto || vozAberta || juizo.em < vozDesde else { return } // texto atrasado de um chamado já atendido
+            // Com som, quem confirma o chamado é a pausa: "o Paraquedas…" no meio da frase ainda pode virar "o Paraquedas ficou bom".
+            if soTexto { chamadoAte = Date().addingTimeInterval(12) } // vale já: quem diz "Nina, abre…" emenda o pedido antes de o aviso aparecer
             if ultimoFinal { enunciado += 1 }; ultimoFinal = t.final; parcial = s; ultimoSom = Date(); geracao += 1; let g = geracao; espera?.cancel()
-            espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 300 : 800)); guard !Task.isCancelled, g == geracao else { return }; chamadoAte = Date().addingTimeInterval(10); diario.notice("chamado pelo nome"); mostrar("Oi. Pode falar", dura: 10, fase: .ouvindo) }
+            espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 300 : 800)); guard !Task.isCancelled, g == geracao else { return }; atender() }
             return
         }
-        let chamado = resto != nil || chamadoAte.map { Date() < $0 } ?? false
-        guard s != parcial || resposta != nil || pendente != nil else { return }
+        let chamado = resto != nil || chamadoAgora
+        guard s != parcial || ultimoFinal || resposta != nil || pendente != nil else { return }
         // A versão final da mesma fala costuma mudar só a pontuação. Recomeçar aqui derrubava a decisão em curso e perdia o pedido.
         if !ultimoFinal, normal(s) == normal(parcial), testeAte == nil, resposta == nil, pendente == nil { parcial = s; ultimoFinal = t.final; ultimoSom = Date(); return }
         if ultimoFinal { enunciado += 1 }
@@ -554,18 +567,10 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if anel.fixo, ["limpa a tela", "limpa isso", "apaga as marcas", "tira as marcas", "pode tirar"].contains(normal(s)) { espera?.cancel(); anel.apagar(); return }
         if tarefa == nil, !fundo.itens.isEmpty, normal(s) == "para tudo" { espera?.cancel(); fundo.parar(); mostrar("Parei o que estava em segundo plano", fase: .pronto); return }
         if tarefa == nil, resposta == nil, gatilhos.temFrase(s), !Reuniao.emCurso() {
-            espera?.cancel(); espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 700)); if !Task.isCancelled, g == geracao { disparar("frase", s) } }; return
+            espera?.cancel(); espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 700)); if !Task.isCancelled, g == geracao { porFrase(s) } }; return
         }
         // "Quer ver?": sim abre; não, "depois" ou silêncio deixam quieto. Outra fala segue o caminho normal. Em reunião, só clicando.
-        if let c = convite, tarefa == nil, resposta == nil, pendente == nil, !Reuniao.emCurso() {
-            let r = Politica.soResposta(s, antes: antesDaPergunta), quer = Politica.querVer(r)
-            if Date() > c.ate { convite = nil } else if quer || Politica.recusa(r) || Politica.depois(r) {
-                espera?.cancel(); espera = Task {
-                    try? await Task.sleep(for: .milliseconds(t.final ? 250 : 700)); guard !Task.isCancelled, g == geracao else { return }
-                    convite = nil; diario.notice("quer ver=\(quer, privacy: .public)"); if quer, let x = projetos.tarefas.first(where: { $0.id == c.chat }) { verResultado(x) }
-                }; return
-            }
-        }
+        if respondeConvite(Politica.soResposta(s, antes: antesDaPergunta), { fazer in self.espera?.cancel(); self.espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 700)); if !Task.isCancelled, g == self.geracao { fazer() } } }) { return }
         espera?.cancel(); adiantar(s)
         // Ele perguntou: "sim", "pode fazer" e "não" respondem, sem clique. Em reunião, um "sim" pode ser para outra pessoa.
         let r = Politica.soResposta(s, antes: antesDaPergunta); if t.final { antesDaPergunta = "" }
@@ -574,9 +579,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             // Espera a fala assentar: "pode enviar" pode ser só o começo de outra frase.
             espera = Task {
                 try? await Task.sleep(for: .milliseconds(t.final ? 250 : 700)); guard !Task.isCancelled, g == geracao, resposta != nil || pendente != nil else { return }
-                if Politica.recusa(r) { if resposta != nil { responder(false) } else { pendente = nil; mostrar("Tudo bem", fase: .pronto) } }
-                else if !Reuniao.emCurso() || !semSinal && Date().timeIntervalSince(outros.ultimaFala ?? .distantPast) > 3 { diario.notice("confirmado por voz"); confirmar() }
-                else { mostrar(visor.e.titulo.replacingOccurrences(of: Self.semCerteza, with: "") + Self.semCerteza, pendente, falaPendente, dura: 12, fase: .pergunta, acao: "Fazer") }
+                aceitar(r)
             }
             return
         }
@@ -585,23 +588,118 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         let assentar = Date().addingTimeInterval((t.final ? 0.25 : 0.6) + (Politica.pendurada(s) ? 2 : 0))
         // Em ligação, só decide com a frase pronta e se ela tiver algum sinal de pedido: cada consulta custa 1,5 s de processador.
         if reuniao, !chamado, !Nome.citado(dita), !Politica.podeSerComigo(s), !esperandoResposta, ultimaAcao.map({ Date().timeIntervalSince($0) > 45 }) ?? true { historico.append((s, Date(), enunciado)); if historico.count > 10 { historico.removeFirst() }; return }
-        espera = Task { try? await Task.sleep(for: .milliseconds(reuniao ? (t.final ? 250 : 700) : 200)); if !Task.isCancelled, g == geracao { await decidir(s, g, assentar, talvez: de == .talvez, chamado: chamado, dita: dita) } }
+        espera = Task {
+            // Com som, quem decide é o fim da voz (`voz`). O texto só vale quando o som não serve: ensaio escrito, barulho sem fim, voz baixa demais ou a Santa falando junto.
+            if !soTexto { try? await Task.sleep(for: .milliseconds(1300)); while !Task.isCancelled, g == geracao, !textoManda { try? await Task.sleep(for: .milliseconds(150)); if somJaDecidiu { return } } }
+            else { try? await Task.sleep(for: .milliseconds(reuniao ? (t.final ? 250 : 700) : 200)) }
+            guard !Task.isCancelled, g == geracao, !somJaDecidiu else { return }
+            await decidir(s, enunciado, talvez: de == .talvez, chamado: chamado, dita: dita, pronta: { _ in
+                try? await Task.sleep(for: .seconds(max(0, assentar.timeIntervalSinceNow))); return !Task.isCancelled && g == self.geracao && self.ouvindo })
+        }
     }
-    private func decidir(_ fala: String, _ g: Int, _ assentar: Date, talvez: Bool = false, chamado: Bool = false, dita: String) async {
+
+    // MARK: o fim da frase, pelo som
+    private var vozAberta = false, vozDesde = Date.distantPast, vozAte = Date.distantPast, sinalEm = Date.distantPast, perguntadoEm = Date.distantPast
+    private var frase: (numero: Int, id: Int, inicio: Date) = (0, 0, .distantPast), juizo: (n: Int, chave: String, em: Date) = (0, "", .distantPast), julgando: Task<Void, Never>?, respondido = ("", Date.distantPast), porFraseEm = Date.distantPast
+    private var soTexto: Bool { roteiro != nil && !ensaioComSom }
+    private var ensaioComSom = false, atendi = Date.distantPast
+    /// O som não vai dizer quando a frase acabou.
+    private var textoManda: Bool {
+        if voz.falando || voz.calou > frase.inicio && Date().timeIntervalSince(voz.calou) < 6 { return true }
+        return vozAberta ? Date().timeIntervalSince(ultimoSom) > 1.8 && Date().timeIntervalSince(vozDesde) > 3 : Date().timeIntervalSince(sinalEm) > 3
+    }
+    /// A frase deste texto já foi lida e julgada pelo som. O macOS manda a versão final segundos depois, às vezes com outras palavras: sem isto, o pedido era feito duas vezes.
+    private var somJaDecidiu: Bool {
+        guard !soTexto, !vozAberta, !juizo.chave.isEmpty, juizo.em > vozDesde else { return false }
+        return ultimoSom.timeIntervalSince(vozAte) < 6 || Diario.mesma(parcial, juizo.chave)
+    }
+    private var chamadoAgora: Bool { chamadoAte.map { Date() < $0 } ?? false }
+    private func atender() {
+        chamadoAte = Date().addingTimeInterval(12); guard Date().timeIntervalSince(atendi) > 4 else { return }; atendi = Date(); diario.notice("chamado pelo nome")
+        mostrar(tarefa == nil ? "Oi. Pode falar" : "Oi. Continuo nisso, pode falar", dura: 10, fase: tarefa == nil ? .ouvindo : .agindo)
+    }
+    private func vouPerguntar() { antesDaPergunta = ultimoFinal ? "" : parcial; perguntadoEm = Date(); ouvido.virar() }
+    private func porFrase(_ s: String) { guard Date().timeIntervalSince(porFraseEm) > (!soTexto && !vozAberta && porFraseEm > vozDesde ? 8 : 3) else { return }; porFraseEm = Date(); disparar("frase", s) }
+    private func aceitar(_ r: String) {
+        respondido = (r, Date())
+        if Politica.recusa(r) { if resposta != nil { responder(false) } else { pendente = nil; mostrar("Tudo bem", fase: .pronto) } }
+        else if !Reuniao.emCurso() || !semSinal && Date().timeIntervalSince(outros.ultimaFala ?? .distantPast) > 3 { diario.notice("confirmado por voz"); confirmar() }
+        else { mostrar(visor.e.titulo.replacingOccurrences(of: Self.semCerteza, with: "") + Self.semCerteza, pendente, falaPendente, dura: 12, fase: .pergunta, acao: "Fazer") }
+    }
+    /// "Quer ver?": devolve true se a fala era a resposta. `quando` decide a hora de agir.
+    private func respondeConvite(_ r: String, _ quando: (@escaping @MainActor () -> Void) -> Void) -> Bool {
+        guard let c = convite, tarefa == nil, resposta == nil, pendente == nil, !Reuniao.emCurso() else { return false }
+        let quer = Politica.querVer(r); if Date() > c.ate { convite = nil; return false }
+        guard quer || Politica.recusa(r) || Politica.depois(r) else { return false }
+        quando { [self] in convite = nil; respondido = (r, Date()); diario.notice("quer ver=\(quer, privacy: .public)"); if quer, let x = projetos.tarefas.first(where: { $0.id == c.chat }) { verResultado(x) } }; return true
+    }
+    /// A voz começou, ou parou por um instante e a frase até aqui está pronta para ser lida inteira.
+    private func voz(_ n: Int, _ f: Frase?) {
+        guard ouvindo else { return }; sinalEm = Date()
+        guard let f else { vozAberta = true; vozDesde = Date(); return }
+        vozAberta = false; vozAte = f.fim; frase = (f.numero, f.id, f.inicio)
+        guard testeAte == nil, !Tocador.um.ativo, !voz.falando, voz.calou < f.inicio, appDaFrenteId != "com.apple.loginwindow" else { return } // tela bloqueada: ninguém comanda este Mac
+        Task {
+            guard let lida = try? await f.transcrever(), frase.id == f.id, ouvindo, !Politica.vazia(lida) else { return }
+            entendi(lida, f)
+        }
+    }
+    private var appDaFrenteId: String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }
+    private func entendi(_ dita: String, _ f: Frase) {
+        let resto = Nome.chamou(dita), s = resto.flatMap { $0.isEmpty ? nil : $0 } ?? dita, reuniao = Reuniao.emCurso()
+        let de = origem(s); if de == .mac || de == .talvez && resto == nil && !Politica.pareceOrdem(s) { return }
+        if roteiro != nil { print(String(format: "   [entendi %.2fs depois da voz] %@", Date().timeIntervalSince(f.fim), dita)) }
+        if tarefa != nil, Politica.ordemDeParar(s) { julgando?.cancel(); interromper(); return }
+        if Date().timeIntervalSince(respondido.1) < 4, normal(s).hasSuffix(respondido.0), normal(s).count < respondido.0.count + 12 { return } // a transcrição ao vivo já tinha respondido
+        let r = f.inicio > perguntadoEm.addingTimeInterval(-0.3) ? normal(s) : Politica.soResposta(s, antes: antesDaPergunta)
+        if resposta != nil || pendente != nil {
+            if r.isEmpty { return }; if Politica.confirma(r, pagamento: exigeFrase) || Politica.recusa(r) { espera?.cancel(); aceitar(r); return }
+        }
+        if respondeConvite(r, { fazer in self.espera?.cancel(); fazer() }) { return }
+        if tarefa == nil, resposta == nil, gatilhos.temFrase(s), !reuniao { espera?.cancel(); porFrase(s); return }
+        if resto == "" { if resposta == nil, pendente == nil { espera?.cancel(); atender() }; return }
+        let chamado = resto != nil || chamadoAgora
+        if reuniao, !chamado, !Nome.citado(dita), !Politica.podeSerComigo(s), !esperandoResposta, ultimaAcao.map({ Date().timeIntervalSince($0) > 45 }) ?? true { lembrar(s, -f.numero); juizo = (juizo.n, normal(s), Date()); return }
+        // A mesma frase de novo (um estalo na sala reabriu a voz): o que já está sendo pensado continua valendo.
+        let chave = normal(s); if chave == juizo.chave, Date().timeIntervalSince(juizo.em) < 12, frase.numero == ultimaJulgada { return }
+        ultimaJulgada = f.numero; espera?.cancel(); julgando?.cancel(); juizo = (juizo.n + 1, chave, Date()); let j = juizo.n
+        julgando = Task {
+            // Só pensa quando a frase não está pendurada em "para", "com", "e". Em fala longa espera um respiro maior: cada pausa seria uma consulta à toa.
+            let calma = Politica.pendurada(s) ? 1.4 : f.fim.timeIntervalSince(f.inicio) > 6 ? 0.9 : 0.5
+            while Date().timeIntervalSince(vozAte) < calma || calma > 0.5 && vozAberta { try? await Task.sleep(for: .milliseconds(60)); if Task.isCancelled { return } }
+            await decidir(s, -f.numero, talvez: de == .talvez, chamado: chamado, dita: dita) { d in await self.assentou(j, d) }
+        }
+    }
+    private var ultimaJulgada = 0
+    /// Age quando a voz ficou parada o bastante: pouco, se o pedido está inteiro; mais, se ele anunciou algo que ainda não disse.
+    private func assentou(_ j: Int, _ d: Decisao?) async -> Bool {
+        let falta = d?.completa == false ? 2.6 : 0.75
+        while !Task.isCancelled, j == juizo.n, ouvindo {
+            if !vozAberta, Date().timeIntervalSince(vozAte) >= falta { return true }
+            if vozAberta, Date().timeIntervalSince(vozDesde) > 4, Date().timeIntervalSince(ultimoSom) > 2.5 { return true } // barulho, sem nenhuma palavra nova
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        return false
+    }
+    private func lembrar(_ s: String, _ n: Int) {
+        if let u = historico.last, u.n == n || Date().timeIntervalSince(u.em) < 4 && normal(s).hasPrefix(normal(u.texto)) { historico.removeLast() }
+        historico.append((s, Date(), n)); if historico.count > 10 { historico.removeFirst() }
+    }
+
+    private func decidir(_ fala: String, _ n: Int, talvez: Bool = false, chamado: Bool = false, dita: String, pronta: @escaping @MainActor (Decisao?) async -> Bool) async {
         // Uma palavra só vale como resposta ao que ele perguntou ("Carla", "sim").
         let respondendo = esperandoResposta && !Reuniao.emCurso()
         if respondendo, Politica.recusa(fala) { duvida = nil; mostrar("Tudo bem", fase: .pronto); return }
-        guard fala.split(separator: " ").count > 1 || respondendo || chamado else { return }
+        guard fala.split(separator: " ").count > 1 || respondendo || chamado || Politica.umaPalavra(fala, logoDepois: ultimaAcao.map { Date().timeIntervalSince($0) < 60 } ?? false) else { return }
         // A versão mais nova da mesma fala substitui a anterior.
-        if let u = historico.last, u.n == enunciado || Date().timeIntervalSince(u.em) < 4 && normal(fala).hasPrefix(normal(u.texto)) { historico.removeLast() }
+        if let u = historico.last, u.n == n || Date().timeIntervalSince(u.em) < 4 && normal(fala).hasPrefix(normal(u.texto)) { historico.removeLast() }
         let agora = Date(), reuniao = Reuniao.emCurso()
-        func assentou() async -> Bool { try? await Task.sleep(for: .seconds(max(0, assentar.timeIntervalSinceNow))); return !Task.isCancelled && g == geracao && ouvindo }
         var h = historico.suffix(3).filter { agora.timeIntervalSince($0.em) < 90 }.map { Fala(quem: "dono", texto: $0.texto, ha_s: Int(agora.timeIntervalSince($0.em))) }
         // Fora de reunião, som saindo do Mac é música ou vídeo, não um colega.
         if reuniao, let o = outros.ultimaFala, agora.timeIntervalSince(o) < 30 { h.append(Fala(quem: "outro", texto: "(alguém falou; conteúdo oculto)", ha_s: Int(agora.timeIntervalSince(o)))) }
-        historico.append((fala, agora, enunciado)); if historico.count > 10 { historico.removeFirst() }
-        var c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: dita, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) }, ultimas_acoes: memoria.trocas(agora: agora), em_andamento: emCurso?.fala); if talvez { c.som_do_mac = true }; c.nome = Nome.atual; if chamado { c.chamado = true; chamadoAte = nil }
-        if !reuniao, let d = Maos.atalho(fala) { if await assentou() { diario.notice("atalho local"); comecar(d, fala, nil) }; return }
+        historico.append((fala, agora, n)); if historico.count > 10 { historico.removeFirst() }
+        var c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: dita, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) }, ultimas_acoes: memoria.trocas(agora: agora), em_andamento: emCurso?.fala); if talvez { c.som_do_mac = true }; c.nome = Nome.atual; if chamado { c.chamado = true }; if !reuniao, Reuniao.ditando() { c.ditando = true }
+        if !reuniao, c.ditando == nil || chamado, let d = Maos.atalho(fala) { if await pronta(nil) { diario.notice("atalho local"); diario_.julgou(dita, "Fiz na hora"); comecar(d, fala, nil, n) }; return }
         // A foto fica no Mac; só vai ao Claude se o pedido for mesmo para o Piloto.
         let pid = pidTeste ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         // Em ligação ela só é tirada depois, se for pedido: ler a janela da chamada a cada frase deixa a chamada lenta.
@@ -610,7 +708,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if gravarTudo, let foto, agora.timeIntervalSince(ultimaVista) > 10 { ultimaVista = agora; Task { if let t = await foto.value { Testemunho.aoVer(.tela, t.jpeg, t.app, t.titulo) } } }
         var lida = try? await cerebro.decidir(c)
         if lida == nil, !Task.isCancelled { diario.error("decisao falhou; tentando de novo"); lida = try? await cerebro.decidir(c) }
-        guard let d = lida, await assentou() else { if lida == nil, !Task.isCancelled { diario.error("decisao perdida"); if !reuniao, Politica.pareceOrdem(fala) { mostrar("Ouvi, mas não consegui pensar a tempo. Peça de novo", dura: 6, fase: .erro) }; await conferirClaude() }; foto?.cancel(); return }
+        guard let d = lida, await pronta(d) else { if lida == nil, !Task.isCancelled { diario.error("decisao perdida"); diario_.julgou(dita, "O Claude não respondeu a tempo"); if !reuniao, chamado || Politica.pareceOrdem(fala) { mostrar("Ouvi, mas não consegui pensar a tempo. Peça de novo", dura: 6, fase: .erro) }; await conferirClaude() }; foto?.cancel(); return }
         if origem(fala) == .mac { diario.notice("era o som do Mac"); return } // o texto do Mac pode chegar um instante depois do microfone
         diario.notice("decisao confianca=\(d.confianca, privacy: .public) acao=\(d.acao, privacy: .public) simples=\(d.simples == true, privacy: .public) segundos=\(Date().timeIntervalSince(agora), privacy: .public) junta=\(d.junta ?? 0, privacy: .public) reuniao=\(reuniao, privacy: .public)")
         var v = Politica.julgar(d); if semSinal, reuniao, v == .agir { v = .sugerir }
@@ -621,11 +719,15 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         // "A do cliente" numa reunião pode ser para outra pessoa; não completa sozinha um pedido de apagar ou enviar.
         if reuniao, v == .agir, esperandoResposta, Politica.arriscada(duvida!.dito + " " + fala) { v = .sugerir }
         let fala = reuniao ? fala : inteira(fala, d.junta ?? 0)
+        diario_.julgou(dita, v == .agir ? "Era comigo (\(d.confianca)%)" : v == .sugerir ? "Fiquei na dúvida (\(d.confianca)%) e perguntei" : "Achei que não era comigo (\(d.confianca)%)")
         switch v {
-        case .ignorar: return
-        case .agir: comecar(d, fala, foto)
+        case .ignorar:
+            // Chamado pelo nome, nunca fica calado: diz que ouviu e continua esperando o pedido.
+            guard chamado, !reuniao, tarefa == nil, resposta == nil else { return }
+            chamadoAte = Date().addingTimeInterval(10); mostrar("Ouvi meu nome, mas não entendi o pedido. Pode repetir?", dura: 6, fase: .ouvindo)
+        case .agir: comecar(d, fala, foto, n)
         case .sugerir where resposta != nil: return
-        case .sugerir: antesDaPergunta = ultimoFinal ? "" : parcial; mostrar("É comigo? \(resumo(d))" + " Diga “sim” ou “não”", d, fala, dura: 10)
+        case .sugerir: vouPerguntar(); mostrar("É comigo? \(resumo(d))" + " Diga “sim” ou “não”", d, fala, dura: 10)
         }
     }
     /// O pedido que a pausa partiu, com as palavras do dono. O que já foi concluído fica de fora, para não fazer duas vezes.
@@ -637,17 +739,22 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var calar: Task<Void, Never>?, ultimaVista = Date.distantPast
     private func resumo(_ d: Decisao) -> String { [d.acao.replacingOccurrences(of: "_", with: " "), d.alvo, d.texto].filter { !$0.isEmpty }.joined(separator: " · ") }
     /// Um pedido novo dirigido ao Piloto substitui o que estiver em andamento.
-    private func comecar(_ d: Decisao, _ fala: String, _ foto: Task<Tela?, Never>?) {
+    private func comecar(_ d: Decisao, _ fala: String, _ foto: Task<Tela?, Never>?, _ numero: Int? = nil) {
+        let n = numero ?? enunciado; chamadoAte = nil
+        if roteiro != nil, ProcessInfo.processInfo.environment["PILOTO_SECO"] != nil { // só mostra o que faria
+            print(String(format: "   [faria %.2fs depois da voz] %@ | %@ %@ | difícil=%d", Date().timeIntervalSince(vozAte), fala, d.acao, d.alvo, d.dificil == true ? 1 : 0)); ultimaAcao = Date(); return }
         tarefa?.cancel(); convite = nil; responder(false); anel.apagar(); voz.calar(); if !Camera.uma.ligada { visor.e.foto = nil }; diario_.comigo(fala); agente.ajustar(promptAgente(), modeloAgente())
         var jaFeito: [String] = []
-        if let e = emCurso { if e.n == enunciado || normal(fala).contains(normal(e.fala)) { jaFeito = e.passos; emCurso = nil } else { largar("Trocado por outro pedido antes de terminar") } } // ditado que continuou é o mesmo pedido
+        if let e = emCurso { if e.n == n || normal(fala).contains(normal(e.fala)) { jaFeito = e.passos; emCurso = nil } else { largar("Trocado por outro pedido antes de terminar") } } // ditado que continuou é o mesmo pedido
         // Quem autoriza é a fala de agora. A exceção é a resposta a uma dúvida, que completa o pedido original.
         // O mesmo vale para uma correção dita logo em seguida ("não, a da Carla").
         var dito = fala
         if esperandoResposta, Politica.completa(fala) { dito = "\(duvida!.dito). \(fala)" } else if let u = ultimoDito, Date().timeIntervalSince(u.em) < 45, Politica.corrige(fala) { dito = "\(u.dito). \(fala)" }
         ultimoDito = (dito, Date())
         let adiantou = adiantado.flatMap { Date().timeIntervalSince($0.em) < 20 ? $0 : nil }; adiantado = nil
-        duvida = nil; let contexto = memoria.contexto(dito) + gatilhos.resumo + projetos.resumo + projetos.resumoTarefas + fundo.resumo + (adiantou.map { "\n" + $0.nota } ?? "") + (jaFeito.isEmpty ? "" : "\nEle completou este mesmo pedido depois de uma pausa. Isto você já fez, não repita: " + jaFeito.suffix(12).joined(separator: "; ")); emCurso = (fala, jaFeito, Date(), enunciado)
+        duvida = nil; let contexto = memoria.contexto(dito) + gatilhos.resumo + projetos.resumo + projetos.resumoTarefas + fundo.resumo + (adiantou.map { "\n" + $0.nota } ?? "") + (jaFeito.isEmpty ? "" : "\nEle completou este mesmo pedido depois de uma pausa. Isto você já fez, não repita: " + jaFeito.suffix(12).joined(separator: "; ")); emCurso = (fala, jaFeito, Date(), n)
+        // Ele reclamou do resultado, ou o pedido é difícil: nem tenta com o modelo rápido.
+        let dificil = d.dificil == true || Politica.reclamou(fala)
         tarefa = Task {
             let t0 = Date(); var fim = "", bem = true, falada = false
             visor.e.ouvi = fala; mostrar("Entendi", fase: .agindo)
@@ -663,7 +770,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
                         for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.bundleURL?.standardizedFileURL != u.standardizedFileURL { try await Task.sleep(for: .milliseconds(50)) }
                         try await Task.sleep(for: .milliseconds(300))
                     }
-                    let r = try await agente.cumprir("\(fala)\n\n\(contexto)\n", dito: dito, pidFixo: pidTeste, telaPronta: tela, aviso: { self.marcar(); self.emCurso?.passos.append($0); self.mostrar($0 + "…", fase: .agindo) }, antesDeEnviar: { await self.silencio(desde: t0) }, confirmar: perguntar)
+                    let r = try await agente.cumprir("\(fala)\n\n\(contexto)\n", dito: dito, pidFixo: pidTeste, telaPronta: tela, aviso: { self.marcar(); self.emCurso?.passos.append($0); self.mostrar($0 + "…", fase: .agindo) }, antesDeEnviar: { await self.silencio(desde: t0) }, dificil: dificil, confirmar: perguntar)
                     fim = r.texto; bem = r.feito; falada = Politica.pergunta(fala) || r.feito && r.primeiraAcao == nil
                     diario.notice("tarefa feito=\(r.feito, privacy: .public) fundo=\(r.fundo, privacy: .public) turnos=\(r.turnos, privacy: .public) primeira=\(r.primeiraAcao ?? -1, privacy: .public) total=\(r.total, privacy: .public)")
                 }
@@ -673,14 +780,14 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             diario.notice("fim em \(Date().timeIntervalSince(t0), privacy: .public)s")
             guardar(Registro(pedido: fala, resultado: fim, feito: bem, app: appDaFrente, passos: emCurso?.passos ?? [], inicio: emCurso?.inicio ?? t0)); emCurso = nil
             let perguntou = fim.hasSuffix("?"); if perguntou { duvida = (dito, Date()) }
-            ultimaAcao = Date(); tarefa = nil; Camera.uma.desligar(); mostrar(fim, dura: max(perguntou ? 12 : visor.e.foto != nil ? 10 : 4, Double(fim.count) / (falada ? 11 : 13) + (falada ? 2 : 0)), fase: perguntou ? .pergunta : bem ? .pronto : .erro); Task { await projetos.atualizar() }
+            ultimaAcao = Date(); tarefa = nil; ouvido.virar(); if perguntou { perguntadoEm = Date() }; Camera.uma.desligar(); mostrar(fim, dura: max(perguntou ? 12 : visor.e.foto != nil ? 10 : 4, Double(fim.count) / (falada ? 11 : 13) + (falada ? 2 : 0)), fase: perguntou ? .pergunta : bem ? .pronto : .erro); Task { await projetos.atualizar() }
             if !bem || perguntou { gatilhos.esvaziar() } // deu errado: não repete o erro
             if let g = gatilhos.proximo() { iniciar(g) } else if falada { dizer(fim) }
         }
     }
     private func perguntar(_ c: Confirmacao) async -> Bool {
         return await withCheckedContinuation { k in
-            responder(false); diario.notice("perguntou envio=\(c.envio, privacy: .public)"); resposta = k; exigeFrase = c.pagamento; antesDaPergunta = ultimoFinal ? "" : parcial; let g = UUID(); pergunta = g
+            responder(false); diario.notice("perguntou envio=\(c.envio, privacy: .public)"); resposta = k; exigeFrase = c.pagamento; vouPerguntar(); let g = UUID(); pergunta = g
             mostrar(c.texto + (c.pagamento ? " Diga “pode fazer” ou “não”" : " Diga “sim” ou “não”"), dura: 20, fase: .pergunta, acao: "Fazer")
             Task { try? await Task.sleep(for: .seconds(20)); if pergunta == g { responder(false) } }
         }
@@ -689,7 +796,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var ultimoSom = Date.distantPast
     private func silencio(desde t0: Date) async {
         let limite = Date().addingTimeInterval(8)
-        while !Task.isCancelled, ultimoSom > t0, Date().timeIntervalSince(ultimoSom) < 2.5, Date() < limite { try? await Task.sleep(for: .milliseconds(100)) }
+        while !Task.isCancelled, vozAberta && vozDesde > t0 || ultimoSom > t0, Date().timeIntervalSince(ultimoSom) < 2.5, Date() < limite { try? await Task.sleep(for: .milliseconds(100)) }
     }
     private var pergunta: UUID?
     @objc private func confirmar() {

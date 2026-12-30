@@ -11,6 +11,8 @@ public struct Contexto: Encodable, Sendable {
     public var som_do_mac: Bool?
     /// Como ele se chama, e se o dono o chamou pelo nome nesta fala.
     public var nome: String?, chamado: Bool?
+    /// O dono está ditando para outro app agora (Claude, Wispr Flow).
+    public var ditando: Bool?
     public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]? = nil, em_andamento: String? = nil) {
         self.reuniao = reuniao; self.app = app; self.historico = historico; self.fala = fala; self.desde_acao_s = desde_acao_s; self.ultimas_acoes = ultimas_acoes; self.em_andamento = em_andamento
     }
@@ -20,6 +22,8 @@ public struct Decisao: Codable, Sendable, Equatable {
     public var confianca: Int, acao: String, alvo: String, texto: String, simples: Bool?
     /// Quantas falas anteriores do dono são começo deste mesmo pedido, partido por pausas.
     public var junta: Int?
+    /// `completa` = false: a fala anuncia algo que ainda vem ("envie pro Bruno o seguinte texto"). `dificil`: pede o Opus desde o começo.
+    public var completa: Bool?, dificil: Bool?
     public init(confianca: Int, acao: String, alvo: String = "", texto: String = "", simples: Bool? = nil) {
         self.simples = simples; self.confianca = confianca; self.acao = acao; self.alvo = alvo; self.texto = texto
     }
@@ -153,6 +157,22 @@ public enum Politica {
         let certas = ["que eu to te mostrando", "que eu estou te mostrando", "que estou te mostrando", "que to te mostrando", "que eu to mostrando", "que eu estou mostrando", "que eu tenho na mao", "aqui na minha mao", "na minha mao", "pela camera", "na camera", "abre a camera e"]
         if certas.contains(where: { t.contains(" \($0) ") }) { return true }; if reuniao { return false }
         return ["olha isso", "olhe isso", "olha esse", "olha essa", "ve isso", "veja isso", "o que e isso", "o que que e isso", "que que e isso", "o que esta na sua frente", "o que ta na sua frente", "o que voce esta vendo", "o que voce ta vendo", "le esse papel", "leia esse papel", "como eu estou", "como eu to"].contains { t.contains(" \($0) ") }
+    }
+    /// Uma palavra só quase nunca é pedido. Estas são: ordem de vídeo ou janela, ou a continuação do que ele acabou de fazer ("leia", "mande").
+    public static func umaPalavra(_ s: String, logoDepois: Bool) -> Bool {
+        let p = normal(s); guard !p.isEmpty, !p.contains(" "), !ordemDeParar(s), !recusa(s) else { return false }
+        return ["maximize", "maximiza", "minimize", "minimiza", "pause", "pausa", "pausar", "silencia", "silencie", "play"].contains(p) || logoDepois && p.count > 3 && (verbo(p) || ["continua", "continue", "envie", "leia"].contains(p))
+    }
+    /// Só há ruído ou pontuação na transcrição.
+    public static func vazia(_ s: String) -> Bool { normal(s).isEmpty }
+    /// O dono está insistindo ou reclamando do resultado anterior.
+    public static func reclamou(_ s: String) -> Bool {
+        let t = " " + normal(s) + " "; return ["nao funcionou", "nao deu certo", "nao funciona", "ainda esta", "ainda ta", "continua errado", "continua dando", "ta errado", "esta errado", "de novo o erro", "nao era isso", "nao ficou bom", "ficou ruim", "ficou errado", "deu erro", "dando erro", "ta bugado", "esta bugado", "nao resolveu"].contains { t.contains(" \($0) ") }
+    }
+    /// Pedido de projeto que é só um retoque. Todo o resto vai ao Opus.
+    public static func retoque(_ s: String) -> Bool {
+        let p = normal(s).split(separator: " ").map(String.init); guard p.count <= 22, !reclamou(s) else { return false }
+        return !p.contains { x in ["fisic", "banco", "login", "integr", "api", "refator", "arquitet", "erro", "bug", "jogo", "animac", "analis", "autentic", "pagamento", "test", "desempenho", "perform", "refaz", "refac", "relatorio", "sistema"].contains { x.hasPrefix($0) } }
     }
     public static func arriscada(_ fala: String) -> Bool { textoPerigoso(fala) }
     public static func falaDePagamento(_ s: String) -> Bool { normal(s).split(separator: " ").contains { p in dePagamento.contains { p.hasPrefix($0) } } }

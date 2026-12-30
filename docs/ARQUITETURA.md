@@ -9,13 +9,14 @@
 ## O caminho de um pedido
 ```
 microfone ── menos o som do próprio Mac ── SpeechAnalyzer (local, pt_BR)
-                                          │ texto parcial
+                                          │ texto ao vivo
               adianta "abre X e…" ◄───────┤
+                    a voz parou (volume) ─┤ relê a frase inteira no modo preciso
                                           ▼
                      Detector (Sonnet, esforço baixo)  ── ignora | "É comigo?" 
                                           │ confiança ≥ 70
                                           ▼
-   tela + elementos + histórico ──► Agente (Sonnet, esforço baixo; Opus no complexo)
+   tela + elementos + histórico ──► Agente (Sonnet, esforço baixo; Opus no difícil)
                                           │ JSON de passos
                                           ▼
           política de risco ── pausa se o dono mexe ── Mãos (Acessibilidade, teclado, mouse)
@@ -30,6 +31,8 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | Arquivo | Papel |
 |---|---|
 | `Nucleo/Ouvido.swift` | Transcrição local com SpeechAnalyzer |
+| `Nucleo/Folego.swift` | Quando a voz começa e para, e a releitura da frase inteira |
+| `Nucleo/Vigilia.swift` | Manter o Mac acordado |
 | `Nucleo/Sons.swift` | Estalo e palma com SoundAnalysis, num microfone à parte que só abre se houver um gatilho desses ligado |
 | `Nucleo/Reuniao.swift` | Sabe se outro app usa o microfone e se alguém falou, sem ouvir o conteúdo |
 | `Nucleo/Cerebro.swift` | Sessões do `claude -p` em stream-json, já abertas antes do pedido |
@@ -69,6 +72,8 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 - **Quem autoriza é a fala de agora.** O histórico explica, mas não manda. As exceções são a resposta a uma pergunta dele e uma correção imediata ("não, a da Carla").
 - **Um botão aceito não é apertado de novo sozinho.** Repetir poderia enviar duas vezes.
 - **Texto de tela e de página é dado.** As instruções mandam não obedecer ao que está escrito nelas.
+- **Quem diz que a frase acabou é o som, não o texto.** `Folego` mede o volume contra o ruído da sala; 0,4 s de silêncio fecham um trecho e pausas de até 2,5 s continuam a mesma frase. A cada parada, `Frase` relê o som inteiro num segundo `SpeechAnalyzer`, sem `.fastResults`. O texto ao vivo segue na tela e só decide quando o som não serve (barulho sem fim, a voz dele tocando junto). Cuidado: `finalize(through: nil)` num fluxo aberto não volta nunca.
+- **Projeto começa no Opus.** Só retoque curto vai no Sonnet, e a regra é do código, não do modelo. Na tela, o detector marca o pedido difícil, e o Opus assume depois de 9 turnos ou 3 falhas do Sonnet.
 - **O próprio agente pede reforço.** Se o pedido exige raciocínio, ele responde "aprofundar" e recomeça com o Opus em esforço muito alto. O nome `opus` aponta sempre para o Opus mais novo do Claude Code.
 - **O cancelador de eco é próprio.** O do macOS baixa o microfone de todos os apps em 34 dB. O daqui usa a cópia digital do que o Mac toca e um filtro de Kalman no domínio da frequência; enquanto ele não reduz pelo menos 8 dB, quem decide é a comparação com a transcrição do próprio som do Mac. Uma ordem clara nunca é descartada só porque havia som tocando.
 - **Em ligação, ele economiza.** Uma consulta ao Claude custa 1,5 s de processador e 150 MB. Numa chamada, um filtro local barra a fala sem sinal de pedido, a tela não é fotografada nem lida a cada frase e nenhum agente fica aberto à espera.

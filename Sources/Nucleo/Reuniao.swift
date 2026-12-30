@@ -12,7 +12,7 @@ public enum Reuniao {
     /// Há reunião quando outro processo está usando o microfone. Não lê o áudio de ninguém.
     public static func emCurso() -> Bool {
         let t = Date(); if let (v, em) = trava.withLock({ ultimo }), t.timeIntervalSince(em) < 1 { return v } // perguntado a cada pedaço de fala
-        let v = algum(kAudioProcessPropertyIsRunningInput, fora: gravadores); trava.withLock { ultimo = (v, t) }; return v
+        let v = algum(kAudioProcessPropertyIsRunningInput, fora: gravadores.union(ditadores)); trava.withLock { ultimo = (v, t) }; return v
     }
     private static let trava = NSLock()
     nonisolated(unsafe) private static var ultimo: (Bool, Date)?
@@ -22,6 +22,10 @@ public enum Reuniao {
     public static func outroGravando() -> Bool { algum(kAudioProcessPropertyIsRunningInput) }
     /// Gravar a tela ou a voz não é reunião: não há outra pessoa na conversa.
     static let gravadores: Set<String> = ["com.obsproject.obs-studio", "com.apple.QuickTimePlayerX", "com.apple.VoiceMemos", "com.apple.screencaptureui"]
+    /// Apps em que se dita: o microfone aberto ali é o dono sozinho, não uma ligação. Tratar como reunião deixava tudo mais lento e medroso.
+    static let ditadores: Set<String> = ["com.anthropic.claudefordesktop", "com.openai.chat", "com.openai.codex", "com.electron.wispr-flow", "com.superduper.superwhisper", "com.apple.DictationIM", "com.apple.inputmethod.DictationIM"]
+    /// O dono está ditando para outro app agora.
+    public static func ditando() -> Bool { algum(kAudioProcessPropertyIsRunningInput, so: ditadores) }
     /// De fone, o microfone não ouve o que sai do Mac: não há eco a tirar.
     public static func deFone() -> Bool {
         let sis = AudioObjectID(kAudioObjectSystemObject); guard let s = ler(sis, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)), s != 0 else { return false }
@@ -33,7 +37,7 @@ public enum Reuniao {
     public static func macTocando() -> Bool { algum(kAudioProcessPropertyIsRunningOutput) }
     /// Outro Piloto com o microfone aberto não é reunião.
     private static func nosso(_ p: pid_t) -> Bool { p == getpid() || NSRunningApplication(processIdentifier: p)?.bundleIdentifier == "local.piloto.macos" }
-    private static func algum(_ sel: AudioObjectPropertySelector, fora: Set<String> = []) -> Bool {
+    private static func algum(_ sel: AudioObjectPropertySelector, fora: Set<String> = [], so: Set<String> = []) -> Bool {
         var e = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         let sis = AudioObjectID(kAudioObjectSystemObject); var n: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(sis, &e, 0, nil, &n) == noErr else { return false }
@@ -41,7 +45,11 @@ public enum Reuniao {
         guard AudioObjectGetPropertyData(sis, &e, 0, nil, &n, &ids) == noErr else { return false }
         return ids.contains {
             guard ler($0, sel, UInt32(0)) == 1, let p = ler($0, kAudioProcessPropertyPID, pid_t(0)), !nosso(p) else { return false }
-            return fora.isEmpty || !fora.contains(NSRunningApplication(processIdentifier: p)?.bundleIdentifier ?? "")
+            if fora.isEmpty, so.isEmpty { return true }
+            // O microfone de um app Electron fica num processo auxiliar: "com.empresa.app.helper".
+            let id = NSRunningApplication(processIdentifier: p)?.bundleIdentifier ?? ler($0, kAudioProcessPropertyBundleID, "" as CFString).map { $0 as String } ?? ""
+            func na(_ l: Set<String>) -> Bool { l.contains { id == $0 || id.hasPrefix($0 + ".") } }
+            return so.isEmpty ? !na(fora) : na(so)
         }
     }
 }

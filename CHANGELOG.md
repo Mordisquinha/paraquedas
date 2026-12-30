@@ -4,6 +4,17 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.31
+- **Ele espera você terminar a frase.** Antes, decidia quando o texto parava de crescer, e o texto do macOS chega em blocos de cerca de 1 s: julgava frases pela metade. Agora mede o volume da voz, junta pausas de até 2,5 s e relê a frase inteira num modo mais preciso.
+- **Chamou pelo nome, sempre reage.** Dizer o nome e emendar o pedido não perde mais o chamado. Se não entender, ele diz isso em vez de ficar calado.
+- **"Sim" não é mais engolido** quando você já tinha dito "sim" na pergunta anterior, e repetir a mesma frase vale como novo pedido.
+- **Projetos vão no Opus.** Na 0.29 eles passaram a usar o Sonnet por padrão, o que piorou o resultado: foi um erro. Só retoques, como trocar cor ou texto, vão no modelo rápido. Quem começou no Opus continua nele.
+- **O Opus assume sozinho** quando o pedido é difícil, quando você reclama do resultado ou quando o modelo rápido demora ou falha repetidas vezes.
+- "Leia" e "mande", ditos logo depois de uma ação, continuam essa ação.
+- **Mantém o Mac acordado**, como o `caffeinate`: "não deixa o Mac dormir por 2 horas".
+- Ditar para o Claude ou para o Wispr Flow não conta mais como reunião. Com a tela bloqueada, ele não atende ninguém.
+- O Histórico mostra, em cada fala, o que ele entendeu e por que agiu ou não.
+
 ## 0.30
 - **Dê um nome a ele.** Escolha em Ajustes, ou diga "seu nome agora é Nina". "Nina, abre a planilha" é sempre com ele, também em reunião. Dizer só "Nina" faz ele esperar o pedido. Sem o nome, tudo continua funcionando.
 - Citar o nome não é chamar: "falei com a Nina ontem" ele ignora.

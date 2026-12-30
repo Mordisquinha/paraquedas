@@ -29,7 +29,12 @@ public enum Nome {
         // Começo da fala, ou de uma frase nova no meio dela.
         var inicios = [0]; for i in ps.indices.dropLast() where ".?!".contains(ps[i].last!) { inicios.append(i + 1) }
         for a in inicios { var i = a; while i < ps.count, i - a <= 4 {
-            if let k = trecho(ns, i, nome) { return resto(ps[(i + k)...]) }
+            if let k = trecho(ns, i, nome) {
+                let r = resto(ps[(i + k)...])
+                // "Ô Nina, abre…" chama; "o Paraquedas ficou bom" fala dele.
+                if i > a, ns[i - 1] == "o", !r.isEmpty, !Politica.pareceOrdem(r) { break }
+                return r
+            }
             guard abre.contains(ns[i]) || ns[i].isEmpty else { break }; i += 1 } }
         var fim = ps.count; if ns.suffix(2) == ["por", "favor"] { fim -= 2 }
         for i in stride(from: fim - 1, through: max(1, fim - 5), by: -1) where trecho(ns, i, nome).map({ i + $0 == fim }) == true && !liga.contains(ns[i - 1]) { return resto(ps[..<i]) }

@@ -43,11 +43,13 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     public func encerrar() { pronta?.matar(); pronta = nil }
 
     /// `dito` é só a fala do dono, sem o contexto anterior: é ela que autoriza. `pidFixo` prende o agente a um app; sem ele, segue a janela em foco.
-    public func cumprir(_ pedido: String, dito: String? = nil, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 40, aviso: (String) -> Void = { _ in }, antesDeEnviar: () async -> Void = {},
+    public func cumprir(_ pedido: String, dito: String? = nil, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 40, aviso: (String) -> Void = { _ in }, antesDeEnviar: () async -> Void = {}, dificil: Bool = false,
                         confirmar: (Confirmacao) async -> Bool) async throws -> Resultado {
-        let t0 = Date(); esquentar()
-        guard var s = pronta else { throw Cerebro.Erro.semClaude }
-        pronta = nil; defer { s.matar(); aquecer(); aoVivo.desligar(); if !Task.isCancelled { Camera.uma.desligar() } }
+        let t0 = Date(); if !dificil { esquentar() }
+        // Pedido difícil já começa no Opus; o modelo rápido que estava aberto fica para o próximo.
+        guard var s = dificil ? try Sessao(prompt: prompt, modelo: .forte) : pronta else { throw Cerebro.Erro.semClaude }
+        if !dificil { pronta = nil }; var noOpus = dificil, falhas = 0
+        defer { s.matar(); aquecer(); aoVivo.desligar(); if !Task.isCancelled { Camera.uma.desligar() } }
         var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = [], extras: [(String, Data)] = [], fundo_ = false, reabrir = false, feitos: [String] = [], repetidos = 0, planoAnterior = ""
         for turno in 1...maxTurnos {
             try Task.checkCancellation()
@@ -68,11 +70,13 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
             let abre = turno == 1 || reabrir; if reabrir, !feitos.isEmpty { nota = " (o que já foi feito antes) " + feitos.suffix(20).joined(separator: " ") }; reabrir = false
             bloco.append(["type": "text", "text": (abre ? "Pedido do dono: \(pedido)\n" : "") + (nota.isEmpty ? "" : "Resultado dos passos:\(nota)\n")
                 + (tela.map { "App: \($0.app) | Janela: \($0.titulo)\nElementos (id papel \"nome\" (x,y)):\n\($0.lista)" } ?? "") + (abre ? Alcance.resumo(pid) : "")])
-            let r = try await s.trocar(bloco, limite: fundo_ ? 150 : 45)
+            let r = try await s.trocar(bloco, limite: fundo_ ? 150 : noOpus ? 75 : 45)
             try Task.checkCancellation()
             guard let a = r.firstIndex(of: "{"), let b = r.lastIndex(of: "}"), a < b,
                   let plano = try? JSONDecoder().decode(Plano.self, from: Data(r[a...b].utf8)), !plano.passos.isEmpty else { nota = " formato inválido; responda só com o JSON."; continue }
-            if !nota.isEmpty { feitos.append(nota) }; nota = ""
+            if !nota.isEmpty { feitos.append(nota); if nota.contains("falhou") || nota.contains("não achei") { falhas += 1 } }; nota = ""
+            // O modelo rápido está patinando: o Opus assume de onde ele parou, sem ninguém pedir.
+            if !noOpus, turno >= Self.paciencia || falhas >= 3 { aviso("Passando para o Opus"); let n = try Sessao(prompt: prompt, modelo: .forte); s.matar(); s = n; noOpus = true; reabrir = true; repetidos = 0; planoAnterior = ""; continue }
             // Tarefa longa pode ir longe, mas não em círculos.
             let assinatura = String(r[a...b]); repetidos = assinatura == planoAnterior ? repetidos + 1 : 0; planoAnterior = assinatura
             if repetidos >= 3 { return Resultado(feito: false, texto: "Parei: a tela não está respondendo ao que eu faço", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
@@ -81,7 +85,7 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                 // Ele mesmo percebe que o pedido exige mais e recomeça com o Opus pensando mais. Uma vez só.
                 if p.acao == "aprofundar" {
                     if fundo_ { nota += " você já está no modo aprofundado: faça o pedido."; break }
-                    aviso("Pensando mais a fundo"); let n = try Sessao(prompt: prompt, modelo: .maximo); s.matar(); s = n; fundo_ = true; reabrir = true; repetidos = 0; planoAnterior = ""; break
+                    aviso("Pensando mais a fundo"); let n = try Sessao(prompt: prompt, modelo: .maximo); s.matar(); s = n; fundo_ = true; noOpus = true; reabrir = true; repetidos = 0; planoAnterior = ""; break
                 }
                 if p.acao == "concluido" {
                     // Não aceita "pronto" no mesmo turno em que agiu: precisa ver o efeito.
@@ -108,12 +112,15 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                             guard let t = projetos.tarefas.first(where: { $0.numero == p.id }) else { nota += " \(n + 1): falhou, não existe tarefa com esse número."; break }
                             aoMostrarChat(t); return Resultado(feito: true, texto: t.estado == .andando && t.mostrado != true ? "\(t.nome) ainda está andando. O chat só abre no Claude quando terminar; até lá, veja no cartão ao lado" : "Abri o chat \(t.nome)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                         }
-                        let (t, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, numero: p.id, titulo: p.titulo, texto: p.texto ?? pedido, dito: dito ?? pedido, complexa: p.complexa == true) { avisa($0) }
+                        let (t, trabalho) = try projetos.preparar(p.alvo ?? "", .init(rawValue: p.operacao ?? "") ?? .fazer, numero: p.id, titulo: p.titulo, texto: p.texto ?? pedido, dito: dito ?? pedido, complexa: p.complexa) { avisa($0) }
                         // Pedido completado no meio do trabalho: o mesmo chat para, lê o complemento e segue.
                         if let i = fundo.itens.first(where: { $0.chat == t.id }) { fundo.parar(i.id) }
                         fundo.projeto(t.nome, chat: t.id) { a in avisa = a; return try await trabalho() }
-                        return Resultado(feito: true, texto: voltar ? "Voltei à tarefa \(t.nome). Acompanhe no cartão ao lado" : "Comecei \(t.nome). Acompanhe no cartão ao lado", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
+                        return Resultado(feito: true, texto: (voltar ? "Voltei à tarefa \(t.nome)" : "Comecei \(t.nome)") + (t.opus == true ? ", com o Opus" : "") + ". Acompanhe no cartão ao lado", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                     } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
+                }
+                if p.acao == "acordado" {
+                    let t = Vigilia.uma.manter(p.minutos ?? -1); return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                 }
                 if p.acao == "apontar" {
                     let ds = (p.marcas ?? []).prefix(8).compactMap { m in ponto(m.id, m.x, m.y, tela).map { Desenho(quadro: $0, texto: m.texto, forma: m.forma ?? "circulo") } }
@@ -172,6 +179,8 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
         return Resultado(feito: false, texto: "Parei: muitos passos sem chegar ao resultado", turnos: maxTurnos, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_)
     }
 
+    /// Quantos turnos o modelo rápido tem antes de o Opus assumir.
+    static let paciencia = ProcessInfo.processInfo.environment["PILOTO_PACIENCIA"].flatMap(Int.init) ?? 9
     private func anexar(_ fs: [Data], _ extras: inout [(String, Data)]) {
         for (i, f) in fs.enumerated() { Testemunho.aoVer(.camera, f, "", "Câmera"); extras.append(("Câmera ao vivo, imagem \(i + 1) de \(fs.count), em ordem (é o que o dono está mostrando, não é a tela):", f)) }
     }

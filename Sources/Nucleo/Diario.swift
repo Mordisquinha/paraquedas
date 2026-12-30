@@ -12,6 +12,8 @@ public struct Momento: Codable, Sendable, Identifiable, Equatable {
     public var doMac: Bool?
     /// Quem falou, quando não foi o dono: "Participante" ou o nome lido na chamada.
     public var quem: String?
+    /// A frase inteira, relida no modo preciso, e o que ele decidiu fazer com ela. Mostra por que um pedido não andou.
+    public var entendi: String?, porque: String?
     public init(em: Date, tipo: Tipo, texto: String, app: String, reuniao: Bool? = nil, arquivo: String? = nil, ponto: Double? = nil) {
         self.em = em; self.tipo = tipo; self.texto = texto; self.app = app; self.reuniao = reuniao; self.arquivo = arquivo; self.ponto = ponto
     }
@@ -73,6 +75,11 @@ public struct Momento: Codable, Sendable, Identifiable, Equatable {
     /// Esta fala, em curso ou recém-terminada, virou um pedido.
     public func comigo(_ fala: String) {
         if let a = meu.aberta, Self.mesma(a.texto, fala) { meu.aberta!.comigo = true; meu.aberta!.doMac = nil } else if var u = meu.ultima, Date().timeIntervalSince(u.em) < 20, Self.mesma(u.m.texto, fala) { u.m.comigo = true; u.m.doMac = nil; meu.ultima = u; guardar(u.m) }
+    }
+    /// O que ele entendeu da fala mais recente e o que resolveu.
+    public func julgou(_ frase: String, _ motivo: String) {
+        func por(_ m: inout Momento) { m.porque = motivo; m.entendi = normal(m.texto) == normal(frase) ? nil : frase }
+        if meu.aberta != nil { por(&meu.aberta!) } else if var u = meu.ultima, Date().timeIntervalSince(u.em) < 30 { por(&u.m); meu.ultima = u; guardar(u.m) }
     }
     /// Outra parte do Histórico mudou (um pedido novo): quem estiver olhando atualiza.
     public func mudou() { versao += 1 }

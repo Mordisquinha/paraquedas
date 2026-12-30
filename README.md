@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.30 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.31 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -33,6 +33,7 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | "Cria um site pra minha padaria" | Cria o projeto numa pasta nova, ao lado dos seus |
 | "Toda vez que eu estalar o dedo, manda um 👍 pra Ana no WhatsApp" | Cria um gatilho. Também vale palma, uma frase ou um horário |
 | "Compara os três contratos e me diz o mais arriscado" | Percebe que é complexo e passa para o Opus pensando mais |
+| "Não deixa o Mac dormir por 2 horas" | Mantém o Mac e a tela acordados, como o `caffeinate` |
 | "O que eu te pedi ontem?" | Consulta o histórico salvo no Mac |
 
 Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquanto ele responde: ele se cala e atende. Se você mexer no mouse, ele espera.
@@ -57,7 +58,7 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 ## Um Claude decide se é com ele; outro faz
 **Em palavras simples:** o Mac transforma a sua fala em texto. Um primeiro Claude lê e responde só uma coisa: era comigo? Se era, um segundo olha a janela, escolhe um passo de cada vez e confere o resultado antes de dizer que terminou.
 
-**Para quem programa:** Swift puro, sem dependências externas. `SpeechAnalyzer` transcreve no próprio Mac; `claude -p` em `stream-json` roda o detector (Sonnet, esforço baixo) e o agente (Sonnet, esforço baixo; Opus em esforço muito alto quando o pedido é complexo); Acessibilidade, teclado e mouse executam. Os trabalhos em projeto são sessões do Claude Code com `--session-id` próprio. Detalhes em [Arquitetura](docs/ARQUITETURA.md).
+**Para quem programa:** Swift puro, sem dependências externas. `SpeechAnalyzer` transcreve no próprio Mac; `claude -p` em `stream-json` roda o detector (Sonnet, esforço baixo) e o agente (Sonnet, esforço baixo; Opus quando o pedido é difícil ou não anda); projetos vão no Opus, salvo retoques; Acessibilidade, teclado e mouse executam. Os trabalhos em projeto são sessões do Claude Code com `--session-id` próprio. Detalhes em [Arquitetura](docs/ARQUITETURA.md).
 
 | O que foi medido, num MacBook M1 | Resultado |
 |---|---|

@@ -22,6 +22,11 @@ public final class Ouvido: @unchecked Sendable {
     private let trava = NSLock(); private var _medida = Medida()
     public var medida: Medida { trava.withLock { _medida } }
     public var aoSom: (@Sendable (AVAudioPCMBuffer) -> Void)?
+    /// A voz começou (`frase` nil) ou parou, com a frase para transcrever.
+    public var aoVoz: (@Sendable (_ numero: Int, _ frase: Frase?) -> Void)?
+    private let escuta = Escuta()
+    /// O que vier agora é outra frase, mesmo dito logo em seguida: um pedido terminou ou uma pergunta foi feita.
+    public func virar() { escuta.virar() }
     public init() {}
 
     static func transcritor() -> SpeechTranscriber {
@@ -44,15 +49,17 @@ public final class Ouvido: @unchecked Sendable {
 
     /// `limpo`: tira o som do próprio Mac com o cancelador daqui, sem mexer no volume dos outros apps.
     /// `semEco`: o recurso do macOS, que baixa o microfone de todos; só para comparar.
-    public func ouvir(semEco: Bool = false, limpo: Bool = true, _ aoOuvir: @escaping @Sendable (Trecho) -> Void) async throws {
+    /// `arquivo`: em vez do microfone, uma gravação em tempo real. Só para os ensaios.
+    public func ouvir(semEco: Bool = false, limpo: Bool = true, arquivo: URL? = nil, _ aoOuvir: @escaping @Sendable (Trecho) -> Void) async throws {
         if await !Self.idiomaPronto() { try await Self.baixarIdioma() }
         try await AssetInventory.reserve(locale: Locale(identifier: "pt_BR"))
         let t = Self.transcritor(), a = SpeechAnalyzer(modules: [t])
         guard let formato = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else { throw CocoaError(.featureUnsupported) }
         let (seq, cont) = AsyncStream<AnalyzerInput>.makeStream()
-        analisador = a; fluxo = cont
+        analisador = a; fluxo = cont; escuta.zerar()
         Task { do { for try await r in t.results { aoOuvir(Trecho(texto: String(r.text.characters), final: r.isFinal)) } } catch { NSLog("Transcrição parou: \(error)") } }
         try await a.start(inputSequence: seq)
+        if let arquivo { try await tocar(arquivo); return }
         try fila.sync {
         montar = { [self] motor in
         vez += 1; let minha = vez
@@ -82,15 +89,28 @@ public final class Ouvido: @unchecked Sendable {
                 let c = Limpeza.uma.passar((0..<Int(o.frameLength)).map { Float(i[0][$0]) / 32768 }, hora: quando.hostTime)
                 guard !c.isEmpty, let q = AVAudioPCMBuffer(pcmFormat: formato, frameCapacity: AVAudioFrameCount(c.count)) else { return }
                 q.frameLength = AVAudioFrameCount(c.count); for k in 0..<c.count { q.int16ChannelData![0][k] = Int16(max(-1, min(1, c[k])) * 32767) }
-                self.aoSom?(q); cont.yield(AnalyzerInput(buffer: q)); return
+                entregar(q); return
             }
-            if o.frameLength > 0 { self.aoSom?(o); cont.yield(AnalyzerInput(buffer: o)) }
+            if o.frameLength > 0 { entregar(o) }
         }
         }
         try abrir(); vistos = 0; mudos = 0; falhas = 0
         trocas = Aparelhos { [weak self] l in if l == .entrada { self?.conferirLogo() } }
         let v = DispatchSource.makeTimerSource(queue: fila); v.schedule(deadline: .now() + 1, repeating: 1); v.setEventHandler { [weak self] in self?.conferir() }; v.resume(); vigia = v
         }
+    }
+
+    /// Todo som do microfone passa por aqui: Histórico, fim de fala e transcrição ao vivo.
+    private func entregar(_ b: AVAudioPCMBuffer) {
+        aoSom?(b); fluxo?.yield(AnalyzerInput(buffer: b))
+        guard let i = b.int16ChannelData, b.format.sampleRate == Eco.taxa else { return }
+        switch escuta.passar(i[0], Int(b.frameLength)) { case .comecou(let n)?: aoVoz?(n, nil); case .parou(let f)?: aoVoz?(f.numero, f); case nil: break }
+    }
+    private func tocar(_ u: URL) async throws {
+        let f = try AVAudioFile(forReading: u, commonFormat: .pcmFormatInt16, interleaved: false), t0 = Date(); var n = 0.0
+        func esperar() async throws { n += 0.05; try await Task.sleep(for: .seconds(max(0, n - Date().timeIntervalSince(t0)))) }
+        while f.framePosition < f.length { let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 800)!; try f.read(into: b, frameCount: 800); if b.frameLength == 0 { break }; entregar(b); try await esperar() }
+        for _ in 0..<70 { let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 800)!; b.frameLength = 800; for k in 0..<800 { b.int16ChannelData![0][k] = Int16.random(in: -20...20) }; entregar(b); try await esperar() }
     }
 
     // Daqui para baixo, tudo na `fila`.

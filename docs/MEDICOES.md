@@ -168,3 +168,23 @@ Cinco religadas no app aberto, com a tecla apertada por programa: 0,19 a 0,21 s 
 
 ## Chat ao vivo
 O Controle Remoto entrou em 1,3 s nas duas tentativas medidas, e o chat apareceu na lista do Claude enquanto a tarefa trabalhava. Retomar a conversa devolveu o mesmo endereço. Com o programa que a iniciou encerrado no meio, a tarefa foi até o fim. Tarefas inteiras: 17 s com dois subagentes e chat ao vivo; 6 s com a chave desligada, num pedido menor.
+
+## Esperar a voz parar funciona melhor que esperar o texto parar
+O texto ao vivo do macOS chega em blocos de cerca de 0,96 s. Até a 0.30, 0,2 s sem texto novo já disparava uma decisão, no meio da frase. Medido em 0.31, com gravações tocadas em tempo real pelo app inteiro:
+| Etapa | Tempo depois do fim da voz |
+|---|---|
+| Frase inteira relida no modo preciso | 0,47 a 0,77 s, sendo 0,4 s de espera; a primeira leitura leva até 1 s |
+| Começa a agir, pedido comum | 0,8 a 2,2 s |
+
+- O modo preciso acertou palavras que o rápido errou, como "cafeinete" e o nome de um app.
+- Pausas de 0,7 a 2 s no meio do pedido não o partem mais. O ditado de uma gravação de 37 s chegou inteiro.
+- Cinco trechos de conversa real, 2 min 22 s: nenhuma ação e nenhuma pergunta.
+- Microfone a 4% do volume e sala com ruído forte: o pedido foi feito nos dois, com voz sintética.
+
+Decisor, uma rodada, com frases reais que tinham se perdido:
+| Versão | Fez | Perguntou antes | Agiu em conversa |
+|---|---|---|---|
+| 0.30 | 9/11 | 2 | 0/8 |
+| 0.31 | 10/11 | 1 | 0/8 |
+
+Com a frase inteira, até o decisor antigo acertava 9 de 11: a maior parte da perda parece vir da escuta, que entregava a frase cortada. Os casos anteriores continuam: 40/41 pedidos e 0/36 ações em conversa. Amostra pequena, de uma pessoa só.
