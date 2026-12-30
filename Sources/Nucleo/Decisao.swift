@@ -153,7 +153,7 @@ public enum Politica {
     }
     /// Está mostrando algo para a câmera. Vale já no meio da frase, para a câmera abrir enquanto a pessoa fala. Em ligação, só frases que não servem para um colega.
     public static func mostrando(_ s: String, reuniao: Bool = false) -> Bool {
-        let t = " " + normal(s) + " "; if ["na tela", "nessa tela", "nessa aba", "nesse site", "nessa pagina", "nesse arquivo", "nessa janela", "desse video", "esse email", "esse e mail"].contains(where: { t.contains(" \($0) ") }) { return false }
+        let t = " " + normal(s) + " "; if ["na tela", "nessa tela", "nessa aba", "nesse site", "nessa pagina", "nesse arquivo", "nessa janela", "desse video", "esse email", "esse e mail", "mostrei", "ontem", "anteontem", "voce viu"].contains(where: { t.contains(" \($0) ") }) { return false }
         let certas = ["que eu to te mostrando", "que eu estou te mostrando", "que estou te mostrando", "que to te mostrando", "que eu to mostrando", "que eu estou mostrando", "que eu tenho na mao", "aqui na minha mao", "na minha mao", "pela camera", "na camera", "abre a camera e"]
         if certas.contains(where: { t.contains(" \($0) ") }) { return true }; if reuniao { return false }
         return ["olha isso", "olhe isso", "olha esse", "olha essa", "ve isso", "veja isso", "o que e isso", "o que que e isso", "que que e isso", "o que esta na sua frente", "o que ta na sua frente", "o que voce esta vendo", "o que voce ta vendo", "le esse papel", "leia esse papel", "como eu estou", "como eu to"].contains { t.contains(" \($0) ") }

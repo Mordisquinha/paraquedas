@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.31 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.32 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -34,6 +34,7 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | "Toda vez que eu estalar o dedo, manda um 👍 pra Ana no WhatsApp" | Cria um gatilho. Também vale palma, uma frase ou um horário |
 | "Compara os três contratos e me diz o mais arriscado" | Percebe que é complexo e passa para o Opus pensando mais |
 | "Não deixa o Mac dormir por 2 horas" | Mantém o Mac e a tela acordados, como o `caffeinate` |
+| "Me mostra aquela foto que eu te mostrei ontem" | Procura em tudo o que já viu pela câmera e na tela e põe a imagem na sua frente |
 | "O que eu te pedi ontem?" | Consulta o histórico salvo no Mac |
 
 Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquanto ele responde: ele se cala e atende. Se você mexer no mouse, ele espera.
@@ -89,7 +90,7 @@ Depois disso, é só falar: ele faz o que você pede, e **Esc** interrompe. Câm
 No Windows, os passos são outros e nada foi testado num PC: veja [Windows](docs/WINDOWS.md).
 
 ## O áudio fica no Mac; o texto vai ao Claude
-**O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e as imagens da câmera quando você mostra algo. **O que os outros dizem na ligação, captado do som do Mac, não vai ao Claude**: é transcrito e guardado só no seu Mac. Se depois você pedir "resuma a reunião", aí sim o trecho necessário vai. Com o chat ao vivo ligado, a conversa de cada tarefa fica também na sua conta do claude.ai. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
+**O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e as imagens da câmera quando você mostra algo. **O que os outros dizem na ligação, captado do som do Mac, não vai ao Claude**: é transcrito e guardado só no seu Mac. Se depois você pedir "resuma a reunião" ou "me mostra aquela foto de ontem", aí sim vai o trecho ou a imagem que combina com o pedido. Com o chat ao vivo ligado, a conversa de cada tarefa fica também na sua conta do claude.ai. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
 
 ## Cada dia fica guardado, e sai quando você quiser
 O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participantes das ligações, com áudio, as telas que ele viu e as imagens da câmera. **Avise quem estiver na ligação**: gravar alguém sem avisar pode ser ilegal. Tem busca em todos os dias e exporta um dia ou tudo num `.zip` com uma página que abre em qualquer navegador. Para guardar só os pedidos, desligue **Gravar tudo**.

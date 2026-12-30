@@ -121,11 +121,11 @@ public struct Tarefa: Codable, Sendable, Identifiable, Equatable {
     /// "Resume tudo o que você ouviu ontem": só nesse caso o chat fica sabendo onde está o Histórico.
     static func sobreOPassado(_ dito: String) -> Bool { let s = " " + normal(dito) + " "; return [" ouviu ", " viu ", " falei ", " conversei ", " falamos ", " historico", " pedi ", " mostrei ", " mencionei ", " foi feito "].contains { s.contains($0) } }
     /// Confere o pedido e devolve o trabalho, que roda em segundo plano, com o número do chat dele.
-    func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, complexa: Bool? = nil, avisar: @escaping @MainActor (Andamento) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
+    public func preparar(_ alvo: String, _ modo: Modo, numero: Int? = nil, titulo: String? = nil, texto: String, dito: String, complexa: Bool? = nil, aceito: Bool = false, avisar: @escaping @MainActor (Andamento) -> Void) throws -> (tarefa: Tarefa, trabalho: () async throws -> String) {
         let antiga = modo == .voltar ? tarefas.first { $0.numero == numero } : nil
         if modo == .voltar, antiga == nil { throw Erro("não existe tarefa com esse número; use fazer ou criar") }
         // Ajuste no que acabou de ser feito ("mais escuro") não precisa de verbo de trabalho.
-        guard Self.pediu(dito) || antiga.map({ $0.estado == .andando || $0.estado == .perguntou || Date().timeIntervalSince($0.usada) < 600 }) == true else { throw Erro("o dono não pediu trabalho em projeto agora") }
+        guard aceito || Self.pediu(dito) || antiga.map({ $0.estado == .andando || $0.estado == .perguntou || Date().timeIntervalSince($0.usada) < 600 }) == true else { throw Erro("o dono não pediu trabalho em projeto agora") }
         var t: Tarefa, registros = "", comeco: [String], abertura = ""
         if var a = antiga {
             guard FileManager.default.fileExists(atPath: a.pasta) else { throw Erro("a pasta da tarefa \(a.nome) não existe mais") }

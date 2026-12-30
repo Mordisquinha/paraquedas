@@ -12,6 +12,8 @@ import Nucleo
     @Published var acao: String?
     /// A câmera ao vivo: o dono vê o mesmo que ele.
     @Published var foto: NSImage?
+    /// Imagens antigas que ele foi buscar na memória.
+    @Published var album: [NSImage] = []
     /// Chegou fala agora: as barras se mexem mesmo com uma resposta na tela.
     @Published var captando = false
     var aberto: Bool { !titulo.isEmpty }
@@ -61,6 +63,12 @@ struct VistaVisor: View {
             if let f = e.foto {
                 Image(nsImage: f).resizable().scaledToFit().frame(maxWidth: 380, maxHeight: 280).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .frame(maxWidth: .infinity).padding(.horizontal, 10).padding(.top, 10).accessibilityLabel("O que a câmera está vendo")
+            }
+            if !e.album.isEmpty {
+                let uma = e.album.count == 1
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: uma ? 1 : 2), spacing: 8) {
+                    ForEach(Array(e.album.enumerated()), id: \.offset) { _, f in Image(nsImage: f).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: uma ? 320 : 150).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) }
+                }.frame(width: 440).padding(.horizontal, 10).padding(.top, 10).contentShape(Rectangle()).onTapGesture(perform: agir).help("Abrir").accessibilityLabel("Imagem guardada no Histórico")
             }
             linha
         }
@@ -124,7 +132,7 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
     func mostrar(_ s: String, fase: EstadoVisor.Fase, acao: String? = nil) {
         e.titulo = s; e.fase = fase; e.acao = acao; ajustar()
     }
-    func recolher(ouvindo: Bool) { e.foto = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
+    func recolher(ouvindo: Bool) { e.foto = nil; e.album = []; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
 
     /// Imagens de cada estado, para conferir o desenho sem abrir o app.
     static func retratos(_ pasta: String) throws {
@@ -135,6 +143,7 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
             ("5-pronto", { $0.fase = .pronto; $0.ouvi = "abre um aplicativo de desenho"; $0.titulo = "Abri Freeform, o mais parecido com “aplicativo de desenho”" }),
             ("6-erro", { $0.fase = .erro; $0.titulo = "Entendi, mas falta permitir Gravação de Tela"; $0.acao = "Permitir" }),
             ("7-camera", { $0.fase = .pronto; $0.ouvi = "o que é isso aqui?"; $0.titulo = "Um paraquedas roxo e lilás, com um ponto branco na ponta das cordas."; $0.foto = NSImage(contentsOfFile: ProcessInfo.processInfo.environment["PILOTO_CAMERA"] ?? "") }),
+            ("8-memoria", { $0.fase = .pronto; $0.ouvi = "me mostra a foto que eu te mostrei ontem"; $0.titulo = "Este é o paraquedas que você me mostrou ontem, às 17:46."; $0.acao = "Abrir"; $0.album = [NSImage(contentsOfFile: ProcessInfo.processInfo.environment["PILOTO_CAMERA"] ?? "")].compactMap { $0 } }),
         ]
         for (nome, f) in casos {
             let e = EstadoVisor(); f(e); let r = ImageRenderer(content: VistaVisor(e: e).padding(16).background(Color(white: 0.75))); r.scale = 2

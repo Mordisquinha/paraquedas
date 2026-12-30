@@ -157,6 +157,11 @@ import Nucleo
             while f.framePosition < f.length { let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 1600)!; try f.read(into: b, frameCount: 1600); d.gravador.receber(b); if !falou, Double(f.framePosition) > 1.5 * f.processingFormat.sampleRate { falou = true; d.ouvir(a[2], final: false, app: "Teste", reuniao: false) } }
             d.ouvir(a[2], final: true, app: "Teste", reuniao: false); d.fecharAudio(); print(d.momentos(Diario.chave(Date())))
         case "prompt": print(promptDecisor())
+        case "lembrar": // <camera|tela|imagem|fala|tudo> <palavras> [dia]: o que ele acharia no Histórico. Só lê
+            let t = Date(), r = await Lembranca(pastaDiario).procurar(Busca(tipo: a[1], texto: a[2], dia: a.count > 3 ? a[3] : nil), registros: Memoria(arquivoHistorico).registros)
+            for x in r.achados { print("-", x.url?.lastPathComponent ?? "fala", x.descricao) }; print(String(format: "%.2f s", Date().timeIntervalSince(t)), r.aviso)
+        case "reler": // lê as imagens que ainda faltam, sem folga
+            let t = Date(), n = await Lembranca(pastaDiario).porEmDia(folga: 0) { true }; print("\(n) imagens em \(Int(Date().timeIntervalSince(t))) s")
         case "apps": // só mostra o que escolheria; não abre nada
             let c = Cerebro(prompt: promptDecisor()); await c.aquecer(); try await Task.sleep(for: .seconds(1))
             for f in a.dropFirst() {
@@ -205,6 +210,8 @@ import Nucleo
         for x in ["não envia", "cancela", "Não.", "não precisa", "deixa pra lá", "melhor não"] { ver(Politica.recusa(x) && !Politica.confirma(x), "voz recusa: \(x)") }
         ver(Politica.soResposta("apaga a conversa do João sim", antes: "Apaga a conversa do João.") == "sim" && Politica.soResposta("Apaga a conversa do João.", antes: "apaga a conversa do João").isEmpty && Politica.soResposta("sim", antes: "apaga a conversa") == "sim", "separa a resposta da fala anterior")
         ver(Politica.soEnvio("Enviar") && !Politica.soEnvio("Enviar pagamento") && !Politica.soEnvio("Apagar") && !Politica.soEnvio("Enviar e excluir"), "só envio puro aceita voz")
+        for x in ["me mostra aquela foto do cachorro que eu te mostrei ontem", "qual era o livro que eu te mostrei", "aquela tela de ontem com o preço"] { ver(Lembranca.pediu(x), "procura na memória: \(x)"); ver(!Politica.mostrando(x), "não abre a câmera: \(x)") }
+        for x in ["olha isso", "abre o YouTube", "tira uma foto", "mostra a tela inteira"] { ver(!Lembranca.pediu(x), "não é lembrança: \(x)") }
         do { // fim de fala pelo som: pausa curta não corta, longa separa
             var f = Folego(), sinais: [String] = []; func som(_ v: Double, _ s: Double) { for _ in 0..<Int(s / 0.05) { switch f.passar(v, 0.05) { case .comecou?: sinais.append("+"); case .parou?: sinais.append("-"); case nil: break } } }
             som(0.005, 2); ver(sinais.isEmpty, "ruído da sala não é voz"); som(0.06, 1.5); som(0.005, 0.2); som(0.05, 1); ver(sinais == ["+"], "respiro de 0,2 s não encerra a frase"); som(0.005, 0.6); ver(sinais == ["+", "-"], "silêncio encerra a frase em 0,4 s"); som(0.05, 25); som(0.005, 0.6); ver(sinais == ["+", "-", "+", "-"], "frase de 25 s não vira ruído")
@@ -275,6 +282,7 @@ import Nucleo
             let p = Projetos(URL(fileURLWithPath: c + "/projetos.json"), raiz: URL(fileURLWithPath: c + "/registros"), casa: c); p.atualizarJa()
             ver(Set(p.itens.map(\.nome)) == ["loja-virtual", "blog"] && p.itens.first?.conversas == ["Carrinho de compras"], "acha os projetos do Claude Code, e só os que existem")
             ver(p.achar("Loja Virtual")?.nome == "loja-virtual" && p.achar("loja")?.nome == "loja-virtual" && p.achar("banco") == nil, "acha projeto pelo nome falado"); ver(p.resumo.contains("~/Trabalho/loja-virtual"), "leva a lista no pedido")
+            do { let fala = "me mostra aquela foto. Sim"; func tenta(_ sim: Bool) -> Bool { (try? p.preparar("busca de teste", .criar, texto: "achar a foto", dito: fala, aceito: sim) { _ in }) != nil }; ver(!tenta(false) && tenta(true), "um “sim” ao que ele ofereceu abre a tarefa; sem o “sim”, não") }
             ver(Projetos.pediu("muda a cor do botão da loja") && !Projetos.pediu("que horas são"), "só mexe em projeto se a fala pediu trabalho")
             ver(p.recusa("loja", "fazer", dito: "que horas são") && p.recusa("banco", "fazer", dito: "corrige o banco") && p.recusa("blog", "criar", dito: "cria o blog"), "recusa sem pedido, projeto desconhecido e nome repetido")
             ver(Projetos.ocupado(c + "/registros/a") && !Projetos.ocupado(c + "/registros/a", agora: Date().addingTimeInterval(120)), "espera outra sessão que está trabalhando ali")

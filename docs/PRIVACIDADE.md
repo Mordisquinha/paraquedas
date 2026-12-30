@@ -11,7 +11,7 @@
 | Voz dos participantes, captada do som do Mac | Não | Vira texto e áudio no Histórico, só neste Mac. Vai ao Claude só se você pedir algo sobre a conversa, como um resumo |
 | Nomes dos apps, dos menus e do Dock | Sim | Junto dos pedidos |
 | Histórico de pedidos | Sim, um trecho | Os últimos pedidos e os antigos do mesmo assunto acompanham cada pedido novo |
-| Conversas, áudios, telas e fotos guardados no Histórico | Não | Nunca voltam ao Claude: só os pedidos acompanham os pedidos novos |
+| Conversas, telas e fotos guardadas no Histórico | **Só quando você pede para lembrar** | "Me mostra aquela foto de ontem", "o que ele falou sobre o contrato?": a busca é feita no Mac, e vão ao Claude até 6 imagens ou 18 falas que combinam, por busca. Os áudios nunca vão |
 | Perguntas de pesquisa | Sim, para o Claude e a busca na web | Quando a resposta não está na tela |
 | Conversa de cada tarefa, guardada no claude.ai | Sim, até você desligar | Com **Mostrar o chat das tarefas no Claude** ligado, como vem em instalações novas desde a 0.24: pedido, comandos, trechos de arquivos e respostas |
 | Consulta de versão nova | Nada sobre você | Ao abrir e a cada 6 horas ele pergunta ao GitHub qual é a última versão. O GitHub vê o endereço de rede, como em qualquer página |
@@ -24,6 +24,7 @@ Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiv
 ## O que fica gravado no Mac
 - `~/Library/Application Support/Piloto/historico.jsonl`: pedidos e resultados, até 20.000.
 - `~/Library/Application Support/Piloto/Diario/AAAA-MM-DD/`: uma pasta por dia, com as falas (`dia.jsonl`), `audio/`, `telas/` e `camera/`.
+  - `vistas.jsonl` guarda o texto e os objetos que o próprio macOS reconheceu em cada imagem, para a busca. A leitura não usa internet, para durante ligações e some junto com o dia apagado.
   - Entram também as conversas que não eram com ele, e quem mais o microfone captar.
   - Entram as telas enviadas ao Claude e, no máximo a cada 10 segundos, a janela em foco quando alguém fala.
   - Só o usuário do Mac lê. Nada é apagado sozinho; ele para de gravar se restarem menos de 5 GB livres.

@@ -2,7 +2,7 @@ import AVFoundation
 import CryptoKit
 import Foundation
 
-/// Algo que ele ouviu ou viu. Fica só neste Mac: nunca acompanha os pedidos enviados ao Claude.
+/// Algo que ele ouviu ou viu. Fica neste Mac; só volta ao Claude o que o dono pedir para lembrar (veja Lembranca).
 public struct Momento: Codable, Sendable, Identifiable, Equatable {
     public enum Tipo: String, Codable, Sendable { case fala, tela, camera }
     public var id = UUID(), em: Date, tipo: Tipo, texto: String, app: String
@@ -123,7 +123,6 @@ public struct Momento: Codable, Sendable, Identifiable, Equatable {
         do { try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]); return u } catch { falhar("Não consegui criar a pasta do Histórico"); return nil }
     }
     private static let codifica: JSONEncoder = { let c = JSONEncoder(); c.dateEncodingStrategy = .millisecondsSince1970; c.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]; return c }()
-    private static let decodifica: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .millisecondsSince1970; return d }()
     /// Só acrescenta linhas. Uma correção repete o `id`, e vale a última.
     private func guardar(_ m: Momento) {
         let dia = Self.chave(m.em); guard preparar(dia, "") != nil, let d = try? Self.codifica.encode(m) else { return }
@@ -134,13 +133,17 @@ public struct Momento: Codable, Sendable, Identifiable, Equatable {
         versao += 1
     }
     public func momentos(_ dia: String) -> [Momento] {
-        if let v = cache[dia] { return v }
+        if let v = cache[dia] { return v }; let v = Self.lerDia(pasta, dia); cache[dia] = v; return v
+    }
+    /// O dia direto do disco, fora da tela principal.
+    nonisolated static func lerDia(_ pasta: URL, _ dia: String) -> [Momento] {
+        let decodifica = JSONDecoder(); decodifica.dateDecodingStrategy = .millisecondsSince1970
         var ordem: [UUID] = [], por: [UUID: Momento] = [:]
-        for l in ((try? String(contentsOf: pastaDo(dia).appendingPathComponent("dia.jsonl"), encoding: .utf8)) ?? "").split(separator: "\n") {
-            guard let m = try? Self.decodifica.decode(Momento.self, from: Data(l.utf8)) else { continue }
+        for l in ((try? String(contentsOf: pasta.appendingPathComponent(dia).appendingPathComponent("dia.jsonl"), encoding: .utf8)) ?? "").split(separator: "\n") {
+            guard let m = try? decodifica.decode(Momento.self, from: Data(l.utf8)) else { continue }
             if por[m.id] == nil { ordem.append(m.id) }; por[m.id] = m
         }
-        let v = ordem.compactMap { por[$0] }.sorted { $0.em < $1.em }; cache[dia] = v; return v
+        return ordem.compactMap { por[$0] }.sorted { $0.em < $1.em }
     }
     public func dias() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: pasta.path)) ?? []).filter { Self.data($0) != nil }.sorted(by: >) }
     public nonisolated func tamanho(_ dia: String? = nil) -> Int {

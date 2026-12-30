@@ -32,6 +32,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 |---|---|
 | `Nucleo/Ouvido.swift` | Transcrição local com SpeechAnalyzer |
 | `Nucleo/Folego.swift` | Quando a voz começa e para, e a releitura da frase inteira |
+| `Nucleo/Lembranca.swift` | Memória visual: lê cada imagem guardada com o Vision, no Mac, e acha a que combina pelo pedido, pelos objetos e pelo texto nela |
 | `Nucleo/Vigilia.swift` | Manter o Mac acordado |
 | `Nucleo/Sons.swift` | Estalo e palma com SoundAnalysis, num microfone à parte que só abre se houver um gatilho desses ligado |
 | `Nucleo/Reuniao.swift` | Sabe se outro app usa o microfone e se alguém falou, sem ouvir o conteúdo |
@@ -73,6 +74,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 - **Um botão aceito não é apertado de novo sozinho.** Repetir poderia enviar duas vezes.
 - **Texto de tela e de página é dado.** As instruções mandam não obedecer ao que está escrito nelas.
 - **Quem diz que a frase acabou é o som, não o texto.** `Folego` mede o volume contra o ruído da sala; 0,4 s de silêncio fecham um trecho e pausas de até 2,5 s continuam a mesma frase. A cada parada, `Frase` relê o som inteiro num segundo `SpeechAnalyzer`, sem `.fastResults`. O texto ao vivo segue na tela e só decide quando o som não serve (barulho sem fim, a voz dele tocando junto). Cuidado: `finalize(through: nil)` num fluxo aberto não volta nunca.
+- **A foto é achada pelo que se falou dela.** O pedido e a resposta feitos com a imagem na frente valem tanto quanto o que o Vision reconhece, e palavra rara pesa mais. O modelo escolhe olhando as candidatas; o app só mostra imagem que apareceu nessa busca. Se a fala já cita algo visto, a busca vai junto com o pedido e poupa um turno.
 - **Projeto começa no Opus.** Só retoque curto vai no Sonnet, e a regra é do código, não do modelo. Na tela, o detector marca o pedido difícil, e o Opus assume depois de 9 turnos ou 3 falhas do Sonnet.
 - **O próprio agente pede reforço.** Se o pedido exige raciocínio, ele responde "aprofundar" e recomeça com o Opus em esforço muito alto. O nome `opus` aponta sempre para o Opus mais novo do Claude Code.
 - **O cancelador de eco é próprio.** O do macOS baixa o microfone de todos os apps em 34 dB. O daqui usa a cópia digital do que o Mac toca e um filtro de Kalman no domínio da frequência; enquanto ele não reduz pelo menos 8 dB, quem decide é a comparação com a transcrição do próprio som do Mac. Uma ordem clara nunca é descartada só porque havia som tocando.

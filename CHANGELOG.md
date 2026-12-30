@@ -4,6 +4,13 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.32
+- **Ele lembra do que viu.** "Me mostra aquela foto do cachorro que eu te mostrei ontem" traz a foto para a tela, com um botão para abrir. Vale para tudo o que já passou pela câmera e pela tela, inclusive antes desta versão, e para o que ele ouviu.
+- Também responde sobre a imagem: "qual era a marca daquele ketchup?". Se não achar, diz onde procurou.
+- As imagens são reconhecidas no próprio Mac. **Só as que combinam com o seu pedido vão ao Claude**, e só quando você pede para lembrar.
+- **A câmera sai da tela na hora.** Some quando ele termina de responder, ou assim que você muda de assunto. Antes ficava pelo menos 10 segundos e podia seguir aberta no pedido seguinte.
+- **"Sim" vale para o que ele ofereceu.** Ele perguntava se podia abrir uma tarefa e recusava o seu "sim".
+
 ## 0.31
 - **Ele espera você terminar a frase.** Antes, decidia quando o texto parava de crescer, e o texto do macOS chega em blocos de cerca de 1 s: julgava frases pela metade. Agora mede o volume da voz, junta pausas de até 2,5 s e relê a frase inteira num modo mais preciso.
 - **Chamou pelo nome, sempre reage.** Dizer o nome e emendar o pedido não perde mais o chamado. Se não entender, ele diz isso em vez de ficar calado.

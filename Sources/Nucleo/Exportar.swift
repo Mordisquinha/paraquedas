@@ -13,7 +13,7 @@ public enum Exportar {
         struct Dados: Encodable { let dia: String, pedidos: [Registro], momentos: [Momento] }
         for d in dias {
             let de = pasta.appendingPathComponent(d.chave), para = raiz.appendingPathComponent(d.chave)
-            if f.fileExists(atPath: de.path) { try f.copyItem(at: de, to: para); try? f.removeItem(at: para.appendingPathComponent("dia.jsonl")) } else { try f.createDirectory(at: para, withIntermediateDirectories: true) }
+            if f.fileExists(atPath: de.path) { try f.copyItem(at: de, to: para); try? f.removeItem(at: para.appendingPathComponent("dia.jsonl")); try? f.removeItem(at: para.appendingPathComponent("vistas.jsonl")) } else { try f.createDirectory(at: para, withIntermediateDirectories: true) }
             try pagina(d, voltar: dias.count > 1).write(to: para.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
             try c.encode(Dados(dia: d.chave, pedidos: d.registros, momentos: d.momentos)).write(to: para.appendingPathComponent("dados.json"))
         }

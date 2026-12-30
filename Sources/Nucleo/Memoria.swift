@@ -50,7 +50,7 @@ public struct Troca: Codable, Sendable { public var pedido: String, resultado: S
         registros = []; chaves = []
     }
 
-    static let vazias: Set<String> = ["para", "pelo", "pela", "essa", "esse", "isso", "esta", "este", "aquela", "aquele", "aquilo", "mesma", "mesmo", "coisa", "agora", "ainda", "tambem", "depois", "abre", "abra", "fecha", "feche", "clica", "escreve", "manda", "envia", "voce", "quero", "onde", "qual", "quando", "como", "novo", "nova", "aqui", "mais", "outra", "outro"]
+    nonisolated static let vazias: Set<String> = ["para", "pelo", "pela", "essa", "esse", "isso", "esta", "este", "aquela", "aquele", "aquilo", "mesma", "mesmo", "coisa", "agora", "ainda", "tambem", "depois", "abre", "abra", "fecha", "feche", "clica", "escreve", "manda", "envia", "voce", "quero", "onde", "qual", "quando", "como", "novo", "nova", "aqui", "mais", "outra", "outro"]
     static func palavras(_ s: String) -> Set<String> { Set(normal(s).split(separator: " ").map(String.init).filter { $0.count > 3 && !vazias.contains($0) }) }
     private static func chave(_ r: Registro) -> Set<String> { palavras(r.pedido + " " + r.resultado + " " + r.app) }
 
@@ -77,11 +77,12 @@ public struct Troca: Codable, Sendable { public var pedido: String, resultado: S
             let ha = agora.timeIntervalSince(r.em), quando = ha < 3600 ? "há \(ha < 90 ? "\(Int(ha)) s" : "\(Int(ha / 60)) min")" : f.string(from: r.em)
             s += "\n- [\(quando)\(r.app.isEmpty ? "" : ", \(r.app)")] pediu “\(Self.uma(r.pedido, 400))”"
             if i >= rs.count - 3, !r.passos.isEmpty { s += " | passos: \(Self.uma(r.passos.suffix(8).joined(separator: "; "), 400))" }
+            if r.passos.contains("Olhando pela câmera") { s += " | há foto guardada: use lembrar" }
             s += " | \(r.feito ? "resultado" : "não feito"): \(Self.uma(r.resultado, 300))"
         }
         return s
     }
-    static func uma(_ s: String, _ n: Int) -> String { let t = s.replacingOccurrences(of: "\n", with: " "); return t.count > n ? t.prefix(n) + "…" : t }
+    nonisolated static func uma(_ s: String, _ n: Int) -> String { let t = s.replacingOccurrences(of: "\n", with: " "); return t.count > n ? t.prefix(n) + "…" : t }
     public func trocas(agora: Date = Date()) -> [Troca]? {
         let v = registros.suffix(2).filter { agora.timeIntervalSince($0.em) < 300 }.map { Troca(pedido: Self.uma($0.pedido, 200), resultado: Self.uma($0.resultado, 200), ha_s: Int(agora.timeIntervalSince($0.em))) }
         return v.isEmpty ? nil : v
