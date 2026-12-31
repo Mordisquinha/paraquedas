@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.34 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.35 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -30,6 +30,8 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | "Manda essa foto pra Ana no WhatsApp" | Anexa a imagem que ele acabou de mostrar, ou que já viu antes, e envia |
 | Participa de uma ligação | Registra no Histórico a sua fala e a dos outros, em linhas separadas; no Google Meet, tenta pôr o nome de quem falou |
 | "Abre a Netflix na TV", "volume da TV em 10" | Controla a sua Fire TV pelo Wi-Fi, sem abrir nada na tela |
+| "Lembra que a Bia é minha irmã" | Guarda para sempre e usa nos próximos pedidos. "Esquece isso" apaga |
+| "Que filme eu tô assistindo?" | Deduz pelas falas que ouviu por perto e pelo que você pediu antes, e diz qual foi a pista |
 | "Me avisa quando o download terminar" | Vigia a janela enquanto você trabalha |
 | "Quanto está o dólar hoje?" | Pesquisa na web e responde no visor e em voz alta |
 | "No projeto da loja, corrige o login e roda os testes" | Trabalha num chat do Claude Code só para isso, mostra o progresso num cartão e avisa quando terminar |
@@ -59,6 +61,13 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 - **Cada tarefa tem o seu chat no Claude Code**, e voltar ao assunto continua no mesmo chat.
 - **O chat aparece ao vivo no app do Claude.** Em instalações novas já vem ligado. Leia [o que isso expõe](docs/PRIVACIDADE.md#o-chat-ao-vivo-abre-uma-porta-para-a-tarefa); para desligar, vá em **Ajustes**.
 - **Versão nova chega com um clique.** Ele procura no GitHub ao abrir e a cada 6 horas, avisa e, em **Atualizar**, baixa, confere a assinatura, troca e reabre. As permissões ficam.
+
+## Diga uma vez, ele lembra
+<p align="center"><img src="docs/imagens/memoria.png" width="440" alt="Tela com o que ele sabe sobre você: cada fato com data, origem e botão de apagar"></p>
+
+Ele guarda preferências, correções, pessoas e coisas da casa em arquivos de texto no seu Mac. Uma vez por dia, relê os seus pedidos e deduz o que vale para sempre, sempre mostrando a frase sua que provou. Veja, corrija ou apague em **Ajustes > O que ele sabe sobre você**.
+
+**Memória errada é usada com a mesma confiança que a certa.** Por isso cada fato tem data e origem, e o que você escreve nunca é mudado por ele.
 
 ## Fale, e a TV obedece
 <p align="center"><img src="docs/imagens/tv.png" width="440" alt="Controle da TV: setas, OK, volume, atalhos de apps e exemplos do que dizer"></p>

@@ -20,6 +20,11 @@ let arquivoGatilhos: URL = {
     let e = ProcessInfo.processInfo.environment; if let p = e["PILOTO_GATILHOS"] { return URL(fileURLWithPath: p) }
     return e["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("gatilhos.json") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-gatilhos-\(UUID().uuidString).json")
 }()
+/// O que ele sabe sobre o dono, um arquivo Markdown por tema.
+let pastaMemoria: URL = {
+    let e = ProcessInfo.processInfo.environment; if let p = e["PILOTO_MEMORIA"] { return URL(fileURLWithPath: p) }
+    return e["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("Memoria") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-memoria-\(UUID().uuidString)")
+}()
 /// As tarefas pedidas por voz e o número do chat de cada uma.
 let arquivoProjetos: URL = ProcessInfo.processInfo.environment["PILOTO_TESTE"] == nil ? pastaDados.appendingPathComponent("tarefas.json") : FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-projetos-\(UUID().uuidString).json")
 /// Conversas, áudios, telas e fotos, uma pasta por dia. No ensaio, numa pasta temporária.

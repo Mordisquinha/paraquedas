@@ -46,6 +46,10 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Atualizador.swift` | Lê a última versão no GitHub, baixa, confere SHA-256 e assinatura e troca o app; se a troca falha, volta o antigo |
 | `Nucleo/Camera.swift` | Câmera aberta da fala à resposta; grava em MP4 e escolhe um quadro nítido de cada lado do objeto |
 | `Nucleo/Conectores.swift` | Sessão do Claude já conectada aos MCPs do dono; libera leitura e confere cada alteração |
+| `Nucleo/Fatos.swift` | Memória longa em Markdown: o que pode entrar, busca por pedido e a revisão diária, que exige a frase do dono como prova |
+| `piloto/JanelaMemoria.swift` | Tela para ver, editar, apagar e desfazer |
+| `Recursos/memoria.md` | Instruções da revisão diária |
+| `Nucleo/Arredores.swift` | Junta as frases que não eram pedido e as devolve como pista, com limite de tempo e tamanho |
 | `Nucleo/Fio.swift` | Fala com a TV sem programa externo: protocolo ADB (chave RSA, sessões) e volume por Google Cast |
 | `Nucleo/Televisao.swift` | Acha a TV por Bonjour, guarda a conexão, traduz ordens curtas e reconhece pedidos claros sem ir ao Claude |
 | `piloto/JanelaTV.swift` | Tela de conexão, que segue sozinha, e o controle na tela |

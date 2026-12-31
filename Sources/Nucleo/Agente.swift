@@ -24,6 +24,8 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     public var projetos: Projetos?
     /// Troca o próprio nome; devolve como ficou.
     public var aoNome: ((String) throws -> String)?
+    /// Guardar, corrigir ou esquecer um fato sobre o dono.
+    public var aoMemoria: ((Passo, _ dito: String) throws -> String)?
     public var aoMostrarChat: (Tarefa) -> Void = { _ in }
     /// Abre o que a tarefa deixou pronto.
     public var aoVer: (Tarefa) -> Void = { _ in }
@@ -123,6 +125,11 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                 if p.acao == "impossivel" { return Resultado(feito: false, texto: p.texto ?? "Não consegui", turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
                 if p.acao == "nome", let aoNome {
                     do { let t = try aoNome(p.texto ?? ""); return Resultado(feito: true, texto: "Pronto. Pode me chamar de \(t)", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) } catch { return Resultado(feito: false, texto: error.localizedDescription, turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
+                }
+                if p.acao == "memoria", let aoMemoria {
+                    // Sozinho, encerra e conta. Junto de outros passos, guarda e segue o pedido.
+                    do { let t = try aoMemoria(p, dito ?? pedido); if plano.passos.count == 1 { return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) }; nota += " \(n + 1): feito." } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; if plano.passos.count == 1 { break } }
+                    continue
                 }
                 if p.acao == "gatilho", let gatilhos {
                     do { let t = try gatilhos.aplicar(p, dito: dito ?? pedido); return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }

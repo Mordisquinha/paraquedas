@@ -4,6 +4,8 @@
 |---|---|---|
 | Áudio do microfone | Não | Nunca. Fica gravado só no Mac, se **Gravar tudo** estiver ligado |
 | Texto do que o microfone captou | **Sim** | Sempre que ele está ouvindo, mesmo se a fala não era para ele: é assim que ele decide |
+| O que ele sabe sobre você | **Sim** | Os fatos guardados acompanham os seus pedidos. Uma vez por dia, os pedidos novos (até 150) são relidos pelo Claude para aprender; desligue em **Ajustes > O que ele sabe sobre você** |
+| O que se falou por perto e não era pedido | **Sim, junto dos pedidos** | Frases dos últimos 10 minutos, ou 45 se a pergunta é sobre filme, música ou jogo. Já tinham ido uma a uma, na decisão. As ditas durante ligações não entram, e a lista some ao fechar o app |
 | Fala dos colegas na chamada | Só o fato de que alguém falou | Durante reuniões. Mas quem fala perto do seu microfone é transcrito como você |
 | Janela em foco (imagem e elementos) | Sim | Durante um pedido |
 | Tela inteira | Sim | Só se o agente precisar olhar fora da janela. Pode incluir outras janelas abertas |
@@ -38,6 +40,7 @@ Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiv
 - Se o pedido fala do que já aconteceu ("resume o que você ouviu ontem"), o chat da tarefa recebe o caminho do Histórico e pode ler dele. O que ele ler vai ao Claude. Nos outros pedidos, o caminho não é informado.
 - O arquivo exportado não tem senha: quem o abrir vê e ouve tudo.
 - `~/Library/Application Support/Piloto/tv.chave`: a chave que a sua TV autorizou, se você conectou uma. Só o seu usuário lê. Se este Mac já tinha a do Android (`~/.android/adbkey`), ele usa aquela e não cria outra. Nome e endereço da TV ficam nas preferências do app.
+- `~/Library/Application Support/Piloto/Memoria/`: o que ele sabe sobre você, um arquivo Markdown por tema, que só o seu usuário lê. Senha, documento e cartão são recusados por regras simples, que podem falhar com frases incomuns. **Esquecer um fato não apaga a frase do Histórico**: para isso, apague o dia.
 - `~/Library/Application Support/Piloto/instrucoes.md`: o que você escreveu em **Minhas instruções…**.
 - O registro do sistema recebe tempos e contagens, nunca o que foi dito.
 

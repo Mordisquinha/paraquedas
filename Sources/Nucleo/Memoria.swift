@@ -51,7 +51,7 @@ public struct Troca: Codable, Sendable { public var pedido: String, resultado: S
     }
 
     nonisolated static let vazias: Set<String> = ["para", "pelo", "pela", "essa", "esse", "isso", "esta", "este", "aquela", "aquele", "aquilo", "mesma", "mesmo", "coisa", "agora", "ainda", "tambem", "depois", "abre", "abra", "fecha", "feche", "clica", "escreve", "manda", "envia", "voce", "quero", "onde", "qual", "quando", "como", "novo", "nova", "aqui", "mais", "outra", "outro"]
-    static func palavras(_ s: String) -> Set<String> { Set(normal(s).split(separator: " ").map(String.init).filter { $0.count > 3 && !vazias.contains($0) }) }
+    nonisolated static func palavras(_ s: String) -> Set<String> { Set(normal(s).split(separator: " ").map(String.init).filter { $0.count > 3 && !vazias.contains($0) }) }
     private static func chave(_ r: Registro) -> Set<String> { palavras(r.pedido + " " + r.resultado + " " + r.app) }
 
     /// Os últimos pedidos, mais os antigos que falam do mesmo assunto ou do dia citado.

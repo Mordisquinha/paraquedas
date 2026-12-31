@@ -94,6 +94,36 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
             try await comTV { try await $0.teclado().tecla("keyevent \(c)") } }
     }
 
+    /// O título do que está tocando, quando o app da TV conta. Muitos não contam: aí volta só o app.
+    /// TV desligada ou lenta não segura a resposta.
+    public func passando(limite: Double = 1.8) async -> String? {
+        guard conexao != nil else { return nil }; var r: String?, pronto = false; let t0 = Date()
+        Task { r = await lerMidia(); pronto = true }
+        while !pronto, Date().timeIntervalSince(t0) < limite { try? await Task.sleep(for: .milliseconds(40)) }
+        return r
+    }
+    private func lerMidia() async -> String? {
+        guard let d = try? await rodar("dumpsys media_session", limite: 1.5) else { return nil }
+        let t = Self.tocando(d); var app = t?.pacote ?? ""; if app.isEmpty { app = (try? await naFrente()) ?? "" }; let nome = Self.apps.first { $0.pacotes.contains(app) }?.nome
+        return [nome, t.map { ($0.parado ? "pausado" : "tocando") + ($0.titulo.isEmpty ? "" : ": “\($0.titulo)”") }].compactMap { $0 }.joined(separator: ", ")
+    }
+    /// Lê a sessão de mídia ativa do Android. Prefere a que está tocando à pausada.
+    static func tocando(_ d: String) -> (pacote: String, titulo: String, parado: Bool)? {
+        var v: [(pacote: String, titulo: String, parado: Bool)] = []
+        for b in d.components(separatedBy: "package=").dropFirst() {
+            guard let e = b.firstMatch(of: #/state=PlaybackState \{state=(?:[A-Z_]+\()?(\d+)/#), ["2", "3"].contains(String(e.1)), !b.contains("active=false") else { continue }
+            let t = b.firstMatch(of: #/description=([^\n]*)/#).map { String($0.1).components(separatedBy: ", ").filter { !$0.isEmpty && $0 != "null" }.joined(separator: ", ") } ?? ""
+            v.append((String(b.prefix { !$0.isWhitespace }), Memoria.uma(t, 200), e.1 == "2"))
+        }
+        return v.first { !$0.parado } ?? v.first
+    }
+    /// "Voltar 10 segundos" são 10 segundos, não 10 toques, mesmo que a ordem tenha vindo sem o "s".
+    public static func comTempo(_ ordem: String, _ fala: String) -> String {
+        guard let m = (" " + normal(fala) + " ").firstMatch(of: #/ (segundos?|minutos?) /#) else { return ordem }
+        let k = m.1.hasPrefix("m") ? 60 : 1
+        return ordem.replacing(#/\b(avancar|retroceder) (\d+)(?=\s*(?:;|$))/#) { "\($0.1) \((Int($0.2) ?? 1) * k)s" }
+    }
+
     /// Vários pedidos numa frase vêm separados por ";".
     public func fazer(_ linha: String, confirmar: (Confirmacao) async -> Bool) async throws -> Feito {
         guard conexao != nil else { throw ErroTV.semConexao }; var ditos: [String] = [], resposta = false
@@ -103,6 +133,8 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
     }
     private func um(_ s: String, _ confirmar: (Confirmacao) async -> Bool) async throws -> Feito {
         let p = s.split(separator: " ").map(String.init), a = normal(p[0]), v = Self.sinonimos[a] ?? a, resto = p.dropFirst().joined(separator: " "), n = p.dropFirst().compactMap { Int($0) }.first
+        // Um toque pula 10 segundos na maioria dos apps.
+        if ["avancar", "retroceder"].contains(v), let q = p.dropFirst().first, q.hasSuffix("s"), let seg = Int(q.dropLast()) { let k = max(1, min(20, Int((Double(seg) / 10).rounded()))); try await apertar(v, vezes: k); return Feito(texto: "\(v == "avancar" ? "avancei" : "voltei") uns \(k * 10) segundos") }
         switch v {
         case "volume": let q = normal(p.dropFirst().first ?? "")
             if let n, Int(q) == n { return Feito(texto: "volume em \(try await volume(["level": Double(max(0, min(100, n))) / 100]).nivel)") }
@@ -122,6 +154,10 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
             if try await naFrente().hasPrefix("com.amazon"), Self.compra(try await emFoco()), await !confirmar(Confirmacao(texto: "Isso compra ou assina algo na TV. Posso apertar OK?", envio: true, pagamento: true)) { throw ErroTV.recusou("Não apertei OK") }
             try await apertar("ok", vezes: 1); return Feito(texto: "ok")
         default: guard Self.codigos[v] != nil else { throw ErroTV.naoEntendi(s) }; try await apertar(v, vezes: n ?? 1); return Feito(texto: (n ?? 1) > 1 ? "\(v) \(n!) vezes" : v) }
+    }
+    /// "Abre no perfil de casal" não é apertar OK no que estiver marcado: OK só quando ele pediu para apertar.
+    public static func okSolto(_ ordem: String, _ fala: String) -> Bool {
+        ordem.split(separator: ";").contains { ["ok", "enter", "selecionar", "confirmar"].contains(normal(String($0))) } && !(" " + normal(fala) + " ").contains(#/ (ok|okay|oquei|enter|apert\w*|confirm\w*|selecion\w*|clica\w*|clique|escolh\w*|entra|entre|esse|essa|este|esta) /#)
     }
     /// Todas as ordens são das que ele conhece: "abrir youtube; volume 8".
     public static func entende(_ s: String) -> Bool {
@@ -188,6 +224,10 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
         func w(_ i: Int) -> UInt32 { p.subdata(in: i * 4..<i * 4 + 4).enumerated().reduce(0) { $0 | UInt32($1.element) << (8 * UInt32($1.offset)) } }
         let d = Data((0..<20).map { UInt8($0) }); guard let a = try? c.assinar(d) else { return false }
         return w(0) == 64 && w(2) &* w(1) == .max && w(130) == 65537 && SecKeyVerifySignature(pub, .rsaSignatureDigestPKCS1v15SHA1, d as CFData, a as CFData, nil)
+    }
+    public static func provaDaMidia() -> Bool {
+        let d = "Sessions Stack - have 2 sessions:\n  a\n    package=com.spotify.tv.android\n    active=true\n    state=PlaybackState {state=2, position=0}\n    metadata:size=3, description=Canção, Banda, null\n  b\n    package=com.google.android.youtube.tv\n    active=true\n    state=PlaybackState {state=PLAYING(3), position=9}\n    metadata: size=5, description=Vídeo, Canal, null\n"
+        let t = tocando(d); return t?.pacote == "com.google.android.youtube.tv" && t?.titulo == "Vídeo, Canal" && t?.parado == false && tocando("package=a\n active=true\n state=PlaybackState {state=1}") == nil && tocando("") == nil
     }
     /// Para conferir com o adbkey.pub que o adb criou neste Mac.
     public static func publicaDaqui() throws -> String { try ChaveTV.daqui(FileManager.default.temporaryDirectory).publica().base64EncodedString() }

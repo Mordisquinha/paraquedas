@@ -4,6 +4,17 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.35
+- **Diga uma vez, ele lembra.** "Lembra que a Bia é minha irmã", "prefiro respostas curtas". Ele usa isso nos pedidos seguintes, sem você explicar de novo. "O que você sabe sobre mim?" e "esquece isso" também funcionam.
+- **Aprende sozinho, com prova.** Uma vez por dia, o Claude relê os seus pedidos e guarda o que vale para sempre. Cada dedução mostra a frase sua que a sustenta; sem frase, não entra.
+- **Tudo à vista.** Em **Ajustes > O que ele sabe sobre você**, edite, apague ou desligue o aprendizado. São arquivos de texto no seu Mac.
+- **Recusa** senha, documento e cartão, por regras simples que podem falhar com frases incomuns. Endereço e saúde, só se você pedir. O que aparece na tela ou toca por perto não vira memória.
+- **Não aperta OK na TV sem você pedir.**
+- **Ele deduz pelo que está acontecendo em volta.** "Que filme eu tô assistindo?" agora se responde pelas falas que o microfone já tinha ouvido, pelo que você pediu antes e pelo que a TV informa. Antes ele julgava cada frase, descartava e dizia que não tinha como saber.
+- **Diz a pista que usou**, e quando nada aponta uma resposta, diz que não sabe em vez de inventar. O que ele ouve por perto nunca vale como ordem.
+- **"Volta 10 segundos" volta 10 segundos.** Na TV, isso virava 10 toques no botão.
+- **O que muda na privacidade:** os fatos guardados acompanham os seus pedidos ao Claude, e uma vez por dia ele relê os pedidos novos para aprender (dá para desligar). Também, as frases ouvidas nos últimos 10 minutos acompanham os seus pedidos ao Claude; se a pergunta é sobre filme, música ou jogo, são os últimos 45. Elas já iam ao Claude uma a uma. As ditas durante ligações ficam de fora.
+
 ## 0.34
 - **Fale, e a TV obedece.** "Abre a Netflix na TV", "volume da TV em 10", "procura Matrix na TV", "pausa a TV". Funciona com Fire TV no mesmo Wi-Fi do Mac.
 - **Conecta numa tela, sem Terminal.** O Paraquedas acha a TV, mostra o que ligar nela e segue sozinho. Está na primeira abertura, como opcional, no menu **Conectar uma TV…** e em Ajustes.
