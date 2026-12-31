@@ -15,6 +15,8 @@ public struct Contexto: Encodable, Sendable {
     public var ditando: Bool?
     /// Serviços do dono que respondem sem mexer na tela.
     public var conectores: [String]?
+    /// "conectada" ou "não conectada": a televisão que ele controla pela rede.
+    public var tv: String?
     public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]? = nil, em_andamento: String? = nil) {
         self.reuniao = reuniao; self.app = app; self.historico = historico; self.fala = fala; self.desde_acao_s = desde_acao_s; self.ultimas_acoes = ultimas_acoes; self.em_andamento = em_andamento
     }

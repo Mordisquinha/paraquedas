@@ -2,6 +2,20 @@
 
 Tudo em 28/12/2026, num MacBook com M1 e 8 GB. As falas de teste foram escritas por IA e parte delas já era conhecida quando o detector foi ajustado: leia os números como otimistas.
 
+## 0.34: Fire TV (31/12/2026)
+| O que | Medido |
+|---|---|
+| Uma tecla pelo comando comum (`input keyevent`) | 1,1 s |
+| Uma tecla pelo ajudante do Paraquedas | 0,02 s; a primeira depois de conectar, 0,7 s |
+| Achar a TV na rede | 0,13 s |
+| Conectar numa TV já autorizada | 0,1 s |
+| Mudar o volume | 0,13 s |
+| Pedido claro de volume, sem consultar o Claude | 0,08 s para executar; 0,97 s contando a espera pelo fim da frase |
+| Decisão com frases de TV e parecidas do Mac (14) | 11 certas de primeira. Depois do ajuste, 2 das 3 erradas passaram; a terceira ("conserta o controle da TV") só foi repetida com outras palavras |
+| Provas antigas repetidas: pedidos feitos | 51 de 52 |
+
+Medido numa única Fire TV Stick (Fire OS 8), com tecla nula e volume no mesmo nível, para não mexer no que estava passando. A primeira autorização foi provada com uma TV simulada. Faltam abrir apps, buscar títulos e navegar numa TV de verdade pelo app. A conversa "Nina está travando, resolva isso" às vezes vira ação; a versão anterior erra igual.
+
 ## 0.33: vídeo, serviços e print (31/12/2026)
 | O que | Antes | Agora |
 |---|---|---|

@@ -1,0 +1,212 @@
+import Foundation
+import Network
+import Security
+
+/// Um aparelho que se anuncia na rede de casa.
+public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var id: String, nome: String, ip: String; public var modelo = "", imagem = true
+    public init(id: String, nome: String, ip: String, modelo: String = "", imagem: Bool = true) { self.id = id; self.nome = nome; self.ip = ip; self.modelo = modelo; self.imagem = imagem } }
+
+/// Procura aparelhos por Bonjour, sem varrer a rede.
+@MainActor public final class Radar {
+    public enum Tipo: String { case fireTV = "_amzn-wplay._tcp", cast = "_googlecast._tcp" }
+    public private(set) var achados: [Aparelho] = []
+    /// O macOS está perguntando, ou já disse não, sobre a rede local.
+    public private(set) var negado = false
+    public var aoMudar: () -> Void = {}
+    private var busca: NWBrowser?, vistos: Set<String> = []; private let tipo: Tipo
+    public init(_ t: Tipo) { tipo = t }
+    public func ligar() {
+        parar(); let b = NWBrowser(for: .bonjourWithTXTRecord(type: tipo.rawValue, domain: "local."), using: .tcp); busca = b
+        b.stateUpdateHandler = { [weak self] e in Task { @MainActor in guard let self else { return }; let n = if case .waiting = e { true } else { false }; if n != self.negado { self.negado = n; self.aoMudar() } } }
+        b.browseResultsChangedHandler = { [weak self] rs, _ in Task { @MainActor in for r in rs { self?.ler(r) } } }
+        b.start(queue: .main)
+    }
+    public func parar() { busca?.cancel(); busca = nil; vistos = [] }
+    private func ler(_ r: NWBrowser.Result) {
+        guard case .service(let servico, _, _, _) = r.endpoint, case .bonjour(let t) = r.metadata, vistos.insert(servico).inserted else { return }
+        let cast = tipo == .cast, id = t[cast ? "id" : "u"] ?? servico, nome = t[cast ? "fn" : "n"] ?? "", modelo = t["md"] ?? "", imagem = !cast || (Int(t["ca"] ?? "") ?? 1) & 1 == 1
+        Task { // o endereço vem de abrir e fechar a porta que ele mesmo anunciou
+            let f = Fio(r.endpoint); defer { f.fechar() }
+            guard (try? await f.abrir(3)) != nil, let ip = f.ip else { vistos.remove(servico); return }
+            achados.removeAll { $0.id == id }; achados.append(Aparelho(id: id, nome: nome.isEmpty ? cast ? "Televisor" : "Fire TV" : nome, ip: ip, modelo: modelo, imagem: imagem)); achados.sort { ($0.imagem ? 0 : 1, $0.nome) < ($1.imagem ? 0 : 1, $1.nome) }; aoMudar()
+        }
+    }
+    /// O aparelho mudou de endereço: procura o mesmo, nunca outro.
+    static func achar(_ id: String, _ t: Tipo, _ s: Double = 4) async -> Aparelho? {
+        let r = Radar(t), fim = Date().addingTimeInterval(s); r.ligar(); defer { r.parar() }
+        while Date() < fim, !Task.isCancelled { if let a = r.achados.first(where: { $0.id == id }) { return a }; try? await Task.sleep(for: .milliseconds(80)) }; return nil
+    }
+}
+
+/// A Fire TV e o som do televisor, obedecendo a frases curtas: "abrir netflix", "volume 10", "direita 3".
+@MainActor public final class Televisao {
+    public struct Conexao: Codable, Equatable { public var tv: Aparelho, som: Aparelho?; public init(tv: Aparelho, som: Aparelho?) { self.tv = tv; self.som = som } }
+    public struct Feito: Equatable { public let texto: String; /// Ele perguntou algo: a resposta aparece e é falada.
+        public var resposta = false }
+    public static let uma = Televisao(guardar: UserDefaults.standard, pasta: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Piloto"))
+    public private(set) var conexao: Conexao? { didSet { if let d = try? JSONEncoder().encode(conexao) { lugar.set(d, forKey: "tv") }; aoMudar() } }
+    public var aoMudar: () -> Void = {}
+    private let lugar: UserDefaults, pasta: URL; private var adb: Adb?, teclas: Adb?, dorme: Task<Void, Never>?, tem: (em: Date, nomes: Set<String>)?, telas: [String: String] = [:]
+    /// No ensaio, a TV pode ser outra porta deste Mac.
+    private let porta = UInt16(ProcessInfo.processInfo.environment["PILOTO_TV_PORTA"] ?? "") ?? 5555
+    public init(guardar: UserDefaults, pasta: URL) { lugar = guardar; self.pasta = pasta; conexao = guardar.data(forKey: "tv").flatMap { try? JSONDecoder().decode(Conexao?.self, from: $0) } }
+
+    // MARK: conectar
+    public enum Passo: Sendable { case aceite, depuracao }
+    /// Espera o dono fazer a parte dele na TV e segue sozinho. `aoPrecisar` diz o que falta.
+    public func parear(_ a: Aparelho, aoPrecisar: @escaping @MainActor (Passo) -> Void) async throws {
+        let novo = Adb(a.ip, porta: porta, chave: try ChaveTV.daqui(pasta))
+        while true {
+            do { try await novo.entrar(aceite: 90) { Task { @MainActor in aoPrecisar(.aceite) } }; break }
+            catch ErroTV.depuracao { aoPrecisar(.depuracao); try await Task.sleep(for: .seconds(1.5)) }
+            catch ErroTV.faltaAceitar { aoPrecisar(.aceite); try await Task.sleep(for: .seconds(1)) } // recusou ou deixou passar: a TV pergunta de novo
+        }
+        var b = a; b.modelo = (try? await novo.rodar("getprop ro.product.model")) ?? ""
+        soltar(); adb = novo; tem = nil; telas = [:]; conexao = Conexao(tv: b, som: conexao?.tv.id == a.id ? conexao?.som : nil); aquecer()
+    }
+    public func som(de a: Aparelho?) { conexao?.som = a }
+    public func esquecer() { soltar(); conexao = nil }
+    private func soltar() { let x = [adb, teclas]; adb = nil; teclas = nil; Task { for a in x { await a?.fechar() } } }
+
+    private func ligada() throws -> Adb { guard let c = conexao else { throw ErroTV.semConexao }; if let adb { return adb }; let a = Adb(c.tv.ip, porta: porta, chave: try ChaveTV.daqui(pasta)); adb = a; return a }
+    private func teclado() throws -> Adb { guard let c = conexao else { throw ErroTV.semConexao }; if let teclas { return teclas }; let a = Adb(c.tv.ip, porta: porta, chave: try ChaveTV.daqui(pasta)); teclas = a; return a }
+    /// Deixa o ajudante de teclas pronto; três minutos sem uso e ele sai da TV.
+    public func aquecer() { guard conexao != nil, let t = try? teclado() else { return }; adiarSono(); Task { try? await t.tecla("keyevent 0") } }
+    private func adiarSono() { dorme?.cancel(); dorme = Task { try? await Task.sleep(for: .seconds(180)); if !Task.isCancelled { soltar() } } }
+    /// O endereço pode ter mudado: procura a mesma TV e tenta mais uma vez. Só vale para quem nem chegou a abrir a conexão.
+    private func comTV<T>(_ f: (Televisao) async throws -> T) async throws -> T {
+        adiarSono()
+        do { return try await f(self) } catch ErroTV.naoAchei {
+            guard let c = conexao, let a = await Radar.achar(c.tv.id, .fireTV), a.ip != c.tv.ip else { throw ErroTV.naoAchei }
+            soltar(); conexao?.tv.ip = a.ip; return try await f(self)
+        }
+    }
+    @discardableResult private func rodar(_ c: String, limite: Double = 15) async throws -> String { try await comTV { try await $0.ligada().rodar(c, limite: limite) } }
+
+    // MARK: teclas
+    static let codigos: [String: Int] = ["home": 3, "voltar": 4, "menu": 82, "cima": 19, "baixo": 20, "esquerda": 21, "direita": 22, "ok": 23, "apagar": 89, "play": 126, "pause": 127, "playpause": 85, "avancar": 90, "retroceder": 89, "proximo": 87, "anterior": 88]
+    static let sinonimos = ["liga": "ligar", "acordar": "ligar", "desliga": "desligar", "dormir": "desligar", "inicio": "home", "volta": "voltar", "sobe": "cima", "subir": "cima", "desce": "baixo", "descer": "baixo", "enter": "ok", "selecionar": "ok", "confirmar": "ok",
+                            "tocar": "play", "continuar": "play", "pausa": "pause", "pausar": "pause", "parar": "pause", "proxima": "proximo", "abre": "abrir", "buscar": "buscar", "procurar": "buscar", "pesquisar": "buscar", "escrever": "digitar", "silenciar": "mudo", "estado": "status"]
+    /// Uma tecla do controle na tela: vai na hora.
+    public func apertar(_ nome: String, vezes: Int = 1) async throws {
+        guard let c = Self.codigos[nome] else { throw ErroTV.naoEntendi(nome) }
+        for i in 0..<max(1, min(20, vezes)) { if i > 0 { try await Task.sleep(for: .milliseconds(280)) } // mais junto do que isso a tela inicial engole
+            try await comTV { try await $0.teclado().tecla("keyevent \(c)") } }
+    }
+
+    /// Vários pedidos numa frase vêm separados por ";".
+    public func fazer(_ linha: String, confirmar: (Confirmacao) async -> Bool) async throws -> Feito {
+        guard conexao != nil else { throw ErroTV.semConexao }; var ditos: [String] = [], resposta = false
+        for p in linha.split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) where !p.isEmpty { try Task.checkCancellation(); let f = try await um(p, confirmar); ditos.append(f.texto); resposta = resposta || f.resposta }
+        guard !ditos.isEmpty else { throw ErroTV.naoEntendi(linha) }
+        return Feito(texto: resposta ? ditos.joined(separator: ". ") : "Na TV: " + ditos.joined(separator: ", "), resposta: resposta)
+    }
+    private func um(_ s: String, _ confirmar: (Confirmacao) async -> Bool) async throws -> Feito {
+        let p = s.split(separator: " ").map(String.init), a = normal(p[0]), v = Self.sinonimos[a] ?? a, resto = p.dropFirst().joined(separator: " "), n = p.dropFirst().compactMap { Int($0) }.first
+        switch v {
+        case "volume": let q = normal(p.dropFirst().first ?? "")
+            if let n, Int(q) == n { return Feito(texto: "volume em \(try await volume(["level": Double(max(0, min(100, n))) / 100]).nivel)") }
+            guard ["mais", "menos"].contains(q) else { return Feito(texto: "O volume da TV está em \(try await volume().nivel)", resposta: true) }
+            let agora = try await volume().nivel, quer = max(0, min(100, agora + (q == "mais" ? 1 : -1) * 3 * (n ?? 1))); return Feito(texto: "volume em \(try await volume(["level": Double(quer) / 100]).nivel)")
+        case "mudo": let m = resto.isEmpty ? try await !volume().mudo : !["nao", "tirar", "desligar"].contains(normal(resto)); return Feito(texto: try await volume(["muted": m]).mudo ? "no mudo" : "som de volta")
+        case "ligar", "desligar": let quer = v == "ligar"
+            if try await acesa() != quer { try await comTV { try await $0.teclado().tecla("keyevent \(quer ? 224 : 223)") }; var foi = false; for _ in 0..<12 where !foi { try await Task.sleep(for: .milliseconds(300)); foi = try await acesa() == quer }; guard foi else { throw ErroTV.recusou("Mandei \(v), mas a Fire TV não mudou") } }
+            return Feito(texto: quer ? "ligada" : "em repouso")
+        case "abrir": guard !resto.isEmpty else { throw ErroTV.naoEntendi(s) }; return Feito(texto: "abri \(try await abrir(resto))")
+        case "buscar": guard !resto.isEmpty else { throw ErroTV.naoEntendi(s) }; try await buscar(resto); return Feito(texto: "busquei \(resto)")
+        case "digitar": let t = Self.ascii(resto); guard !t.isEmpty else { throw ErroTV.naoEntendi(s) }; try await rodar("input text " + Self.aspas(t.replacingOccurrences(of: " ", with: "%s")), limite: 30); return Feito(texto: "digitei \(t)")
+        case "apps": let i = try await instalados(), c = Self.apps.filter { $0.pacotes.contains(where: i.contains) }.map(\.nome); return Feito(texto: c.isEmpty ? "Não reconheci nenhum app da sua TV" : "Na TV eu abro pelo nome: " + c.joined(separator: ", "), resposta: true)
+        case "status": let f = try await naFrente(), app = Self.apps.first { $0.pacotes.contains(f) }?.nome; return Feito(texto: try await acesa() ? app.map { "A TV está ligada, com \($0) aberto" } ?? "A TV está ligada" : "A Fire TV está em repouso", resposta: true)
+        case "ok":
+            // Só as telas da Amazon vendem coisas; nelas ele lê o botão antes de apertar.
+            if try await naFrente().hasPrefix("com.amazon"), Self.compra(try await emFoco()), await !confirmar(Confirmacao(texto: "Isso compra ou assina algo na TV. Posso apertar OK?", envio: true, pagamento: true)) { throw ErroTV.recusou("Não apertei OK") }
+            try await apertar("ok", vezes: 1); return Feito(texto: "ok")
+        default: guard Self.codigos[v] != nil else { throw ErroTV.naoEntendi(s) }; try await apertar(v, vezes: n ?? 1); return Feito(texto: (n ?? 1) > 1 ? "\(v) \(n!) vezes" : v) }
+    }
+    /// Todas as ordens são das que ele conhece: "abrir youtube; volume 8".
+    public static func entende(_ s: String) -> Bool {
+        let v = s.split(separator: ";").map { normal($0.split(separator: " ").first.map(String.init) ?? "") }
+        return !v.isEmpty && v.allSatisfy { let x = sinonimos[$0] ?? $0; return codigos[x] != nil || ["volume", "mudo", "ligar", "desligar", "abrir", "buscar", "digitar", "apps", "status"].contains(x) }
+    }
+    static func compra(_ s: String) -> Bool { s.contains("R$") || normal(s).split(separator: " ").contains { p in ["compr", "alug", "assin", "pagar", "buy", "rent", "subscri", "purchase"].contains { p.hasPrefix($0) } } }
+
+    // MARK: o que a TV responde
+    private func acesa() async throws -> Bool { try await rodar("dumpsys power | grep -m1 mWakefulness=").contains("Awake") }
+    private func naFrente() async throws -> String { let r = try await rodar("dumpsys window | grep mCurrentFocus"); return r.firstMatch(of: #/\s([\w.]+)\//#).map { String($0.1) } ?? "" }
+    private func emFoco() async throws -> String { // o texto do que está selecionado
+        let x = try await rodar("uiautomator dump /sdcard/pq.xml >/dev/null 2>&1; cat /sdcard/pq.xml; rm -f /sdcard/pq.xml", limite: 20)
+        guard let i = x.range(of: "focused=\"true\"", options: .backwards), let a = x[..<i.lowerBound].range(of: "<node", options: .backwards) else { return "" }
+        return x[a.lowerBound...].prefix(2500).matches(of: #/(?:text|content-desc)="([^"]+)"/#).map { String($0.1) }.joined(separator: " ")
+    }
+    private func instalados() async throws -> Set<String> {
+        if let a = tem, Date().timeIntervalSince(a.em) < 600 { return a.nomes }
+        let n = Set(try await rodar("pm list packages").split(separator: "\n").compactMap { $0.hasPrefix("package:") ? String($0.dropFirst(8)) : nil }); tem = (Date(), n); return n
+    }
+    static let apps: [(nome: String, outros: [String], pacotes: [String])] = [
+        ("Netflix", [], ["com.netflix.ninja"]), ("YouTube", ["you tube"], ["com.amazon.firetv.youtube", "com.google.android.youtube.tv"]), ("Prime Video", ["prime", "primevideo", "amazon prime"], ["com.amazon.firebat", "com.amazon.avod", "com.amazon.avod.thirdpartyclient"]),
+        ("Disney+", ["disney", "disney plus"], ["com.disney.disneyplus"]), ("Max", ["hbo", "hbo max"], ["com.wbd.stream", "com.hbo.hbonow"]), ("Globoplay", ["globo", "globo play"], ["com.globo.globotv"]), ("Spotify", [], ["com.spotify.tv.android"]),
+        ("Apple TV", ["appletv"], ["com.apple.atve.amazon.appletv"]), ("Twitch", [], ["tv.twitch.android.viewer"]), ("Plex", [], ["com.plexapp.android"]), ("Silk", ["navegador", "internet"], ["com.amazon.cloud9"])]
+    static func app(_ s: String) -> (nome: String, outros: [String], pacotes: [String])? { let q = normal(s); return apps.first { normal($0.nome) == q || $0.outros.contains(q) } }
+    private func achar(_ s: String) async throws -> (nome: String, pacote: String) {
+        let i = try await instalados()
+        if let a = Self.app(s) { guard let p = a.pacotes.first(where: i.contains) else { throw ErroTV.recusou("\(a.nome) não está instalado na TV") }; return (a.nome, p) }
+        let q = normal(s).replacingOccurrences(of: " ", with: ""), v = q.count > 2 ? i.filter { $0.replacingOccurrences(of: ".", with: "").lowercased().contains(q) }.sorted() : []
+        guard v.count == 1 else { throw ErroTV.recusou(v.isEmpty ? "Não achei \(s) entre os apps da TV" : "Mais de um app da TV combina com \(s)") }; return (s, v[0])
+    }
+    private func abrir(_ s: String) async throws -> String {
+        let (nome, p) = try await achar(s)
+        if telas[p] == nil { for c in ["LEANBACK_LAUNCHER", "LAUNCHER"] where telas[p] == nil { telas[p] = try await rodar("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.\(c) \(p) | tail -n 1").split(separator: "\n").last.map(String.init).flatMap { $0.hasPrefix(p + "/") ? $0 : nil } } }
+        guard let t = telas[p] else { throw ErroTV.recusou("\(nome) não tem uma tela para abrir") }; try await iniciar("-n " + Self.aspas(t)); return nome
+    }
+    private func iniciar(_ a: String) async throws { let r = try await rodar("am start " + a); if r.contains("Error") || r.contains("Exception") || r.contains("unable to resolve") { telas = [:]; tem = nil; throw ErroTV.recusou("A TV não abriu") } }
+    private func buscar(_ s: String) async throws {
+        if let m = s.firstMatch(of: #/(?i)^(.+?)\s+(?:em|no|na)\s+you ?tube$/#) { // os links https são ignorados pelo YouTube da TV; este é o endereço do app
+            let q = String(m.1).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""; try await iniciar("-a android.intent.action.VIEW -d \(Self.aspas("youtube://search?query=" + q)) \(try await achar("youtube").pacote)"); return
+        }
+        // Busca geral: início, aba Pesquisar à esquerda, desce ao teclado, digita e atravessa as 6 colunas até a sugestão, que é o próprio texto.
+        let t = Self.ascii(s); guard !t.isEmpty else { throw ErroTV.naoEntendi(s) }
+        try await rodar("input keyevent 3; sleep 2; input keyevent 21; sleep 1; input keyevent 20; sleep 0.3; input text \(Self.aspas(t.replacingOccurrences(of: " ", with: "%s"))); sleep 1; for i in $(seq 6); do input keyevent 22 & sleep 0.35; done; wait", limite: 40)
+        guard try await emFoco().lowercased().contains(t.lowercased()) else { throw ErroTV.recusou("Tentei buscar \(s), mas a tela da TV não ficou como eu esperava") } // nunca aperta OK às cegas
+        try await apertar("ok")
+    }
+    static func ascii(_ s: String) -> String { String(s.folding(options: .diacriticInsensitive, locale: nil).unicodeScalars.filter { (32..<127).contains($0.value) }.map(Character.init)).trimmingCharacters(in: .whitespaces) }
+    static func aspas(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
+    public func volume(_ mudar: [String: Any]? = nil) async throws -> (nivel: Int, mudo: Bool) {
+        guard let s = conexao?.som else { throw conexao == nil ? ErroTV.semConexao : .semSom }
+        do { return try await Cast.volume(s.ip, mudar) } catch is CancellationError { throw CancellationError() } catch {
+            guard let a = await Radar.achar(s.id, .cast), a.ip != s.ip else { throw ErroTV.recusou("\(s.nome) não respondeu ao volume. Ele está ligado?") }; conexao?.som?.ip = a.ip; return try await Cast.volume(a.ip, mudar)
+        }
+    }
+
+    // MARK: ensaio
+    public func nula() async throws { try await comTV { try await $0.teclado().tecla("keyevent 0") } }
+    public static func compras(_ s: String) -> Bool { compra(s) }
+    /// n × (-1/n) = -1 e 2⁴⁰⁹⁶ mod n menor que n; e a TV aceitaria a assinatura.
+    public static func provaDaChave() -> Bool {
+        guard let c = try? ChaveTV.nova(), let p = try? c.publica(), p.count == 524, let pub = SecKeyCopyPublicKey(c.chave) else { return false }
+        func w(_ i: Int) -> UInt32 { p.subdata(in: i * 4..<i * 4 + 4).enumerated().reduce(0) { $0 | UInt32($1.element) << (8 * UInt32($1.offset)) } }
+        let d = Data((0..<20).map { UInt8($0) }); guard let a = try? c.assinar(d) else { return false }
+        return w(0) == 64 && w(2) &* w(1) == .max && w(130) == 65537 && SecKeyVerifySignature(pub, .rsaSignatureDigestPKCS1v15SHA1, d as CFData, a as CFData, nil)
+    }
+    /// Para conferir com o adbkey.pub que o adb criou neste Mac.
+    public static func publicaDaqui() throws -> String { try ChaveTV.daqui(FileManager.default.temporaryDirectory).publica().base64EncodedString() }
+
+    // MARK: a frase inteira, sem ir ao Claude
+    /// Pedido que termina ou começa citando a TV e não deixa dúvida: "abre a Netflix na TV", "volume da TV em 10". O resto o Claude decide.
+    public static func atalho(_ fala: String) -> Decisao? {
+        var t = " " + normal(fala) + " "; guard !fala.contains("?"), t.count < 90, let m = t.firstMatch(of: #/ (?:(?:n?d?[ao]|em|pra|pela) )?(?:minha )?(?:fire ?tv|televisao|tv) /#) else { return nil }
+        t.replaceSubrange(m.range, with: " "); guard !t.contains(" tv "), !t.contains(" apple ") else { return nil }
+        t = t.trimmingCharacters(in: .whitespaces); for x in ["por favor", "ai", "agora", "pra mim"] where t.hasSuffix(" " + x) { t = String(t.dropLast(x.count + 1)) }
+        for x in ["por favor ", "pode "] where t.hasPrefix(x) { t = String(t.dropFirst(x.count)) }
+        func d(_ a: String) -> Decisao { Decisao(confianca: 100, acao: "tv", alvo: a) }
+        if let m = t.wholeMatch(of: #/(?:(?:coloc|poe|ponh|bot|deix|mud|abaix|aument|diminu|sob)\w* )?(?:o )?(?:volume|som) (?:em|para|pra|no|a) (\d{1,3})/#), let n = Int(m.1), n <= 100 { return d("volume \(n)") }
+        if t.wholeMatch(of: #/(?:aument|sob)\w* (?:o )?(?:volume|som)/#) != nil { return d("volume mais 2") }
+        if t.wholeMatch(of: #/(?:abaix|diminu|baix)\w* (?:o )?(?:volume|som)/#) != nil { return d("volume menos 2") }
+        if let m = t.wholeMatch(of: #/(?:abr[aei]r?|coloc\w*|entr\w*) (?:n?[oa] )?(.+)/#), let a = app(String(m.1)) { return d("abrir \(a.nome)") }
+        if let m = t.wholeMatch(of: #/(paus\w*|desliga\w*|liga\w*|volt\w*|continu\w*|silenci\w*)/#) { let v = String(m.1); for (p, c) in [("paus", "pause"), ("desliga", "desligar"), ("liga", "ligar"), ("volt", "voltar"), ("continu", "play"), ("silenci", "mudo sim")] where v.hasPrefix(p) { return d(c) } }
+        return nil
+    }
+    /// Gerado por ferramentas/teclado.py, onde está o que ele faz.
+    static let teclado = "ZGV4CjAzNQC0ko22dXrOpmY8x2C90aV5Py/Vqh9UIk/4AwAAcAAAAHhWNBIAAAAAAAAAAGQDAAAXAAAAcAAAAAwAAADMAAAABgAAAPwAAAACAAAARAEAAAcAAABUAQAAAQAAAIwBAABMAgAArAEAAB4CAAAhAgAAKQIAACwCAAAwAgAAPgIAAGICAAB8AgAAkwIAALACAADHAgAA2QIAAO0CAAABAwAAFQMAABgDAAAcAwAAMQMAADUDAAA7AwAAQAMAAEkDAABTAwAABAAAAAUAAAAGAAAABwAAAAgAAAAJAAAACgAAAAsAAAAMAAAADQAAAA4AAAAQAAAAAgAAAAgAAAAAAAAADwAAAAoAAAAAAgAADwAAAAoAAAAIAgAADwAAAAoAAAAQAgAADwAAAAoAAAAYAgAAAwAAAAsAAAAQAgAACQADABEAAAAJAAUAEwAAAAAABAASAAAAAQAEABIAAAACAAIAAQAAAAIAAAAVAAAABAABAAEAAAAFAAMAFAAAAAgABQAWAAAAAAAAAAEAAAAHAAAAAAAAAP////8AAAAAWgMAAAAAAAAFAAEAAgAAAAAAAAAiAAAAYgEAACICBABwIAQAEgAiAAIAcCACACAAGgMAAG4QAwAAAAwBOAEPAG4gBgAxAAwCcRABAAIAYgIBAG4gBQASACjuDgABAAAAAwAAAAEAAAAGAAAAAQAAAAgAAAABAAAACwABIAAGPGluaXQ+AAFMAAJMTAAMTFBhcmFxdWVkYXM7ACJMY29tL2FuZHJvaWQvY29tbWFuZHMvaW5wdXQvSW5wdXQ7ABhMamF2YS9pby9CdWZmZXJlZFJlYWRlcjsAFUxqYXZhL2lvL0lucHV0U3RyZWFtOwAbTGphdmEvaW8vSW5wdXRTdHJlYW1SZWFkZXI7ABVMamF2YS9pby9QcmludFN0cmVhbTsAEExqYXZhL2lvL1JlYWRlcjsAEkxqYXZhL2xhbmcvT2JqZWN0OwASTGphdmEvbGFuZy9TdHJpbmc7ABJMamF2YS9sYW5nL1N5c3RlbTsAAVYAAlZMABNbTGphdmEvbGFuZy9TdHJpbmc7AAJpbgAEbWFpbgADb3V0AAdwcmludGxuAAhyZWFkTGluZQAFc3BsaXQAAAABAAAJrAMAAAwAAAAAAAAAAQAAAAAAAAABAAAAFwAAAHAAAAACAAAADAAAAMwAAAADAAAABgAAAPwAAAAEAAAAAgAAAEQBAAAFAAAABwAAAFQBAAAGAAAAAQAAAIwBAAABIAAAAQAAAKwBAAABEAAABAAAAAACAAACIAAAFwAAAB4CAAAAIAAAAQAAAFoDAAAAEAAAAQAAAGQDAAA="
+}

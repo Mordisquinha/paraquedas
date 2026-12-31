@@ -46,6 +46,10 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Atualizador.swift` | Lê a última versão no GitHub, baixa, confere SHA-256 e assinatura e troca o app; se a troca falha, volta o antigo |
 | `Nucleo/Camera.swift` | Câmera aberta da fala à resposta; grava em MP4 e escolhe um quadro nítido de cada lado do objeto |
 | `Nucleo/Conectores.swift` | Sessão do Claude já conectada aos MCPs do dono; libera leitura e confere cada alteração |
+| `Nucleo/Fio.swift` | Fala com a TV sem programa externo: protocolo ADB (chave RSA, sessões) e volume por Google Cast |
+| `Nucleo/Televisao.swift` | Acha a TV por Bonjour, guarda a conexão, traduz ordens curtas e reconhece pedidos claros sem ir ao Claude |
+| `piloto/JanelaTV.swift` | Tela de conexão, que segue sozinha, e o controle na tela |
+| `ferramentas/teclado.py` | Gera o ajudante de teclas (1 KB) que roda na TV enquanto a conexão está aberta |
 | `Nucleo/Recorte.swift` | Print de um trecho: fotografa a janela em resolução cheia e encaixa o corte nas linhas de texto |
 | `Nucleo/Participantes.swift` | Transcreve no Mac o que sai do computador e diz se uma frase do microfone veio dele |
 | `Nucleo/Chamada.swift` | Lê na janela do Google Meet o nome de quem está com o contorno azul |

@@ -157,6 +157,31 @@ import Nucleo
             while f.framePosition < f.length { let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 1600)!; try f.read(into: b, frameCount: 1600); d.gravador.receber(b); if !falou, Double(f.framePosition) > 1.5 * f.processingFormat.sampleRate { falou = true; d.ouvir(a[2], final: false, app: "Teste", reuniao: false) } }
             d.ouvir(a[2], final: true, app: "Teste", reuniao: false); d.fecharAudio(); print(d.momentos(Diario.chave(Date())))
         case "prompt": print(promptDecisor())
+        case "tvtela": // <foto.png> <procurando|varias|nada|negado|depuracao|aceite|som|pronta>: o desenho de cada etapa, sem procurar nada
+            let e = EstadoTV(.uma), n = a[2]; e.conexao = nil; e.etapa = ["depuracao": .depuracao, "aceite": .aceite, "som": .som, "pronta": .pronta][n] ?? .procurando; e.demora = n == "nada"; e.negado = n == "negado"
+            if n == "varias" { e.tvs = [Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), Aparelho(id: "2", nome: "Fire TV do quarto", ip: "")] }
+            if n == "som" { e.caixas = [Aparelho(id: "1", nome: "TV da sala", ip: "", modelo: "Android TV"), Aparelho(id: "2", nome: "Caixa da cozinha", ip: "", modelo: "Nest Mini", imagem: false)] }
+            if n == "pronta" { e.conexao = .init(tv: Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), som: Aparelho(id: "2", nome: "TV da sala", ip: "")); e.temVolume = true; e.nivel = 24; e.acesa = a.count > 3 ? a[3] : nil }
+            let v = NSHostingView(rootView: VistaTV(e: e)); v.appearance = NSAppearance(named: .darkAqua)
+            let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.6))
+            let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); print(n, "altura", v.bounds.height)
+        case "tvviva": // <segundos> <foto.png>: a janela de verdade, atrás das outras, achando e conectando a TV da casa; nada fica guardado e nenhuma tecla é apertada
+            let app = NSApplication.shared; app.setActivationPolicy(.accessory); app.finishLaunching(); let casa = UserDefaults(suiteName: "paraquedas.ensaio.viva")!; casa.removePersistentDomain(forName: "paraquedas.ensaio.viva")
+            let t = Televisao(guardar: casa, pasta: FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-tv")), e = EstadoTV(t), t0 = Date(), v = NSHostingController(rootView: VistaTV(e: e)); v.sizingOptions = .preferredContentSize
+            let w = NSWindow(contentRect: .init(x: 60, y: 60, width: 560, height: 560), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentViewController = v; w.orderBack(nil); e.comecar(); var antes = ""
+            while Date().timeIntervalSince(t0) < Double(a[1])! {
+                if let x = app.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02), inMode: .default, dequeue: true) { app.sendEvent(x) }; try await Task.sleep(for: .milliseconds(10))
+                let agora = "\(e.etapa) tvs=\(e.tvs.count) caixas=\(e.caixas.count) altura=\(Int(w.frame.height)) volume=\(e.temVolume) erro=\(e.erro ?? "não")"; if agora != antes { antes = agora; print(String(format: "%.1f s", Date().timeIntervalSince(t0)), agora) }
+                if e.etapa == .som, let c = e.caixas.first(where: \.imagem) { e.deQuem(c) }
+            }
+            let r = v.view.bitmapImageRepForCachingDisplay(in: v.view.bounds)!; v.view.cacheDisplay(in: v.view.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[2])); e.parar(); t.esquecer(); casa.removePersistentDomain(forName: "paraquedas.ensaio.viva"); try await Task.sleep(for: .milliseconds(300))
+        case "tv": // <ordem>…: acha a TV da casa, conecta e mede cada ordem; a conexão do ensaio não fica guardada no app
+            let casa = UserDefaults(suiteName: "paraquedas.ensaio.tv")!; casa.removePersistentDomain(forName: "paraquedas.ensaio.tv"); let t = Televisao(guardar: casa, pasta: FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-tv")), r = Radar(.fireTV), c = Radar(.cast), t0 = Date(); var alvo: Aparelho?
+            if let ip = ProcessInfo.processInfo.environment["PILOTO_TV_IP"] { alvo = Aparelho(id: "ensaio", nome: "Ensaio", ip: ip) } else { r.ligar(); c.ligar(); while r.achados.isEmpty || c.achados.isEmpty, Date().timeIntervalSince(t0) < 8 { try await Task.sleep(for: .milliseconds(50)) }; alvo = r.achados.first }
+            print(String(format: "busca %.2f s: %d Fire TV, %d som, negado=%d", Date().timeIntervalSince(t0), r.achados.count, c.achados.count, r.negado ? 1 : 0)); guard let alvo else { break }; let t1 = Date()
+            try await t.parear(alvo) { print("   precisa:", $0) }; t.som(de: c.achados.first { $0.imagem }); print(String(format: "conectou %.2f s", Date().timeIntervalSince(t1)), t.conexao?.tv.modelo ?? "")
+            for o in a.dropFirst() { let t2 = Date(); do { let x = o.hasPrefix("nula") ? "tecla nula" : try await t.fazer(o) { print("   perguntaria:", $0.texto); return false }.texto; if o == "nula" { try await t.nula() }; print(String(format: "%.3f s | %@ => %@", Date().timeIntervalSince(t2), o, x)) } catch { print(String(format: "%.3f s | %@ => ERRO %@", Date().timeIntervalSince(t2), o, error.localizedDescription)) } }
+            t.esquecer(); casa.removePersistentDomain(forName: "paraquedas.ensaio.tv"); try await Task.sleep(for: .milliseconds(300))
         case "vistas": // <vídeo> <pasta>: as imagens que ele escolheria
             for q in await Camera.vistas(URL(fileURLWithPath: a[1])) { print(String(format: "%.2f s", q.s)); try q.jpeg.write(to: URL(fileURLWithPath: a[2] + String(format: "/%05.2f.jpg", q.s))) }
         case "conector": // <pedido>…: pergunta aos serviços ligados e mede; nega tudo o que não for só leitura
@@ -217,6 +242,17 @@ import Nucleo
         ver(Politica.soEnvio("Enviar") && !Politica.soEnvio("Enviar pagamento") && !Politica.soEnvio("Apagar") && !Politica.soEnvio("Enviar e excluir"), "só envio puro aceita voz")
         for x in ["me mostra aquela foto do cachorro que eu te mostrei ontem", "qual era o livro que eu te mostrei", "aquela tela de ontem com o preço"] { ver(Lembranca.pediu(x), "procura na memória: \(x)"); ver(!Politica.mostrando(x), "não abre a câmera: \(x)") }
         for x in ["olha isso", "abre o YouTube", "tira uma foto", "mostra a tela inteira"] { ver(!Lembranca.pediu(x), "não é lembrança: \(x)") }
+        do { // televisão
+            func at(_ s: String) -> String? { Televisao.atalho(s)?.alvo }
+            let certos = ["abrir a Netflix na minha TV": "abrir Netflix", "Volume da TV em 10": "volume 10", "mude o volume da minha TV para 10": "volume 10", "aumenta o volume da TV": "volume mais 2", "Abre o YouTube na TV, por favor": "abrir YouTube", "pausa a TV": "pause", "desliga a televisão": "desligar", "liga a Fire TV": "ligar", "abre a disney plus na tv": "abrir Disney+"], tortos = certos.filter { at($0.key) != $0.value }
+            ver(tortos.isEmpty, "TV: pedido claro vai direto, sem ir ao Claude\(tortos.map { " | \($0.key) → \(at($0.key) ?? "nada")" }.joined())")
+            let duvidosos = ["abre a Netflix", "volume em 10", "quanto custa uma TV?", "abre o Apple TV no Mac", "eu abri a Netflix na TV ontem", "o volume da TV estava em 10 ontem", "cria um controle pra TV", "abre o YouTube na TV e deixa o volume em 8", "volume da TV em 300", "a TV da sala pausa sozinha"].filter { at($0) != nil }
+            ver(duvidosos.isEmpty, "TV: o que não é claro, ou é do Mac, não vira atalho \(duvidosos)")
+            ver(Televisao.entende("abrir youtube; volume 8") && Televisao.entende("ok") && !Televisao.entende("") && !Televisao.entende("Google Chrome"), "TV: reconhece a lista de ordens")
+            ver(Televisao.provaDaChave(), "TV: a chave no formato do Android confere e a assinatura vale"); ver(Televisao.compras("Comprar por R$ 14,90") && Televisao.compras("Alugar filme") && !Televisao.compras("Assistir agora") && !Televisao.compras("Compartilhar"), "TV: reconhece botão que gasta dinheiro")
+            let casa = UserDefaults(suiteName: "paraquedas.autoteste.tv")!; casa.removePersistentDomain(forName: "paraquedas.autoteste.tv"); let t = Televisao(guardar: casa, pasta: FileManager.default.temporaryDirectory)
+            do { _ = try await t.fazer("abrir netflix") { _ in true }; ver(false, "TV: sem conexão, avisa") } catch { ver(error as? ErroTV == .semConexao, "TV: sem conexão, avisa") }
+        }
         do { // câmera em vídeo, serviços, print e silêncio
             func vista(_ s: Double, _ onde: Range<Int>, _ v: Float, _ nit: Float, _ n: String) -> Cenas.Quadro { .init(s: s, nitidez: nit, miniatura: (0..<4608).map { onde.contains($0 % 2304) ? v : 0.4 }, jpeg: Data(n.utf8)) }
             var c = Cenas(), s = 0.0; for (i, lado) in ["frente", "verso", "rótulo", "tampa", "fundo"].enumerated() { for k in 0..<4 { c.entrar(vista(s, i * 300..<i * 300 + 250, 0.9, k == 2 ? 120 : 90, lado + (k == 2 ? " nítido" : ""))); s += 0.25 }; c.entrar(vista(s, i * 300 + 150..<i * 300 + 400, 0.65, 40, "virando")); s += 0.25 }

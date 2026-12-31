@@ -16,6 +16,7 @@
 | Conversas, telas e fotos guardadas no Histórico | **Só quando você pede para lembrar** | "Me mostra aquela foto de ontem", "o que ele falou sobre o contrato?": a busca é feita no Mac, e vão ao Claude até 6 imagens ou 18 falas que combinam, por busca. Os áudios nunca vão |
 | Perguntas de pesquisa | Sim, para o Claude e a busca na web | Quando a resposta não está na tela |
 | Conversa de cada tarefa, guardada no claude.ai | Sim, até você desligar | Com **Mostrar o chat das tarefas no Claude** ligado, como vem em instalações novas desde a 0.24: pedido, comandos, trechos de arquivos e respostas |
+| Ordens para a TV | O pedido, sim; a TV, não | A ordem vai do Mac direto à TV, pela sua rede. O Claude recebe o que você falou e se há uma TV conectada; ele não recebe o nome nem o endereço dela |
 | Consulta de versão nova | Nada sobre você | Ao abrir e a cada 6 horas ele pergunta ao GitHub qual é a última versão. O GitHub vê o endereço de rede, como em qualquer página |
 
 Tirando essa consulta, o destino é a Anthropic, pelo Claude Code instalado no Mac e com o login do dono. As regras de retenção são as da conta dele.
@@ -36,12 +37,14 @@ Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiv
 - `~/Library/Application Support/Piloto/tarefas.json`: nome, pasta, pedido, resultado e número do chat das últimas 60 tarefas.
 - Se o pedido fala do que já aconteceu ("resume o que você ouviu ontem"), o chat da tarefa recebe o caminho do Histórico e pode ler dele. O que ele ler vai ao Claude. Nos outros pedidos, o caminho não é informado.
 - O arquivo exportado não tem senha: quem o abrir vê e ouve tudo.
+- `~/Library/Application Support/Piloto/tv.chave`: a chave que a sua TV autorizou, se você conectou uma. Só o seu usuário lê. Se este Mac já tinha a do Android (`~/.android/adbkey`), ele usa aquela e não cria outra. Nome e endereço da TV ficam nas preferências do app.
 - `~/Library/Application Support/Piloto/instrucoes.md`: o que você escreveu em **Minhas instruções…**.
 - O registro do sistema recebe tempos e contagens, nunca o que foi dito.
 
 ## O que ele pergunta antes de fazer
 | Situação | O que acontece |
 |---|---|
+| Compra na TV | Antes de um "ok" nas telas da Amazon, lê o botão; se ele compra, aluga ou assina, pergunta. Em outros apps da TV ele não confere |
 | Pagamento | Pergunta sempre. Por voz, só vale a frase completa: "pode fazer" ou "pode pagar" |
 | Apagar, publicar, sair ou encerrar | Pergunta se isso não estava no seu pedido |
 | Mensagem que você mandou escrever | Envia. Diga "sem enviar" para ele só escrever |
@@ -51,6 +54,7 @@ Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiv
 Quando ele pergunta, "sim", "pode fazer" ou "não" bastam. Em reunião também, se ninguém falou nos últimos 3 segundos; se alguém falou junto, ele pede de novo ou um clique.
 
 ## Riscos que continuam existindo
+- A Depuração ADB dá controle amplo da TV a quem ela autorizar. Ligue só na rede de casa e desligue se deixar de usar.
 - Ele pode entender mal e agir. Diga "para" ou aperte Esc.
 - Uma página pode conter texto feito para enganar o agente. Ele é instruído a ignorar e passou no teste feito, mas isso não prova que resiste a todos.
 - Em reunião, avise as pessoas: o que o seu microfone capta vira texto e o que tem sinal de pedido vai ao Claude, com as suas falas logo antes. Com **Guardar conversas, áudios e telas** ligado, a sua voz e a dos participantes ficam gravadas em áudio neste Mac.

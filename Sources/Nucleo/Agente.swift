@@ -28,6 +28,8 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     /// Abre o que a tarefa deixou pronto.
     public var aoVer: (Tarefa) -> Void = { _ in }
     /// Consulta um serviço ligado por MCP no meio de um pedido. Devolve nil se nenhum resolve.
+    /// A televisão: uma ou mais ordens curtas separadas por ";".
+    public var aoTV: ((_ ordens: String, _ confirmar: @escaping (Confirmacao) async -> Bool) async throws -> String)?
     public var aoConector: ((_ pergunta: String, _ dito: String, _ confirmar: @escaping (Confirmacao) async -> Bool) async throws -> String?)?
     /// O que ele acabou de pôr na tela do dono: "manda essa foto" fala disto.
     private var mostradas: (itens: [Lembrado], em: Date)?
@@ -156,6 +158,10 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                         mostradas = ([Lembrado(url: u, em: Date(), descricao: "print que você acabou de tirar: \(p.texto ?? tela.titulo)")], Date()); aoMostrar([u])
                         return Resultado(feito: true, texto: u.path.hasPrefix(NSTemporaryDirectory()) ? "Print copiado" : "Print copiado e salvo", turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_)
                     } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
+                }
+                if p.acao == "tv", let aoTV {
+                    do { let r = try await aoTV(p.texto ?? p.alvo ?? "", confirmar); if primeira == nil { primeira = Date().timeIntervalSince(t0) }; nota += " \(n + 1): feito, \(r)." } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
+                    continue
                 }
                 if p.acao == "conector", let aoConector {
                     let r = try await aoConector(p.texto ?? pedido, dito ?? pedido, confirmar)

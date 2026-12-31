@@ -60,6 +60,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         let mem = Lembranca(pastaDiario); agente.lembranca = mem; agente.registros = { [weak self] in self?.memoria.registros ?? [] }
         agente.aoMostrar = { [weak self] us in guard let self else { return }; album = us; visor.e.foto = nil; visor.e.album = us.compactMap { $0.pathExtension == "mp4" ? Lembranca.miniatura($0, 1280).map { NSImage(cgImage: $0, size: .zero) } : NSImage(contentsOf: $0) }; if roteiro != nil { print("   [mostrou] \(us.map(\.lastPathComponent))") } }
         conectores.aoMudar = { UserDefaults.standard.set($0, forKey: "conectores") }
+        agente.aoTV = { [weak self] s, confirmar in guard self?.comTV == true else { throw ErroTV.semConexao }; self?.ultimaTV = Date(); return try await Televisao.uma.fazer(s, confirmar: confirmar).texto }
         agente.aoConector = { [weak self] q, dito, confirmar in
             guard let self, comConectores, !conectores.nomes.isEmpty else { return nil }
             if case .resposta(let t) = try await conectores.perguntar(q, dito: dito, aviso: { self.mostrar($0 + "…", fase: .agindo) }, confirmar: confirmar) { return t }; return nil
@@ -174,6 +175,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func prepararMac(aoAbrir: Bool = false) {
         let d = UserDefaults.standard; if d.string(forKey: "preparo") != "feito" { d.set("andando", forKey: "preparo"); if d.object(forKey: "chatAoVivo") == nil, faltaEssencial { d.set(true, forKey: "chatAoVivo") } } // a tela conta, e Ajustes desliga
         let some = aoAbrir && faltaEssencial // com tudo pronto desde o começo, a tela espera a pessoa
+        janelaPreparo.aoTV = { [weak self] in self?.abrirTV() }
         janelaPreparo.abrir(Preparo(.deVerdade()), sozinha: some) { [weak self] in
             // Fechada porque o app está saindo (a versão nova abriu, por exemplo): a preparação não terminou.
             guard let self, !encerrando else { return }; d.set("feito", forKey: "preparo"); diario.notice("preparo fechado, falta=\(self.falta ?? "nada", privacy: .public)")
@@ -288,6 +290,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if let t = teclaOuvir, t.nome.count == 1 { ouvir.keyEquivalent = t.nome.lowercased(); ouvir.keyEquivalentModifierMask = [t.modos & Tecla.ctrl != 0 ? .control : [], t.modos & Tecla.opcao != 0 ? .option : [], t.modos & Tecla.shift != 0 ? .shift : [], t.modos & Tecla.cmd != 0 ? .command : []] }
         v.append(ouvir); v.append(.separator())
         v.append(linha("Histórico", "clock", #selector(abrirHistorico)))
+        v.append(linha(Televisao.uma.conexao == nil ? "Conectar uma TV…" : "Controle da TV", "tv", #selector(abrirTV)))
         let correndo = Set(fundo.itens.compactMap(\.chat)), ts = projetos.tarefas.filter { !correndo.contains($0.id) }.sorted { $0.usada > $1.usada }.prefix(8)
         if !ts.isEmpty { v.append(linha("Tarefas", "bubble.left.and.text.bubble.right", filhos: ts.map { t in let i = t.paraVer == nil ? linha(t.nome, nil, #selector(verChat(_:)), t.id) : linha(t.nome, nil, filhos: [linha("Ver resultado", nil, #selector(verTarefa(_:)), t.id), linha("Ver chat", nil, #selector(verChat(_:)), t.id)]); i.subtitle = Self.dizer(t); return i })) }
         v.append(linha("Gatilhos", "bolt", filhos: gatilhos.itens.map { x in
@@ -303,12 +306,15 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     @objc private func verChat(_ i: NSMenuItem) { if let id = i.representedObject as? String { irAoChat(id) } }
     @objc private func verTarefa(_ i: NSMenuItem) { if let t = projetos.tarefas.first(where: { $0.id == i.representedObject as? String }) { verResultado(t) } }
-    private let janelaAjustes = JanelaAjustes()
+    private let janelaAjustes = JanelaAjustes(), janelaTV = JanelaTV()
+    @objc private func abrirTV() { janelaTV.abrir() }
+    /// No ensaio, a TV de verdade só entra se pedirem.
+    private var comTV: Bool { roteiro == nil || ProcessInfo.processInfo.environment["PILOTO_TV"] != nil }
     @objc private func abrirAjustes() { recado = nil; janelaAjustes.abrir(ajustes()) }
     private func ajustes() -> Ajustes {
-        Ajustes(versao: Self.versao, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, eco: semEco, vivo: UserDefaults.standard.bool(forKey: "chatAoVivo"), erros: erros, falta: falta, nome: Nome.atual, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
+        Ajustes(versao: Self.versao, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, eco: semEco, vivo: UserDefaults.standard.bool(forKey: "chatAoVivo"), erros: erros, falta: falta, nome: Nome.atual, tv: Televisao.uma.conexao?.tv.nome, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
                 fazer: { [weak self] a in guard let self else { return nil }
-                    switch a { case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .versao: Task { await self.procurarVersao(pedida: true) }; case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
+                    switch a { case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .tv: abrirTV(); case .versao: Task { await self.procurarVersao(pedida: true) }; case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
                     return ajustes() },
                 nomear: { [weak self] t in do { try Nome.guardar(t); self?.novoNome(); return nil } catch { return error.localizedDescription } })
     }
@@ -389,6 +395,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     /// "Abre o WhatsApp e…": abre enquanto o resto da frase ainda está vindo.
     private func adiantar(_ s: String) {
         if let a = adiantado, Date().timeIntervalSince(a.em) > 20 { adiantado = nil }
+        if comTV, Date().timeIntervalSince(tvPronta) > 30, (" " + normal(s) + " ").contains(#/ (tv|televisao) /#) { tvPronta = Date(); Televisao.uma.aquecer() } // quando a frase acabar, a conexão já está aberta
         guard tarefa == nil, adiantado == nil, falta == nil, let a = Maos.adiantar(s), !Reuniao.emCurso() else { return }
         switch a {
         case .app(let u):
@@ -731,7 +738,9 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if reuniao, let o = outros.ultimaFala, agora.timeIntervalSince(o) < 30 { h.append(Fala(quem: "outro", texto: "(alguém falou; conteúdo oculto)", ha_s: Int(agora.timeIntervalSince(o)))) }
         historico.append((fala, agora, n)); if historico.count > 10 { historico.removeFirst() }
         var c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: dita, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) }, ultimas_acoes: memoria.trocas(agora: agora), em_andamento: emCurso?.fala); if talvez { c.som_do_mac = true }; c.nome = Nome.atual; if chamado { c.chamado = true }; if !reuniao, Reuniao.ditando() { c.ditando = true }; if comConectores, !conectores.nomes.isEmpty { c.conectores = conectores.nomes }
-        if !reuniao, c.ditando == nil || chamado, let d = Maos.atalho(fala) { if await pronta(nil) { diario.notice("atalho local"); diario_.julgou(dita, "Fiz na hora"); comecar(d, fala, nil, n) }; return }
+        if comTV { c.tv = Televisao.uma.conexao == nil ? "não conectada" : "conectada" }
+        let depoisDaTV = Date().timeIntervalSince(ultimaTV) < 60 // "abre o Spotify" logo depois de mexer na TV pode ser nela: decide quem vê o contexto
+        if !reuniao, c.ditando == nil || chamado, let d = (comTV ? Televisao.atalho(fala) : nil) ?? (depoisDaTV ? nil : Maos.atalho(fala)) { if await pronta(nil) { diario.notice("atalho local"); diario_.julgou(dita, "Fiz na hora"); comecar(d, fala, nil, n) }; return }
         // A foto fica no Mac; só vai ao Claude se o pedido for mesmo para o Piloto.
         let pid = pidTeste ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         // Em ligação ela só é tirada depois, se for pedido: ler a janela da chamada a cada frase deixa a chamada lenta.
@@ -769,6 +778,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         let feito = memoria.registros.last { $0.feito && !$0.pedido.hasPrefix("(") }?.em ?? .distantPast
         return (historico.dropLast().suffix(min(n, 3)).filter { $0.em > feito && Date().timeIntervalSince($0.em) < 120 }.map(\.texto) + [fala]).joined(separator: " ")
     }
+    private var tvPronta = Date.distantPast, ultimaTV = Date.distantPast
     private var calar: Task<Void, Never>?, ultimaVista = Date.distantPast
     private func resumo(_ d: Decisao) -> String { [d.acao.replacingOccurrences(of: "_", with: " "), d.alvo, d.texto].filter { !$0.isEmpty }.joined(separator: " · ") }
     /// Um pedido novo dirigido ao Piloto substitui o que estiver em andamento.
@@ -787,18 +797,23 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if esperandoResposta, Politica.completa(fala) { dito = "\(duvida!.dito). \(fala)" } else if let u = ultimoDito, Date().timeIntervalSince(u.em) < 45, Politica.corrige(fala) { dito = "\(u.dito). \(fala)" }
         ultimoDito = (dito, Date())
         let adiantou = adiantado.flatMap { Date().timeIntervalSince($0.em) < 20 ? $0 : nil }; adiantado = nil
-        duvida = nil; let contexto = memoria.contexto(dito) + gatilhos.resumo + projetos.resumo + projetos.resumoTarefas + fundo.resumo + (comConectores && !conectores.nomes.isEmpty ? "\nServiços ligados (passo conector): " + conectores.nomes.joined(separator: ", ") : "") + (adiantou.map { "\n" + $0.nota } ?? "") + (jaFeito.isEmpty ? "" : "\nEle completou este mesmo pedido depois de uma pausa. Isto você já fez, não repita: " + jaFeito.suffix(12).joined(separator: "; ")); emCurso = (fala, jaFeito, Date(), n)
+        duvida = nil; let contexto = memoria.contexto(dito) + gatilhos.resumo + projetos.resumo + projetos.resumoTarefas + fundo.resumo + (comTV && Televisao.uma.conexao != nil ? "\nA TV do dono está conectada (passo tv)." : "") + (comConectores && !conectores.nomes.isEmpty ? "\nServiços ligados (passo conector): " + conectores.nomes.joined(separator: ", ") : "") + (adiantou.map { "\n" + $0.nota } ?? "") + (jaFeito.isEmpty ? "" : "\nEle completou este mesmo pedido depois de uma pausa. Isto você já fez, não repita: " + jaFeito.suffix(12).joined(separator: "; ")); emCurso = (fala, jaFeito, Date(), n)
         // Ele reclamou do resultado, ou o pedido é difícil: nem tenta com o modelo rápido.
         let dificil = d.dificil == true || Politica.reclamou(fala)
         // Abrir, fechar, voltar, rolar: ele faz e pronto. Só fala se demorar, der errado ou precisar perguntar.
         let servico = comConectores ? d.conector.flatMap { conectores.tem($0) ? $0 : nil } : nil
-        let quieto = servico == nil && !dificil && !aceito && !Politica.mostrando(fala) && (Politica.rapida(d) && d.texto.isEmpty || Politica.navegacao(fala) || Politica.pedePrint(fala))
+        let naTV = comTV && (d.acao == "tv" || d.acao == "outra" && Televisao.entende(d.alvo) && ((" " + normal(fala) + " ").contains(#/ (tv|televisao) /#) || Date().timeIntervalSince(ultimaTV) < 60))
+        let quieto = naTV || servico == nil && !dificil && !aceito && !Politica.mostrando(fala) && (Politica.rapida(d) && d.texto.isEmpty || Politica.navegacao(fala) || Politica.pedePrint(fala))
         tarefa = Task {
             let t0 = Date(); var fim = "", bem = true, falada = false, viu = false
             @MainActor func contar(_ s: String) { if quieto, Date().timeIntervalSince(t0) < 6 { visor.calado() } else { visor.e.ouvi = fala; mostrar(s, fase: .agindo) } }
             sumir?.cancel(); contar("Entendi")
             do {
-                if Politica.rapida(d) { fim = try await Maos.fazer(d); viu = true; marcar() } else {
+                if naTV { // como mexer no Mac: faz e pronto. Aparece se der errado, se ele perguntou algo ou se for gastar dinheiro
+                    ultimaTV = Date()
+                    if Televisao.uma.conexao == nil { fim = await perguntar(Confirmacao(texto: "A TV ainda não está conectada. Conecto agora?", envio: false)) ? "Abri a tela para conectar a TV" : "Tudo bem"; if fim != "Tudo bem" { abrirTV() }; viu = true }
+                    else { let r = try await Televisao.uma.fazer(d.alvo.isEmpty ? d.texto : d.alvo, confirmar: perguntar); fim = r.texto; falada = r.resposta; viu = !r.resposta; marcar() }
+                } else if Politica.rapida(d) { fim = try await Maos.fazer(d); viu = true; marcar() } else {
                     guard !avisarFalta() else { tarefa = nil; emCurso = nil; return }
                     if let servico { // o serviço responde sem abrir nem ler a tela; se ele não resolver, segue pela tela
                         contar("Consultando \(servico)"); emCurso?.passos.append("Consultando \(servico)")

@@ -102,6 +102,8 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
     @Published var atual: Permissao?
     /// O macOS está esperando uma resposta há um tempo: a janela dele pode estar escondida.
     @Published var demora = false
+    /// A TV que já está conectada. É um extra: nunca segura a tela.
+    @Published var tv: String?
     /// Aberto direto de Downloads, o macOS roda o app de um lugar provisório.
     let foraDoLugar: Bool
     private let porteiro: Porteiro, passo: Duration; private var pulou = false, pediuTela = false, trabalho: Task<Void, Never>?
@@ -136,7 +138,7 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
 
 struct VistaPreparo: View {
     @ObservedObject var e: Preparo
-    var comecar: () -> Void = {}, reabrir: () -> Void = {}
+    var comecar: () -> Void = {}, reabrir: () -> Void = {}, conectarTV: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
@@ -147,7 +149,12 @@ struct VistaPreparo: View {
             if !e.foraDoLugar {
             VStack(spacing: 0) { ForEach(Permissao.allCases) { p in linha(p); if p != .tela { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 50) } } }
                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Text("Ele faz o que você pede, e Esc interrompe. Projetos viram chats no app do Claude e ficam na sua conta; dá para desligar em Ajustes.\n\nO áudio não sai deste Mac. O texto do que o microfone capta vai ao Claude enquanto ele ouve, e a imagem da janela vai junto dos pedidos.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 14) {
+                Image(systemName: "tv").font(.system(size: 19)).foregroundStyle(Tinta.fundo).frame(width: 40, height: 40).background(LinearGradient(colors: [Tinta.orquidea, Tinta.lilas], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 11, style: .continuous)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) { Text(e.tv == nil ? "Tem uma Fire TV? Controle falando" : "Sua TV já obedece").font(.system(size: 14, weight: .semibold)); Text(e.tv == nil ? "Opcional. Dá para conectar depois, pelo menu." : "Diga “abre a Netflix na TV”.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)) }.frame(maxWidth: .infinity, alignment: .leading)
+                if e.tv == nil { botao("Conectar", false, conectarTV).accessibilityLabel("Conectar uma Fire TV") } else { Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(Tinta.lilas).accessibilityLabel("Conectada") }
+            }.padding(12).background(LinearGradient(colors: [Tinta.lilas.opacity(0.24), Tinta.lilas.opacity(0.07)], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text("Ele faz o que você pede, e Esc interrompe. Projetos viram chats no app do Claude e ficam na sua conta; dá para desligar em Ajustes.\nO áudio não sai deste Mac. O texto do que o microfone capta vai ao Claude enquanto ele ouve, e a imagem da janela vai junto dos pedidos.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
                 if !e.pronto, !e.foraDoLugar { botao(e.basta ? "Começar sem o resto" : "Agora não", false, comecar) }
@@ -173,7 +180,7 @@ struct VistaPreparo: View {
             if s == .ok { Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(Tinta.lilas).accessibilityLabel("Pronto") }
             else if agora, !p.naLista, p != .claude { ProgressView().controlSize(.small) }
             else if s != nil { Button(rotulo(p, s)) { e.so(p) }.accessibilityLabel("\(p.nome): \(rotulo(p, s))") }
-        }.padding(.horizontal, 14).padding(.vertical, 7)
+        }.padding(.horizontal, 14).padding(.vertical, 6)
     }
     private static let administrador: Bool = { var g = [gid_t](repeating: 0, count: 64); let n = getgroups(64, &g); return n <= 0 || g.prefix(Int(n)).contains(80) }()
     private func rotulo(_ p: Permissao, _ s: Situacao?) -> String { switch (p, s) { case (.claude, .semLogin): "Entrar"; case (.claude, .semCodigo): "Abrir Claude"; case (.claude, _): "Baixar"; case (.idioma, _): "Baixar"; case (_, .negada): "Abrir Ajustes"; default: "Permitir" } }
@@ -197,17 +204,18 @@ struct VistaPreparo: View {
 @MainActor final class JanelaPreparo: NSObject, NSWindowDelegate {
     private var janela: NSWindow?, e: Preparo?, vigia: Task<Void, Never>?, fim: () -> Void = {}
     var aberta: Bool { janela?.isVisible == true }
+    var aoTV: () -> Void = {}
     func abrir(_ e: Preparo, sozinha: Bool = false, _ fim: @escaping () -> Void) {
         if aberta { NSApp.activate(ignoringOtherApps: true); janela?.makeKeyAndOrderFront(nil); return }
         self.e = e; self.fim = fim
-        let v = NSHostingView(rootView: VistaPreparo(e: e, comecar: { [weak self] in self?.janela?.close() }, reabrir: { Self.reabrir() }))
+        let v = NSHostingView(rootView: VistaPreparo(e: e, comecar: { [weak self] in self?.janela?.close() }, reabrir: { Self.reabrir() }, conectarTV: { [weak self] in self?.aoTV() }))
         let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 540, height: 700), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Preparar o Paraquedas"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
         w.contentView = v; w.setContentSize(v.fittingSize); w.center(); janela = w
         NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
         // Quem liga na lista dos Ajustes volta e já vê a marca, sem apertar nada; e a janela volta para a frente.
         vigia = Task { [weak self] in var antes = 99
-            while !Task.isCancelled { await e.olhar(); let n = e.faltam.count; if n < antes, antes != 99, self?.janela?.isKeyWindow == false { NSApp.activate(ignoringOtherApps: true) }; antes = n
+            while !Task.isCancelled { await e.olhar(); if e.tv != Televisao.uma.conexao?.tv.nome { e.tv = Televisao.uma.conexao?.tv.nome }; let n = e.faltam.count; if n < antes, antes != 99, self?.janela?.isKeyWindow == false, NSApp.keyWindow == nil { NSApp.activate(ignoringOtherApps: true) }; antes = n
                 if sozinha, e.pronto { try? await Task.sleep(for: .seconds(1.5)); if !Task.isCancelled { self?.janela?.close() }; return }
                 try? await Task.sleep(for: .seconds(e.estados[.claude] == .ok ? 2 : 4)) } }
     }

@@ -4,6 +4,14 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.34
+- **Fale, e a TV obedece.** "Abre a Netflix na TV", "volume da TV em 10", "procura Matrix na TV", "pausa a TV". Funciona com Fire TV no mesmo Wi-Fi do Mac.
+- **Conecta numa tela, sem Terminal.** O Paraquedas acha a TV, mostra o que ligar nela e segue sozinho. Está na primeira abertura, como opcional, no menu **Conectar uma TV…** e em Ajustes.
+- **Sem box e sem aviso.** Ele faz e pronto, como no Mac. Só aparece quando você pergunta algo, quando dá erro ou antes de uma compra.
+- **Cada tecla em cerca de 0,02 s.** Pelo caminho comum eram 1,1 s.
+- **Controle na tela.** Setas, OK, volume e play, pelo mouse ou pelo teclado.
+- **O que ele não faz:** não funciona em Fire TV com Vega OS, como o Stick 4K Select; e desligar põe a Fire TV em repouso, o que nem sempre apaga o televisor.
+
 ## 0.33
 - **Ele vê o objeto por todos os lados.** Enquanto a câmera está aberta, grava um vídeo e manda ao Claude uma imagem nítida de cada lado. Antes, de um objeto com 5 lados, ia 1. O vídeo fica no Histórico, só no seu Mac.
 - **MCP primeiro.** "Quais são minhas tarefas no Asana?" vai direto ao serviço ligado ao seu Claude, sem abrir o navegador nem criar projeto: de cerca de 100 segundos para cerca de 7. Consulta não pergunta nada; alteração que você não pediu, sim.

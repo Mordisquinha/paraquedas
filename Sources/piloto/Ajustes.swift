@@ -4,9 +4,11 @@ import Nucleo
 
 /// O que se escolhe uma vez e se esquece. Fica fora do menu para o menu ficar curto.
 @MainActor struct Ajustes {
-    enum Acao { case voz, gravar, passo, eco, testar, errou, instrucoes, permitir, atalho, vivo, versao }
+    enum Acao { case voz, gravar, passo, eco, testar, errou, instrucoes, permitir, atalho, vivo, versao, tv }
     var versao: String, voz: Bool, gravar: Bool, passo: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
     var nome = Nome.padrao
+    /// A TV conectada, se houver.
+    var tv: String?
     /// O que o botão do atalho mostra, e a explicação embaixo.
     var atalho = Tecla.ouvir.texto, gravando = false, recado: String?
     /// Faz a mudança e devolve como ficou.
@@ -37,6 +39,7 @@ struct VistaAjustes: View {
                 chave("Responder em voz alta", "Em reunião a resposta fica só na tela.", a.voz, .voz); risco
                 chave("Ir passo a passo", "Mais devagar, para você acompanhar.", a.passo, .passo); risco
                 chave("Mostrar o chat das tarefas no Claude", "Ao vivo. A conversa fica também na sua conta.", a.vivo, .vivo); risco
+                acao("Controle da TV", a.tv == nil ? "Conecte uma Fire TV e fale com ela." : "Conectada. Fale, ou use o controle na tela.", a.tv == nil ? "Conectar…" : "Abrir", .tv); risco
                 acao("Permissões", "O que este Mac já liberou, e o que falta.", "Ver…", .permitir); risco
                 acao("Suas instruções", "Preferências que valem para todo pedido.", "Escrever…", .instrucoes)
             }
