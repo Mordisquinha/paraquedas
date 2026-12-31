@@ -151,6 +151,8 @@ import Nucleo
             let t = Date(), corte = a.count > 3 ? Double(a[3]) : nil; var passos: [Int] = []; v.falar(a[1])
             while v.falando { try await Task.sleep(for: .milliseconds(20)); if passos.last != v.faladas { passos.append(v.faladas) }; if let corte, Date().timeIntervalSince(t) > corte { let c = Date(); v.calar(); print(String(format: "calou em %.0f ms", Date().timeIntervalSince(c) * 1000)) } }
             print(String(format: "1º som %.2fs, total %.1fs", v.demora, Date().timeIntervalSince(t)), "| memória \(memoria()) MB | palavras", passos)
+        case "cima": // <resposta> <ouvido> [palavras já ditas]: o que ele ouviu interrompe a própria voz?
+            var m = Mistura(a[1]); m.faladas = a.count > 3 ? Int(a[3])! : normal(a[1]).split(separator: " ").count; let r = m.doDono(a[2], final: true, falando: true, calou: .distantPast); print(r.porCima ? "INTERROMPE" : "continua", "|", r.texto)
         case "mistura": try await Ensaio.mistura(a[1], a[2], Double(a[3])!, a[4], Float(a[5])!, a.count > 6) // <resposta.caf> <dono.caf ou -> <s> <texto da resposta> <volume da resposta>; não usa o microfone
         case "gravar": // toca um arquivo de áudio para dentro do gravador, no mesmo formato do microfone, sem abrir o microfone
             let d = Diario(pastaDiario), f = try AVAudioFile(forReading: URL(fileURLWithPath: a[1]), commonFormat: .pcmFormatInt16, interleaved: true); var falou = false
@@ -168,8 +170,11 @@ import Nucleo
             let f = Fatos(URL(fileURLWithPath: a[2])), t0 = Date(), n = try await f.revisar(Memoria(URL(fileURLWithPath: a[1])).registros, prompt: recurso("memoria"), modelo: a.count > 3 ? Modelo(texto: a[3]) : .forte)
             print(String(format: "%d mudanças em %.1f s", n, Date().timeIntervalSince(t0))); for x in f.itens { print("-", "[\(x.tema)]", x.texto, "|", x.origem) }
         case "tvtela": // <foto.png> <procurando|varias|nada|negado|depuracao|aceite|som|pronta>: o desenho de cada etapa, sem procurar nada
-            let e = EstadoTV(.uma), n = a[2]; e.conexao = nil; e.etapa = ["depuracao": .depuracao, "aceite": .aceite, "som": .som, "pronta": .pronta][n] ?? .procurando; e.demora = n == "nada"; e.negado = n == "negado"
-            if n == "varias" { e.tvs = [Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), Aparelho(id: "2", nome: "Fire TV do quarto", ip: "")] }
+            let e = EstadoTV(.uma), n = a[2]; e.conexao = nil; e.etapa = ["depuracao": .depuracao, "aceite": .aceite, "permitir": .aceite, "codigo": .codigo, "errado": .codigo, "liberar": .liberar, "som": .som, "pronta": .pronta, "samsung": .pronta, "roku": .pronta][n] ?? .procurando; e.demora = n == "nada"; e.negado = n == "negado"
+            if n == "varias" { e.tvs = [Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), Aparelho(id: "2", nome: "TV do quarto", ip: "", modelo: "QN55Q60", marca: .samsung), Aparelho(id: "3", nome: "Mi Box", ip: "", marca: .google)] }
+            if let m = ["codigo": FamiliaTV.google, "errado": .google, "permitir": .lg, "liberar": .roku][n] { e.alvo = Aparelho(id: "1", nome: "TV da sala", ip: "", marca: m) }; e.codigoErrado = n == "errado"
+            if n == "roku" { e.conexao = .init(tv: Aparelho(id: "1", nome: "TV da sala", ip: "", marca: .roku), som: nil) }
+            if n == "samsung" { e.conexao = .init(tv: Aparelho(id: "1", nome: "TV da sala", ip: "", marca: .samsung), som: nil); e.temVolume = true; e.nivel = 12 }
             if n == "som" { e.caixas = [Aparelho(id: "1", nome: "TV da sala", ip: "", modelo: "Android TV"), Aparelho(id: "2", nome: "Caixa da cozinha", ip: "", modelo: "Nest Mini", imagem: false)] }
             if n == "pronta" { e.conexao = .init(tv: Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), som: Aparelho(id: "2", nome: "TV da sala", ip: "")); e.temVolume = true; e.nivel = 24; e.acesa = a.count > 3 ? a[3] : nil }
             let v = NSHostingView(rootView: VistaTV(e: e)); v.appearance = NSAppearance(named: .darkAqua)
@@ -192,6 +197,18 @@ import Nucleo
             try await t.parear(alvo) { print("   precisa:", $0) }; t.som(de: c.achados.first { $0.imagem }); print(String(format: "conectou %.2f s", Date().timeIntervalSince(t1)), t.conexao?.tv.modelo ?? "")
             for o in a.dropFirst() { let t2 = Date(); do { let x = o.hasPrefix("nula") ? "tecla nula" : try await t.fazer(o) { print("   perguntaria:", $0.texto); return false }.texto; if o == "nula" { try await t.nula() }; print(String(format: "%.3f s | %@ => %@", Date().timeIntervalSince(t2), o, x)) } catch { print(String(format: "%.3f s | %@ => ERRO %@", Date().timeIntervalSince(t2), o, error.localizedDescription)) } }
             t.esquecer(); casa.removePersistentDomain(forName: "paraquedas.ensaio.tv"); try await Task.sleep(for: .milliseconds(300))
+        case "tvs": // <segundos>: que TVs a busca acha nesta rede, sem conectar em nenhuma
+            let v = Varredura(), t0 = Date(); v.ligar(); try await Task.sleep(for: .seconds(Double(a[1])!)); print(String(format: "%.1f s:", Date().timeIntervalSince(t0)), v.achados.isEmpty ? "nenhuma" : v.achados.map { "\($0.marca?.nome ?? "?") | \($0.nome) | \($0.modelo)" }.joined(separator: "\n  ")); v.parar()
+        case "rede": // <segundos>: percebe em que rede o Mac está, sem dizer qual
+            let r = Rede(), t0 = Date(); r.aoTrocar = { print(String(format: "%.1f s: rede reconhecida, resumo com %d letras", Date().timeIntervalSince(t0), $0.count)) }; r.ligar(ultima: nil); try await Task.sleep(for: .seconds(Double(a[1])!)); r.parar()
+        case "tvmarca": // <pasta> <marca> <ordem>…: contra ferramentas/tvs_simuladas.py; "!código" usa esse código antes do certo, "volta" conecta de novo sem parear
+            guard ProcessInfo.processInfo.environment["PILOTO_TV_DESLOCA"] != nil, let m = FamiliaTV(rawValue: a[2]) else { print("só com PILOTO_TV_DESLOCA e as TVs simuladas"); return }
+            let nome = "paraquedas.ensaio." + a[2], casa = UserDefaults(suiteName: nome)!, pasta = URL(fileURLWithPath: a[1]); casa.removePersistentDomain(forName: nome); var t = Televisao(guardar: casa, pasta: pasta), errado = a.dropFirst(3).first { $0.hasPrefix("!") }.map { String($0.dropFirst()) }; let t0 = Date()
+            do { try await t.parear(Aparelho(id: a[2] + ":ensaio", nome: "Ensaio", ip: "127.0.0.1", marca: m), codigo: { if let x = errado { errado = nil; return x }; try await Task.sleep(for: .milliseconds(300)); return try String(contentsOf: pasta.appendingPathComponent("codigo.txt"), encoding: .utf8) }) { print("   precisa:", $0) } } catch { print("NÃO CONECTOU:", error.localizedDescription); return }
+            print(String(format: "conectou %.2f s", Date().timeIntervalSince(t0)))
+            for o in a.dropFirst(3) where !o.hasPrefix("!") { let t2 = Date(); if o == "volta" { t = Televisao(guardar: casa, pasta: pasta); print("voltou com:", t.conexao?.tv.marca?.nome ?? "nada"); continue }
+                do { let x = try await t.fazer(o) { print("   perguntaria:", $0.texto); return false }.texto; print(String(format: "%.3f s | %@ => %@", Date().timeIntervalSince(t2), o, x)) } catch { print(String(format: "%.3f s | %@ => ERRO %@", Date().timeIntervalSince(t2), o, error.localizedDescription)) } }
+            t.esquecer(); casa.removePersistentDomain(forName: nome); try await Task.sleep(for: .milliseconds(200))
         case "vistas": // <vídeo> <pasta>: as imagens que ele escolheria
             for q in await Camera.vistas(URL(fileURLWithPath: a[1])) { print(String(format: "%.2f s", q.s)); try q.jpeg.write(to: URL(fileURLWithPath: a[2] + String(format: "/%05.2f.jpg", q.s))) }
         case "conector": // <pedido>…: pergunta aos serviços ligados e mede; nega tudo o que não for só leitura
@@ -209,6 +226,15 @@ import Nucleo
                 print(String(format: "%.1fs", Date().timeIntervalSince(t)), "|", f, "|", d.confianca, d.acao, d.alvo, "| pediu:", d.texto, "| abre:", Maos.acharApp(d.alvo)?.lastPathComponent ?? "nada", "| simples:", d.simples == true)
             }
             await c.encerrar()
+        case "dados": // <mão> <pasta> [vezes] [sons]: rola por cima da tela, calado, e fotografa o lance, sem abrir o app
+            guard case .rolar(let m)? = Mao.ler(a[1]) ?? Mao.ouvir(a[1]) else { print("não entendi", a[1]); return }
+            let mesa = MesaDados(), t = Date(); mesa.aquecer()
+            for v in 0..<(a.count > 3 ? Int(a[3]) ?? 1 : 1) {
+                let t1 = Date(), fotos = Task { for ms in [900, 1500, 2100] { try? await Task.sleep(for: .milliseconds(Int64(ms) - Int64(Date().timeIntervalSince(t1) * 1000))); await mesa.retrato(URL(fileURLWithPath: a[2] + "/\(v)-\(ms).png")) } }
+                let l = try await mesa.rolar(m, mudo: true); await fotos.value; try await Task.sleep(for: .milliseconds(500)); await mesa.retrato(URL(fileURLWithPath: a[2] + "/\(v)-fim.png"))
+                print(String(format: "%.1f s |", Date().timeIntervalSince(v == 0 ? t : t1)), m.nome, "=", l.soma + m.soma, "|", m.conta(l.dados), "|", l.faixa, l.titulo, "|", l.frase)
+            }
+            print(await mesa.medidas()); if a.count > 4 { print("sons:", await mesa.sons()) }; mesa.esconder(); try await Task.sleep(for: .seconds(1))
         case "reuniao": print(Reuniao.emCurso())
         default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
         }
@@ -217,6 +243,15 @@ import Nucleo
         var falhas = 0
         func ver(_ ok: Bool, _ n: String) { if !ok { falhas += 1 }; print(ok ? "ok  " : "FALHA", n) }
         ver(Decisao.ler("lixo") == nil, "resposta sem JSON não vira ação")
+        for (f, n) in [("rola dois D6", "2D6"), ("Rola um D20.", "D20"), ("joga um D 20 pra mim", "D20"), ("Rolar um dê 20", "D20"), ("role um d-20", "D20"), ("lança um D20, três D6 e um D4", "D4 + 3D6 + D20"), ("rola 2d6+3", "2D6 + 3"), ("rola um D20 mais cinco", "D20 + 5"), ("rola um D20 menos 2", "D20 - 2"),
+                       ("joga um dado", "D6"), ("joga dois dados de seis", "2D6"), ("rola um dado de vinte lados", "D20"), ("Paraquedas, rola um D12", "D12"), ("rola um D20 com vantagem", "D20 com vantagem"), ("rola um D20 com desvantagem mais 3", "D20 + 3 com desvantagem"), ("por favor rola dez D10", "10D10"), ("sorteia um D8 agora", "D8")] {
+            let p = Mao.ouvir(f); if case .rolar(let m)? = p { ver(m.nome == n, "dados: \(f) = \(m.nome)"); ver(Mao.ler(m.nome) == p, "dados: relê \(m.nome)") } else { ver(false, "dados: \(f)") } }
+        for f in ["Vamos integrar o projeto do D20", "Eu não pedi para rolar dados", "rola pra baixo", "rola um pouco", "rola a página", "rola duas vezes", "joga os dados na planilha", "joga os dados fora", "joga isso fora", "Os dados estão se sobrepondo", "abre os dados do cliente", "rola um D20 e abre o Notas", "eu rolei um D20 ontem", "joga dois", "rola", "lança a campanha", "joga de novo", "rola de novo",
+                  "Sobre o projeto do D20, eu quero que tenha a opção de escolher um D4", "o D20 ficou pequeno", "joga 20 reais no caixa", "role até o item 6", "rola um D6 pro Bruno ver"] { ver(Mao.ouvir(f) == nil, "não é rolar dados: \(f)") }
+        ver(Mao.ouvir("de novo", recente: true) == .deNovo && Mao.ouvir("joga de novo", recente: true) == .deNovo && Mao.ouvir("rola os dados") == .deNovo && Mao.ouvir("rola pra baixo de novo", recente: true) == nil, "de novo repete a mão só logo depois")
+        for f in ["rola um D7", "rola um D100", "rola 13 D6", "rola dois D6 com vantagem e um D4"] { if case .recusa? = Mao.ouvir(f) { ver(true, "dados: diz que não tem \(f)") } else { ver(false, "dados: \(f)") } }
+        for (f, n) in [("2d6+d20+3", "2D6 + D20 + 3"), ("d20 com vantagem", "D20 com vantagem"), ("1d20 + 5", "D20 + 5")] { if case .rolar(let m)? = Mao.ler(f) { ver(m.nome == n, "ordem de dados: \(f)") } else { ver(false, "ordem de dados: \(f)") } }
+        ver(Mao([6: 2, 20: 1], soma: 3).conta([(6, 3), (6, 4), (20, 11)]) == "D6: 3 + 4 · D20: 11 · + 3" && Mao([20: 2], modo: .maior).conta([(20, 3), (20, 17)]) == "D20: 3 e 17 · vale o maior", "conta dos dados")
         ver(Decisao.ler("{\"confianca\":90}") == nil, "JSON incompleto não vira ação")
         ver(Politica.julgar(.init(confianca: 49, acao: "abrir_app")) == .ignorar, "abaixo de 50 ignora")
         ver(Politica.julgar(.init(confianca: 60, acao: "abrir_app")) == .sugerir, "entre 50 e 69 só sugere")
@@ -287,6 +322,7 @@ import Nucleo
             ver(Televisao.entende("abrir youtube; volume 8") && Televisao.entende("ok") && !Televisao.entende("") && !Televisao.entende("Google Chrome"), "TV: reconhece a lista de ordens")
             ver(Televisao.comTempo("retroceder 10", "voltar 10 segundos") == "retroceder 10s" && Televisao.comTempo("retroceder 2; play", "volta 2 minutos e dá play") == "retroceder 120s; play" && Televisao.comTempo("retroceder 10s", "volta 10 segundos") == "retroceder 10s" && Televisao.comTempo("baixo 2", "desce duas vezes") == "baixo 2", "TV: segundos são tempo, não toques")
             ver(Televisao.okSolto("ok", "abre no perfil de casal") && !Televisao.okSolto("ok", "aperta ok") && !Televisao.okSolto("abrir netflix", "abre a Netflix na TV"), "TV: não aperta OK sem ele pedir")
+            for (b, s) in Televisao.provaDasMarcas() { ver(b, s) }
             ver(Televisao.provaDaMidia(), "TV: lê o título de quem está tocando")
             ver(Televisao.provaDaChave(), "TV: a chave no formato do Android confere e a assinatura vale"); ver(Televisao.compras("Comprar por R$ 14,90") && Televisao.compras("Alugar filme") && !Televisao.compras("Assistir agora") && !Televisao.compras("Compartilhar"), "TV: reconhece botão que gasta dinheiro")
             let casa = UserDefaults(suiteName: "paraquedas.autoteste.tv")!; casa.removePersistentDomain(forName: "paraquedas.autoteste.tv"); let t = Televisao(guardar: casa, pasta: FileManager.default.temporaryDirectory)
@@ -451,6 +487,14 @@ import Nucleo
                 c = Mistura("Mando para a Carla?"); c.faladas = 4; ver(c.doDono("sim, a Carla", final: true, falando: false, calou: Date().addingTimeInterval(-1.2)).texto == "sim, a Carla", "resposta curta logo depois passa") }
             let x = m.doDono("hoje é segunda feira e amanhã tem reunião", final: false, falando: true, calou: .distantPast); ver(x.porCima && x.texto == "e amanhã tem reunião", "cala e atende")
             ver(m.doDono("hoje é segunda feira e amanhã tem reunião cedo", final: true, falando: false, calou: ja.addingTimeInterval(-2)).texto == "e amanhã tem reunião cedo" && m.doDono("hoje é segunda feira", final: true, falando: false, calou: ja.addingTimeInterval(-9)).texto == "hoje é segunda feira", "depois da resposta volta ao normal")
+        }
+        do { // a própria voz mal transcrita não corta a resposta no meio; a sua fala corta
+            let r = "O trem para Santos sai às 13:53 da plataforma _norte-b._tcp e chega em TrilhoAzul9, que imagino ser a estação nova. Para que lado fica a saída?"
+            for s in ["às 13h53 da plataforma", "Norte b TCP", "trilho azulnovi que imagino ser", "vi que lado estava saída", "pronto o trem para Santos"] { var m = Mistura(r); m.faladas = 26; ver(!m.doDono(s, final: true, falando: true, calou: .distantPast).porCima, "a própria voz não corta a resposta: \(s)") }
+            for s in ["abre o Safari", "pare", "para de falar", "fecha o pop-up", "qual horário da volta", "deixa eu te contar outra coisa agora", "que imagino ser a estação nova aumenta o volume"] { var m = Mistura(r); m.faladas = 26; ver(m.doDono(s, final: true, falando: true, calou: .distantPast).porCima, "sua fala corta a resposta: \(s)") }
+            for s in ["fechar pop-up", "Fecha o popup.", "pode fechar esse pop up", "tira esse aviso da tela", "fecha o balão, por favor"] { ver(Politica.fecharAviso(s), "fecha o pop-up: \(s)") }
+            for s in ["fecha a janela", "fecha o Safari", "fecha a aba", "tira um print", "sai do Spotify", "fechei o pop-up do cliente ontem", "o aviso fecha sozinho", "fecha o pop-up do site e abre o e-mail"] { ver(!Politica.fecharAviso(s) && !Politica.dispensar(s), "não fecha o pop-up: \(s)") }
+            ver(Voz.falavel("A fonte: um rio que nasce na serra, passa por três cidades, move duas usinas e abastece quase um milhão de pessoas antes de chegar ao mar.").hasSuffix("mar.") && Voz.falavel("Faz 30 graus. Fonte: Climatempo") == "Faz 30 graus.", "lê até o fim e pula só a fonte")
         }
         ver(Voz.melhor()?.language == "pt-BR", "tem voz em português")
         for (x, y) in [("trinta", "tɾˈintɐ"), ("cidade", "sidˈaʤi"), ("Brasil", "bɾazˈiʊ"), ("R$ 5.400", "sˈinkʊ mˈiʊ i kwatɾosˈeɪntʊs ʁeˈaɪs"), ("PDF", "pˈe dˈe ˈɛfi")] { ver(Pronuncia.fonemas(x) == y, "pronuncia \(x)") }

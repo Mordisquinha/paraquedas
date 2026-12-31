@@ -10,6 +10,8 @@ import Nucleo
     @Published var titulo = ""
     @Published var ouvi = ""
     @Published var acao: String?
+    /// O que os dados deram. A faixa vai de 0 (falha crítica) a 5 (acerto crítico).
+    @Published var lance: (total: Int, conta: String, faixa: Int)?
     /// A câmera ao vivo: o dono vê o mesmo que ele.
     @Published var foto: NSImage?
     /// Imagens antigas que ele foi buscar na memória.
@@ -76,13 +78,22 @@ struct VistaVisor: View {
             linha
         }
     }
+    /// O texto aparece sempre inteiro: a cápsula alarga e cresce com a resposta.
+    static var teto: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) * 0.6 }
+    private var largura: CGFloat { e.titulo.count > 280 ? 460 : 330 }
+    private var altura: CGFloat { (e.titulo as NSString).boundingRect(with: NSSize(width: largura, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .medium)]).height }
+    private var texto: some View { Text(e.titulo).font(.system(size: 15, weight: .medium)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true) }
     private var linha: some View {
         HStack(alignment: .center, spacing: 12) {
             Barras(fase: e.captando ? .voz : e.fase)
             VStack(alignment: .leading, spacing: 2) {
                 if !e.ouvi.isEmpty { Text("“\(e.ouvi)”").font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)).lineLimit(1).truncationMode(.head) }
-                Text(e.titulo).font(.system(size: 15, weight: .medium)).foregroundStyle(.white).lineLimit(9).fixedSize(horizontal: false, vertical: true)
-            }.frame(width: 330, alignment: .leading).accessibilityElement(children: .combine)
+                if altura > Self.teto { // resposta enorme: rola em vez de cortar
+                    ScrollView { texto.frame(maxWidth: .infinity, alignment: .leading) }.frame(height: Self.teto).scrollIndicators(.visible)
+                } else { texto }
+                if let l = e.lance { Text(l.conta).font(.system(size: 13)).foregroundStyle(.white.opacity(0.72)).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
+            }.frame(width: largura, alignment: .leading).accessibilityElement(children: .combine)
+            if let l = e.lance { Text("\(l.total)").font(.system(size: 40, weight: .bold, design: .serif)).foregroundStyle(l.faixa == 5 ? Tinta.orquidea : l.faixa == 0 ? Tinta.coral : .white).lineLimit(1).fixedSize().padding(.vertical, -6).accessibilityLabel("Total \(l.total)") }
             if let a = e.acao {
                 Button(action: agir) { Text(a).font(.system(size: 13, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 30).background(Tinta.de(e.fase), in: Capsule()) }.buttonStyle(.plain)
             }
@@ -132,15 +143,18 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
             janela.orderFrontRegardless()
         }
     }
-    func mostrar(_ s: String, fase: EstadoVisor.Fase, acao: String? = nil) {
-        e.titulo = s; e.fase = fase; e.acao = acao; ajustar()
+    func mostrar(_ s: String, fase: EstadoVisor.Fase, acao: String? = nil, lance: (total: Int, conta: String, faixa: Int)? = nil) {
+        e.lance = lance; e.titulo = s; e.fase = fase; e.acao = acao; ajustar()
     }
+    /// O ponteiro está em cima: alguém está lendo.
+    var lendo: Bool { e.aberto && janela.isVisible && janela.frame.contains(NSEvent.mouseLocation) }
     /// Trabalhando sem dizer nada: só as barras se mexem.
-    func calado() { e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = .agindo; ajustar() }
-    func recolher(ouvindo: Bool) { e.foto = nil; e.album = []; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
+    func calado() { e.lance = nil; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = .agindo; ajustar() }
+    func recolher(ouvindo: Bool) { e.lance = nil; e.foto = nil; e.album = []; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
 
     /// Imagens de cada estado, para conferir o desenho sem abrir o app.
     static func retratos(_ pasta: String) throws {
+        let longa = "Um paraquedas troca velocidade por arrasto. " + (1...9).map { "Na etapa \($0), o tecido se abre mais um pouco, segura mais ar e a queda fica mais lenta, sem tranco para quem está pendurado." }.joined(separator: " ") + " Fim da resposta."
         let casos: [(String, (EstadoVisor) -> Void)] = [
             ("1-ouvindo", { $0.fase = .ouvindo }), ("2-parado", { $0.fase = .desligado }),
             ("3-agindo", { $0.fase = .agindo; $0.ouvi = "em uma nova aba abra o youtube"; $0.titulo = "Digitando youtube.com…" }),
@@ -149,6 +163,9 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
             ("6-erro", { $0.fase = .erro; $0.titulo = "Entendi, mas falta permitir Gravação de Tela"; $0.acao = "Permitir" }),
             ("7-camera", { $0.gravando = true; $0.fase = .pronto; $0.ouvi = "o que é isso aqui?"; $0.titulo = "Um paraquedas roxo e lilás, com um ponto branco na ponta das cordas."; $0.foto = NSImage(contentsOfFile: ProcessInfo.processInfo.environment["PILOTO_CAMERA"] ?? "") }),
             ("8-memoria", { $0.fase = .pronto; $0.ouvi = "me mostra a foto que eu te mostrei ontem"; $0.titulo = "Este é o paraquedas que você me mostrou ontem, às 17:46."; $0.acao = "Abrir"; $0.album = [NSImage(contentsOfFile: ProcessInfo.processInfo.environment["PILOTO_CAMERA"] ?? "")].compactMap { $0 } }),
+            ("11-resposta-longa", { $0.fase = .pronto; $0.ouvi = "me explica como funciona um paraquedas"; $0.titulo = longa }),
+            ("9-dados", { $0.fase = .pronto; $0.ouvi = "rola um D20, três D6 e um D4"; $0.titulo = "O aço encontra a brecha"; $0.lance = (21, "D4: 2 · D6: 1 + 2 + 6 · D20: 10", 3); $0.acao = "De novo" }),
+            ("10-dado-critico", { $0.fase = .pronto; $0.ouvi = "rola um D20"; $0.titulo = "Acerto crítico"; $0.lance = (20, "O dragão cai. Os bardos já afinam o alaúde.", 5); $0.acao = "De novo" }),
         ]
         for (nome, f) in casos {
             let e = EstadoVisor(); f(e); let r = ImageRenderer(content: VistaVisor(e: e).padding(16).background(Color(white: 0.75))); r.scale = 2

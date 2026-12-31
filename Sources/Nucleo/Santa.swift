@@ -43,9 +43,12 @@ public final class Santa: @unchecked Sendable {
 
 /// Toca os trechos em ordem enquanto os próximos ainda estão sendo gerados.
 @MainActor final class Alto {
-    private let motor = AVAudioEngine(), no = AVAudioPlayerNode(), formato = AVAudioFormat(standardFormatWithSampleRate: Santa.taxa, channels: 1)!
+    private var motor = AVAudioEngine(), no = AVAudioPlayerNode(), rodada = 0, sons: [AVAudioPCMBuffer] = []; private let volume: Float, formato = AVAudioFormat(standardFormatWithSampleRate: Santa.taxa, channels: 1)!
     private var fila: [(letras: Int, dura: Double)] = [], tocados = 0, desde: Date?, total = 1, letrasTocadas = 0
-    init(volume: Float) throws { motor.attach(no); no.volume = volume; motor.connect(no, to: motor.mainMixerNode, format: formato); try motor.start(); no.play() }
+    init(volume: Float) throws { self.volume = volume; try abrir() }
+    private func abrir() throws { motor.attach(no); no.volume = volume; motor.connect(no, to: motor.mainMixerNode, format: formato); try motor.start(); no.play() }
+    /// Outra saída de som: repete o trecho que ficou pela metade e segue.
+    func reabrir() throws { rodada += 1; no.stop(); motor.stop(); motor = AVAudioEngine(); no = AVAudioPlayerNode(); try abrir(); desde = Date(); for b in sons[tocados...] { tocar(b) } }
     func prever(_ letras: Int) { total = max(1, letras) }
     func juntar(_ v: [Float], letras: Int) {
         guard !v.isEmpty, let b = AVAudioPCMBuffer(pcmFormat: formato, frameCapacity: AVAudioFrameCount(v.count)) else { return }
@@ -53,9 +56,10 @@ public final class Santa: @unchecked Sendable {
         for i in 0..<n { p[i] = v[i] * Float(min(1, Double(min(i, n - 1 - i)) / Double(max(1, rampa)))) } // sem estalo na emenda
         if fila.count == tocados { desde = Date() }
         fila.append((letras, Double(n) / Santa.taxa))
-        no.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in Task { @MainActor in self?.acabou() } }
+        sons.append(b); tocar(b)
     }
-    private func acabou() { guard tocados < fila.count else { return }; letrasTocadas += fila[tocados].letras; tocados += 1; desde = Date() }
+    private func tocar(_ b: AVAudioPCMBuffer) { let r = rodada; no.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in Task { @MainActor in self?.acabou(r) } } }
+    private func acabou(_ r: Int) { guard r == rodada else { return }; guard tocados < fila.count else { return }; letrasTocadas += fila[tocados].letras; tocados += 1; desde = Date() }
     var vazio: Bool { tocados == fila.count }
     /// O som parou sozinho: trocaram o fone, ou a saída sumiu.
     var travou: Bool { !motor.isRunning || !vazio && Date().timeIntervalSince(desde ?? Date()) > fila[tocados].dura + 3 }

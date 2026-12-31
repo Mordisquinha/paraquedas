@@ -4,7 +4,7 @@ import Nucleo
 
 /// Da busca na rede até o controle na mão. Cada etapa segue sozinha quando a pessoa faz a parte dela na TV.
 @MainActor final class EstadoTV: ObservableObject {
-    enum Etapa: Equatable { case procurando, depuracao, aceite, som, pronta }
+    enum Etapa: Equatable { case procurando, depuracao, aceite, codigo, liberar, som, pronta }
     @Published var etapa = Etapa.procurando
     @Published var tvs: [Aparelho] = []
     @Published var caixas: [Aparelho] = []
@@ -16,13 +16,27 @@ import Nucleo
     @Published var nivel = 0.0
     @Published var mudo = false
     @Published var temVolume = false
+    /// O código que apareceu na TV, enquanto é digitado aqui.
+    @Published var codigo = ""
+    @Published var codigoErrado = false
+    private var esperaCodigo: CheckedContinuation<String, Error>?
+    var marca: FamiliaTV { (alvo ?? conexao?.tv)?.marca ?? .fireTV }
+    /// Google TV mostra 6 letras e números; as outras, só números.
+    var tamanhoDoCodigo: Int { marca == .google ? 6 : 4 }
+    func enviarCodigo() { let c = codigo.trimmingCharacters(in: .whitespaces); guard c.count >= tamanhoDoCodigo, let k = esperaCodigo else { return }; esperaCodigo = nil; codigo = ""; k.resume(returning: c) }
+    private func pedirCodigo() async throws -> String {
+        esperaCodigo?.resume(throwing: CancellationError()); esperaCodigo = nil
+        return try await withTaskCancellationHandler { try await withCheckedThrowingContinuation { k in if Task.isCancelled { k.resume(throwing: CancellationError()) } else { esperaCodigo = k } } } onCancel: { Task { @MainActor [weak self] in self?.esperaCodigo?.resume(throwing: CancellationError()); self?.esperaCodigo = nil } }
+    }
     /// A tecla que acabou de ser apertada.
     @Published var acesa: String?
-    private let tv: Televisao, radar = Radar(.fireTV), som = Radar(.cast); private var trabalho: Task<Void, Never>?, vigia: Task<Void, Never>?, apaga: Task<Void, Never>?, fila = 0
+    private let tv: Televisao, radar = Varredura(), som = Radar(.cast); private var trabalho: Task<Void, Never>?, vigia: Task<Void, Never>?, apaga: Task<Void, Never>?, fila = 0
     init(_ t: Televisao) { tv = t }
 
-    func comecar() {
+    /// `ja`: a TV que a pessoa acabou de aceitar no aviso; pula a busca.
+    func comecar(_ ja: Aparelho? = nil) {
         conexao = tv.conexao; radar.aoMudar = { [weak self] in self?.achou() }; som.aoMudar = { [weak self] in self?.ouviuCaixas() }
+        if let ja, conexao?.tv.id != ja.id { som.ligar(); tvs = [ja]; escolher(ja); return }
         if conexao != nil { etapa = .pronta; tv.aquecer(); lerVolume() } else { procurar() }
     }
     func procurar() {
@@ -35,15 +49,19 @@ import Nucleo
     func escolher(_ a: Aparelho) {
         alvo = a; erro = nil; trabalho?.cancel()
         trabalho = Task {
-            do { try await tv.parear(a) { [weak self] p in self?.etapa = p == .aceite ? .aceite : .depuracao } } catch { if !Task.isCancelled { erro = error.localizedDescription; alvo = nil; etapa = .procurando }; return }
+            do { try await tv.parear(a, codigo: { [weak self] in guard let self else { throw CancellationError() }; return try await pedirCodigo() }) { [weak self] p in
+                guard let self else { return }; let antes = etapa
+                switch p { case .aceite: etapa = .aceite; case .depuracao: etapa = .depuracao; case .liberar: etapa = .liberar; case .codigo(let errado): codigoErrado = errado; etapa = .codigo; if antes != .codigo { NSApp?.activate(ignoringOtherApps: true) } }
+            } } catch { if !Task.isCancelled { erro = error.localizedDescription; alvo = nil; etapa = .procurando }; return }
             guard !Task.isCancelled else { return }; conexao = tv.conexao; NSApp?.activate(ignoringOtherApps: true)
+            guard marca == .fireTV else { etapa = .pronta; lerVolume(); return } // nas outras, o volume é dela mesma
             if conexao?.som == nil { if caixas.isEmpty { try? await Task.sleep(for: .seconds(1.5)) }; etapa = caixas.isEmpty ? .pronta : .som } else { etapa = .pronta; lerVolume() }
         }
     }
     func deQuem(_ a: Aparelho?) { tv.som(de: a); conexao = tv.conexao; etapa = .pronta; lerVolume() }
     func trocarSom() { som.ligar(); etapa = .som }
     func esquecer() { tv.esquecer(); conexao = nil; temVolume = false; radar.parar(); tvs = []; procurar() }
-    private func lerVolume() { guard conexao?.som != nil else { temVolume = false; return }; Task { if let v = try? await tv.volume() { nivel = Double(v.nivel); mudo = v.mudo; temVolume = true } } }
+    private func lerVolume() { guard conexao?.som != nil || marca != .fireTV else { temVolume = false; return }; Task { if let v = try? await tv.volume() { nivel = Double(v.nivel); mudo = v.mudo; temVolume = true } } }
 
     /// O controle na tela. Segurar a seta não pode deixar uma fila de teclas correndo depois de soltar.
     func apertar(_ t: String) {
@@ -57,7 +75,7 @@ import Nucleo
 
 /// Uma televisão desenhada, com a tela contando o que está acontecendo ou o que a pessoa vai ver na dela.
 private struct Televisor: View {
-    let etapa: EstadoTV.Etapa
+    let etapa: EstadoTV.Etapa; var marca = FamiliaTV.fireTV
     @Environment(\.accessibilityReduceMotion) private var calmo
     var body: some View {
         VStack(spacing: 0) {
@@ -83,6 +101,19 @@ private struct Televisor: View {
                 HStack { Text("Depuração ADB").font(.system(size: 14, weight: .semibold)); Spacer(); Text("ATIVADA").font(.system(size: 11, weight: .bold)) }.foregroundStyle(.black).padding(.horizontal, 12).frame(height: 36).background(.white, in: RoundedRectangle(cornerRadius: 5))
                 HStack { Text("Instalar apps desconhecidos").font(.system(size: 13)); Spacer() }.foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 12).frame(height: 32)
             }.padding(.horizontal, 26)
+        case .codigo:
+            VStack(spacing: 10) { Text("Código do Paraquedas").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.7)); Text(marca == .google ? "3 F 9 A 1 C" : "4 8 2 1").font(.system(size: 32, weight: .bold, design: .monospaced)).foregroundStyle(Tinta.nevoa) }
+        case .liberar:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("CONTROLE POR APPS MÓVEIS").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.white.opacity(0.6)).padding(.bottom, 2)
+                HStack { Text("Ativado").font(.system(size: 14, weight: .semibold)); Spacer(); Image(systemName: "checkmark") }.foregroundStyle(.black).padding(.horizontal, 12).frame(height: 36).background(.white, in: RoundedRectangle(cornerRadius: 5))
+                HStack { Text("Limitado").font(.system(size: 13)); Spacer() }.foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 12).frame(height: 32)
+            }.padding(.horizontal, 26)
+        case .aceite where marca != .fireTV:
+            VStack(alignment: .leading, spacing: 11) {
+                Text("Permitir que o Paraquedas controle esta TV?").font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) { Spacer(); Text(marca == .lg ? "RECUSAR" : "NEGAR").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6)); Text(marca == .lg ? "ACEITAR" : "PERMITIR").font(.system(size: 11, weight: .bold)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 24).background(Tinta.lilas, in: RoundedRectangle(cornerRadius: 4)) }
+            }.padding(15).frame(width: 256).background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 8)).shadow(color: .black.opacity(0.6), radius: 16)
         case .aceite:
             VStack(alignment: .leading, spacing: 9) {
                 Text("Permitir depuração USB?").font(.system(size: 14, weight: .semibold))
@@ -103,41 +134,46 @@ private struct Televisor: View {
 struct VistaTV: View {
     @ObservedObject var e: EstadoTV
     var fechar: () -> Void = {}
+    @FocusState private var digitando: Bool
     var body: some View {
         VStack(spacing: 18) {
             if e.etapa == .pronta { pronta } else {
-                Televisor(etapa: e.etapa).padding(.top, 8)
+                Televisor(etapa: e.etapa, marca: e.marca).padding(.top, 8)
                 VStack(spacing: 6) {
                     Text(titulo).font(.system(size: 26, weight: .semibold, design: .serif)).multilineTextAlignment(.center)
                     Text(legenda).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }.accessibilityElement(children: .combine)
                 meio
                 HStack { botao(e.etapa == .som ? "Não controlar o som" : "Agora não", false) { if e.etapa == .som { e.deQuem(nil) } else { fechar() } }; Spacer()
-                    if e.negado { botao("Abrir Ajustes", true) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!) } } else if e.etapa == .depuracao || e.etapa == .aceite { ProgressView().controlSize(.small); Text("Sigo sozinho quando você terminar").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)) } else if e.demora, e.tvs.isEmpty { botao("Procurar de novo", true) { e.procurar() } } }
+                    if e.negado { botao("Abrir Ajustes", true) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!) } } else if e.etapa == .codigo { botao("Conectar", true) { e.enviarCodigo() }.disabled(e.codigo.count < e.tamanhoDoCodigo) } else if e.etapa == .depuracao || e.etapa == .aceite || e.etapa == .liberar { ProgressView().controlSize(.small); Text("Sigo sozinho quando você terminar").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)) } else if e.demora, e.tvs.isEmpty { botao("Procurar de novo", true) { e.procurar() } } }
             }
         }
         .padding(.horizontal, 32).padding(.top, 38).padding(.bottom, 24).frame(width: 560).foregroundStyle(.white).tint(Tinta.lilas)
         .background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill().opacity(0.35)).clipped().ignoresSafeArea() }
     }
     private var titulo: String { switch e.etapa {
-        case .procurando: e.negado ? "Libere a rede local" : e.tvs.count > 1 ? "Escolha a TV que vai obedecer" : e.demora ? "Nenhuma Fire TV respondeu" : "Fale, e a TV obedece"
+        case .procurando: e.negado ? "Libere a rede local" : e.tvs.count > 1 ? "Escolha a TV que vai obedecer" : e.demora ? "Nenhuma TV respondeu" : "Fale, e a TV obedece"
         case .depuracao: "Ligue uma opção na TV"
-        case .aceite: "Escolha OK na TV"
+        case .codigo: e.codigoErrado ? "Esse código não bateu" : "Digite o código da TV"
+        case .liberar: "Libere o controle na Roku"
+        case .aceite: e.marca == .fireTV ? "Escolha OK na TV" : e.marca == .lg ? "Escolha Aceitar na TV" : "Escolha Permitir na TV"
         case .som: "Escolha de onde sai o som"
         case .pronta: "Fale, e a TV obedece" } }
     private var legenda: String {
         if let x = e.erro { return x }
         return switch e.etapa {
-        case .procurando: e.negado ? "O macOS precisa deixar o Paraquedas falar com aparelhos da sua casa. Responda à pergunta dele, ou ligue em Ajustes do Sistema, Privacidade, Rede Local." : e.tvs.count > 1 ? "Achei mais de uma Fire TV na sua rede." : e.tvs.first.map { "Achei \($0.nome). Conectando…" } ?? (e.demora ? "Ela precisa estar ligada e no mesmo Wi-Fi deste Mac. Se o macOS perguntou sobre a rede local, permita." : "Procurando uma Fire TV no seu Wi-Fi…")
+        case .procurando: e.negado ? "O macOS precisa deixar o Paraquedas falar com aparelhos da sua casa. Responda à pergunta dele, ou ligue em Ajustes do Sistema, Privacidade, Rede Local." : e.tvs.count > 1 ? "Achei mais de uma TV na sua rede." : e.tvs.first.map { "Achei \($0.nome). Conectando…" } ?? (e.demora ? "Ela precisa estar ligada e no mesmo Wi-Fi deste Mac. Se o macOS perguntou sobre a rede local, permita." : "Procurando a sua TV no Wi-Fi…")
         case .depuracao: "É o que deixa o Mac apertar os botões por você. Só precisa uma vez."
-        case .aceite: "Marque “Sempre permitir” para ela não perguntar de novo."
+        case .codigo: e.marca == .google ? "São 6 letras e números, na tela da TV agora. Só precisa uma vez." : "Ele está aparecendo agora na tela da \(e.marca.nome). Só precisa uma vez."
+        case .liberar: "Ela só deixa apps mandarem comandos com esta opção ligada."
+        case .aceite: e.marca == .fireTV ? "Marque “Sempre permitir” para ela não perguntar de novo." : "A pergunta aparece na tela dela. Só precisa uma vez."
         case .som: "O volume é do televisor, não da Fire TV. Com os dois, eu controlo tudo."
         case .pronta: "" }
     }
     @ViewBuilder private var meio: some View {
         switch e.etapa {
         case .procurando where e.tvs.count > 1: lista(e.tvs, "tv") { e.escolher($0) }
-        case .procurando where e.demora && e.tvs.isEmpty && !e.negado: aviso("Os modelos mais novos com Vega OS, como o Fire TV Stick 4K Select, não aceitam este controle.")
+        case .procurando where e.demora && e.tvs.isEmpty && !e.negado: aviso("Controlo Fire TV, Google TV, Android TV, Samsung, LG, Roku, Sony, Philips, Panasonic e Vizio. Apple TV, Hisense com VIDAA e Fire TV com Vega OS não aceitam este controle.")
         case .depuracao:
             VStack(alignment: .leading, spacing: 0) {
                 passo(1, "Abra Configurações, Minha Fire TV, Sobre."); risco
@@ -145,6 +181,14 @@ struct VistaTV: View {
                 passo(3, "Volte, abra Opções do desenvolvedor e ligue Depuração ADB.")
             }.background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             aviso("Deixe ligada só na rede da sua casa. Quem você autorizar na TV ganha controle amplo dela.")
+        case .codigo:
+            TextField("", text: $e.codigo, prompt: Text("código").foregroundStyle(.white.opacity(0.35))).textFieldStyle(.plain).font(.system(size: 24, weight: .semibold, design: .monospaced)).multilineTextAlignment(.center).frame(width: 260, height: 50).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(e.codigoErrado ? Tinta.coral : Tinta.lilas.opacity(0.5))).focused($digitando).onAppear { digitando = true }.onSubmit { e.enviarCodigo() }.accessibilityLabel("Código que aparece na TV")
+        case .liberar:
+            VStack(alignment: .leading, spacing: 0) {
+                passo(1, "Abra Configurações, Sistema, Configurações avançadas do sistema."); risco
+                passo(2, "Entre em Controle por apps móveis e escolha Ativado.")
+            }.background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         case .som: lista(e.caixas, "hifispeaker") { e.deQuem($0) }
         default: EmptyView() }
     }
@@ -169,15 +213,17 @@ struct VistaTV: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
                         rotulo("Diga assim")
-                        ForEach(["“Abre a Netflix na TV”", "“Volume da TV em 10”", "“Procura Matrix na TV”", "“Pausa a TV”"], id: \.self) { Text($0).font(.system(size: 14, design: .serif)).italic().foregroundStyle(Tinta.nevoa) }
+                        ForEach(["“Abre a Netflix na TV”", e.marca == .roku ? "“Aumenta o volume da TV”" : "“Volume da TV em 10”", [.fireTV, .google, .roku].contains(e.marca) ? "“Procura Matrix na TV”" : "“Desliga a TV”", "“Pausa a TV”"], id: \.self) { Text($0).font(.system(size: 14, design: .serif)).italic().foregroundStyle(Tinta.nevoa) }
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack { rotulo("Volume"); Spacer(); Button(e.conexao?.som?.nome ?? "Escolher aparelho") { e.trocarSom() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Tinta.lilas).lineLimit(1).accessibilityLabel("De quem é o volume: \(e.conexao?.som?.nome ?? "nenhum"). Trocar") }
-                        HStack(spacing: 9) {
+                        HStack { rotulo("Volume"); Spacer(); Button(e.conexao?.som?.nome ?? (e.marca == .fireTV ? "Escolher aparelho" : "Da própria TV")) { e.trocarSom() }.disabled(e.marca != .fireTV).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Tinta.lilas).lineLimit(1).accessibilityLabel("De quem é o volume: \(e.conexao?.som?.nome ?? "nenhum"). Trocar") }
+                        if e.marca != .fireTV, !e.temVolume { // ela não conta o número: só dá para subir, descer e calar
+                            HStack(spacing: 10) { tecla("menos", "speaker.minus.fill", "Abaixar"); tecla("mais", "speaker.plus.fill", "Aumentar"); tecla("mudo", "speaker.slash.fill", "Mudo") }
+                        } else { HStack(spacing: 9) {
                             Button { e.calar() } label: { Image(systemName: e.mudo ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 22) }.buttonStyle(.plain).accessibilityLabel(e.mudo ? "Tirar do mudo" : "Pôr no mudo")
                             Slider(value: $e.nivel, in: 0...100) { mexendo in if !mexendo { e.volume(e.nivel) } }.accessibilityLabel("Volume da TV")
                             Text("\(Int(e.nivel))").font(.system(size: 13, weight: .semibold)).monospacedDigit().frame(width: 26, alignment: .trailing)
-                        }.disabled(!e.temVolume).opacity(e.temVolume ? 1 : 0.4)
+                        }.disabled(!e.temVolume).opacity(e.temVolume ? 1 : 0.4) }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         rotulo("Abrir"); HStack(spacing: 7) { ForEach(["Netflix", "YouTube", "Prime Video"], id: \.self) { a in Button { e.mandar("abrir \(a)") } label: { Text(a).font(.system(size: 12, weight: .medium)).padding(.horizontal, 10).frame(height: 28).background(.white.opacity(0.12), in: Capsule()) }.buttonStyle(.plain).accessibilityLabel("Abrir \(a) na TV") } }
@@ -188,7 +234,7 @@ struct VistaTV: View {
             HStack { botao("Trocar de TV", false) { e.esquecer() }; Spacer(); botao("Fechar", true, fechar) }
         }
     }
-    private var nomeTV: String { let n = e.conexao?.tv.nome ?? "TV"; return ["tv", "fire tv"].contains(n.lowercased()) ? "Fire TV" : n }
+    private var nomeTV: String { let n = e.conexao?.tv.nome ?? "TV"; return ["tv", "fire tv"].contains(n.lowercased()) ? e.marca.nome : n }
     private var direcional: some View {
         ZStack {
             Circle().fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom)).overlay(Circle().strokeBorder(.white.opacity(0.16)))
@@ -210,7 +256,7 @@ struct VistaTV: View {
     private func passo(_ n: Int, _ t: String) -> some View { HStack(spacing: 14) { Text("\(n)").font(.system(size: 18, weight: .semibold, design: .serif)).foregroundStyle(Tinta.lilas).frame(width: 20); Text(t).font(.system(size: 14)).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }.padding(.horizontal, 14).padding(.vertical, 10).accessibilityElement(children: .combine) }
     private func lista(_ v: [Aparelho], _ icone: String, _ f: @escaping (Aparelho) -> Void) -> some View {
         VStack(spacing: 8) { ForEach(v.prefix(5)) { a in
-            Button { f(a) } label: { HStack(spacing: 12) { Image(systemName: a.imagem ? "tv" : icone).font(.system(size: 17)).foregroundStyle(Tinta.lilas).frame(width: 26); VStack(alignment: .leading, spacing: 1) { Text(a.nome).font(.system(size: 14, weight: .medium)); if !a.modelo.isEmpty, a.modelo != a.nome { Text(a.modelo).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)) } }; Spacer(); Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.5)) }.padding(.horizontal, 14).frame(height: 50).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain)
+            Button { f(a) } label: { HStack(spacing: 12) { Image(systemName: a.imagem ? "tv" : icone).font(.system(size: 17)).foregroundStyle(Tinta.lilas).frame(width: 26); VStack(alignment: .leading, spacing: 1) { Text(a.nome).font(.system(size: 14, weight: .medium)); if let m = [a.marca?.nome ?? "", a.modelo].filter({ !$0.isEmpty && !a.nome.contains($0) }).nilSeVazio { Text(m.joined(separator: ", ")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)) } }; Spacer(); Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.5)) }.padding(.horizontal, 14).frame(height: 50).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain)
         } }
     }
     private func botao(_ t: String, _ forte: Bool, _ f: @escaping () -> Void) -> some View {
@@ -218,15 +264,18 @@ struct VistaTV: View {
     }
 }
 
+private extension Array { var nilSeVazio: [Element]? { isEmpty ? nil : self } }
+
 @MainActor final class JanelaTV: NSObject, NSWindowDelegate {
     private var janela: NSWindow?, e: EstadoTV?, teclado: Any?, medida: Any?
-    func abrir() {
+    func abrir(_ ja: Aparelho? = nil) {
+        if ja != nil { janela?.close() }
         if let w = janela, w.isVisible { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); return }
         let e = EstadoTV(.uma); self.e = e
         let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 560, height: 560), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Controle da TV"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
         let v = NSHostingController(rootView: VistaTV(e: e, fechar: { [weak self] in self?.janela?.close() })); v.sizingOptions = .preferredContentSize; w.contentViewController = v // a janela acompanha a altura de cada etapa
-        janela = w; e.comecar(); w.center(); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
+        janela = w; e.comecar(ja); w.center(); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
         teclado = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] x in
             guard let self, let e = self.e, x.window === self.janela, e.etapa == .pronta, x.modifierFlags.intersection([.command, .control, .option]).isEmpty, let t = [126: "cima", 125: "baixo", 123: "esquerda", 124: "direita", 36: "ok", 76: "ok", 53: "voltar", 51: "voltar", 49: "playpause"][Int(x.keyCode)] else { return x }
             if t == "ok", x.isARepeat { return nil }; e.apertar(t); return nil

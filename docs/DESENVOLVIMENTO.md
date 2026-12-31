@@ -30,6 +30,10 @@ Por dentro, o processo ainda se chama `Piloto` e o identificador é `local.pilot
 | `piloto menu [foto.png]`, `piloto ajustes foto.png` | Mostra o menu e a janela de Ajustes |
 | `piloto cartoes foto.png`, `piloto cartoes 10` | Fotografa os cartões, ou mostra na tela por 10 s |
 | `piloto simultaneos <casa> <fotos> <pedido>...` | Trabalhos de verdade ao mesmo tempo numa pasta de teste; sem pedidos, retoma o que ficou andando |
+| `python3 ferramentas/tvs_simuladas.py <pasta>` e, com `PILOTO_TV_DESLOCA=10000`, `piloto tvmarca <pasta>/<marca> <marca> <ordem>...` | O controle de cada marca contra uma TV simulada. Não prova que uma TV real aceita |
+| `piloto tvs 8` | Que TVs a busca acha nesta rede, sem conectar |
+| `piloto dados d20 <pasta>` | Rola na tela e fotografa. `ferramentas/dados.py` gera `Recursos/dados.html` |
+| `piloto cima "<resposta>" "<ouvido>"` | Se a voz pararia, ou não, com o que o microfone ouviu |
 | `python3 avaliacao/pausas.py` | Se ele junta um pedido dito em pedaços |
 | `python3 avaliacao/projetos.py` | Se ele entende pedidos de trabalho em projetos |
 | `python3 avaliacao/complexos.py` | Se ele percebe quando a tarefa é complexa |

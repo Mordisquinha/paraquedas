@@ -23,6 +23,7 @@ Passos possíveis:
 {"acao":"print","x":310,"y":180,"x2":900,"y2":320}  tira print só desse trecho da janela, em pixels da imagem; o recorte se ajusta sozinho às linhas de texto, fica copiado e salvo. No lugar das coordenadas, "itens":[ids dos elementos] ou "alvo":"janela" ou "alvo":"tela". Encerra o pedido
 {"acao":"conector","alvo":"Asana","texto":"a pergunta ou o que fazer, completo"}  consulta ou altera algo num dos "Serviços ligados" do dono sem usar a tela; o turno seguinte traz a resposta
 {"acao":"tv","texto":"abrir netflix; volume 10"}  controla a TV do dono sem usar a tela do Mac. Ordens: ligar, desligar, home, voltar, menu, cima N, baixo N, esquerda N, direita N, ok, play, pause, avancar 30s, retroceder 10s, proximo, anterior, volume 0 a 100, volume mais N, volume menos N, mudo sim, mudo nao, abrir APP, buscar TÍTULO, buscar TÍTULO no youtube, digitar TEXTO, apagar N, status, apps
+{"acao":"dados","texto":"2d6+d20+3"}  rola dados de jogo na tela e devolve quanto deu. Dados de 4, 6, 8, 10, 12 e 20 lados, até 12 de uma vez; "d20 com vantagem", "d20 com desvantagem". Nunca invente um número sorteado: role
 {"acao":"acordado","minutos":60}  mantém o Mac e a tela acordados, como o caffeinate; 0 desliga; sem "minutos", até ele mandar parar. Encerra o pedido
 {"acao":"aprofundar"}  sozinho, no primeiro turno: passa o pedido para a sua versão que pensa mais
 {"acao":"apontar","id":12,"texto":"instrução curta"}  marca na tela onde fica algo, sem clicar (aceita x e y); encerra o pedido

@@ -40,6 +40,8 @@ Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiv
 - Se o pedido fala do que já aconteceu ("resume o que você ouviu ontem"), o chat da tarefa recebe o caminho do Histórico e pode ler dele. O que ele ler vai ao Claude. Nos outros pedidos, o caminho não é informado.
 - O arquivo exportado não tem senha: quem o abrir vê e ouve tudo.
 - `~/Library/Application Support/Piloto/tv.chave`: a chave que a sua TV autorizou, se você conectou uma. Só o seu usuário lê. Se este Mac já tinha a do Android (`~/.android/adbkey`), ele usa aquela e não cria outra. Nome e endereço da TV ficam nas preferências do app.
+- `~/Library/Application Support/Piloto/tvs.json`, `tv.google.chave` e `tv.google.cert`: o que as TVs de outras marcas entregaram ao autorizar este Mac. Só o seu usuário lê. **Desconectar** apaga a autorização daquela TV.
+- **Ao trocar de rede**, ele procura TVs por cerca de 8 segundos: escuta quem se anuncia e faz uma pergunta padrão à rede, que os outros aparelhos dela podem ver. Não testa endereço por endereço, não lê o nome do Wi-Fi e nada disso vai ao Claude. Para reconhecer a rede, guarda só um resumo do roteador. Na primeira troca, o macOS pode pedir a permissão de rede local; recusar só desliga a busca de TVs.
 - `~/Library/Application Support/Piloto/Memoria/`: o que ele sabe sobre você, um arquivo Markdown por tema, que só o seu usuário lê. Senha, documento e cartão são recusados por regras simples, que podem falhar com frases incomuns. **Esquecer um fato não apaga a frase do Histórico**: para isso, apague o dia.
 - `~/Library/Application Support/Piloto/instrucoes.md`: o que você escreveu em **Minhas instruções…**.
 - O registro do sistema recebe tempos e contagens, nunca o que foi dito.
@@ -47,7 +49,7 @@ Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiv
 ## O que ele pergunta antes de fazer
 | Situação | O que acontece |
 |---|---|
-| Compra na TV | Antes de um "ok" nas telas da Amazon, lê o botão; se ele compra, aluga ou assina, pergunta. Em outros apps da TV ele não confere |
+| Compra na TV | Antes de um "ok" nas telas da Amazon, lê o botão; se ele compra, aluga ou assina, pergunta. Na Google TV, pergunta antes de qualquer "ok" dentro da loja. Nas outras marcas e nos outros apps ele não confere |
 | Pagamento | Pergunta sempre. Por voz, só vale a frase completa: "pode fazer" ou "pode pagar" |
 | Apagar, publicar, sair ou encerrar | Pergunta se isso não estava no seu pedido |
 | Mensagem que você mandou escrever | Envia. Diga "sem enviar" para ele só escrever |
@@ -58,6 +60,7 @@ Quando ele pergunta, "sim", "pode fazer" ou "não" bastam. Em reunião também, 
 
 ## Riscos que continuam existindo
 - A Depuração ADB dá controle amplo da TV a quem ela autorizar. Ligue só na rede de casa e desligue se deixar de usar.
+- A conversa com Roku, Sony, Panasonic e Philips antiga não é cifrada: quem está no mesmo Wi-Fi pode ver o que você digita na TV. Não dite senhas. Nas outras, a conversa é cifrada, mas ele aceita o certificado da própria TV sem ter como conferir quem o emitiu.
 - Ele pode entender mal e agir. Diga "para" ou aperte Esc.
 - Uma página pode conter texto feito para enganar o agente. Ele é instruído a ignorar e passou no teste feito, mas isso não prova que resiste a todos.
 - Em reunião, avise as pessoas: o que o seu microfone capta vira texto e o que tem sinal de pedido vai ao Claude, com as suas falas logo antes. Com **Guardar conversas, áudios e telas** ligado, a sua voz e a dos participantes ficam gravadas em áudio neste Mac.

@@ -4,7 +4,7 @@ import Security
 
 /// O que pode dar errado entre o Mac e a TV, já nas palavras que o dono lê.
 public enum ErroTV: LocalizedError, Equatable {
-    case semConexao, semRede, naoAchei, depuracao, faltaAceitar, demorou, semSom, naoEntendi(String), recusou(String)
+    case semConexao, semRede, naoAchei, depuracao, faltaAceitar, demorou, semSom, esqueceu, naoEntendi(String), recusou(String)
     public var errorDescription: String? {
         switch self {
         case .semConexao: "A TV ainda não está conectada"
@@ -14,6 +14,7 @@ public enum ErroTV: LocalizedError, Equatable {
         case .faltaAceitar: "Falta aceitar este Mac na TV: marque “Sempre permitir” e escolha OK"
         case .demorou: "A TV demorou para responder"
         case .semSom: "Falta escolher de quem é o volume, em Controle da TV, no menu"
+        case .esqueceu: "A TV não reconhece mais este Mac. Conecte de novo em Controle da TV, no menu"
         case .naoEntendi(let s): "Não sei fazer isso na TV: \(s)"
         case .recusou(let s): s }
     }
@@ -21,32 +22,38 @@ public enum ErroTV: LocalizedError, Equatable {
 
 /// Uma conexão com a TV, lida em pedaços de tamanho certo. Com TLS, aceita o certificado próprio que o Google Cast usa na rede de casa.
 final class Fio: @unchecked Sendable {
-    private let c: NWConnection, trava = NSLock(); private var estourou = false
-    init(_ e: NWEndpoint, tls: Bool = false) {
+    private let c: NWConnection
+    /// O certificado que a TV mostrou: o código da Google TV é calculado com ele.
+    var certificado: SecCertificate? { visto() }
+    init(_ e: NWEndpoint, tls: Bool = false, identidade: SecIdentity? = nil) {
+        final class Caixa: @unchecked Sendable { var c: SecCertificate? }; let caixa = Caixa()
         let p: NWParameters, tcp = NWProtocolTCP.Options(); tcp.noDelay = true // tecla é um pacote minúsculo: esperar juntar mais custa 60 ms
-        if tls { let t = NWProtocolTLS.Options(); sec_protocol_options_set_verify_block(t.securityProtocolOptions, { _, _, ok in ok(true) }, .global()); p = NWParameters(tls: t, tcp: tcp) } else { p = NWParameters(tls: nil, tcp: tcp) }
+        if tls { let t = NWProtocolTLS.Options(); sec_protocol_options_set_verify_block(t.securityProtocolOptions, { _, x, ok in caixa.c = (SecTrustCopyCertificateChain(sec_trust_copy_ref(x).takeRetainedValue()) as? [SecCertificate])?.first; ok(true) }, .global()); if let i = identidade.flatMap(sec_identity_create) { sec_protocol_options_set_local_identity(t.securityProtocolOptions, i) }; p = NWParameters(tls: t, tcp: tcp) } else { p = NWParameters(tls: nil, tcp: tcp) }
         (p.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
-        c = NWConnection(to: e, using: p)
+        c = NWConnection(to: e, using: p); visto = { caixa.c }
     }
-    convenience init(_ ip: String, _ porta: UInt16, tls: Bool = false) { self.init(.hostPort(host: .init(ip), port: .init(rawValue: porta)!), tls: tls) }
+    private let visto: @Sendable () -> SecCertificate?
+    convenience init(_ ip: String, _ porta: UInt16, tls: Bool = false, identidade: SecIdentity? = nil) { self.init(.hostPort(host: .init(ip), port: .init(rawValue: porta)!), tls: tls, identidade: identidade) }
     var ip: String? { if case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint, case .ipv4(let v) = h { return v.rawValue.map(String.init).joined(separator: ".") }; return nil }
     func fechar() { c.cancel() }
 
     /// Passou do prazo ou o pedido foi trocado: fechar a conexão é o que solta quem estava esperando.
-    func prazo<T>(_ s: Double, _ f: () async throws -> T) async throws -> T {
-        let relogio = Task { try await Task.sleep(for: .seconds(s)); trava.withLock { estourou = true }; c.cancel() }; defer { relogio.cancel() }
+    func prazo<T>(_ s: Double, _ f: () async throws -> T) async throws -> T { try await Self.comPrazo(c, s, f) }
+    static func comPrazo<T>(_ c: NWConnection, _ s: Double, _ f: () async throws -> T) async throws -> T {
+        let estourou = Uma(), relogio = Task { try await Task.sleep(for: .seconds(s)); _ = estourou.vez(); c.cancel() }; defer { relogio.cancel() }
         do { return try await withTaskCancellationHandler { try await f() } onCancel: { c.cancel() } }
-        catch { try Task.checkCancellation(); if trava.withLock({ estourou }) { throw ErroTV.demorou }; throw error }
+        catch { try Task.checkCancellation(); if !estourou.vez() { throw ErroTV.demorou }; throw error }
     }
     private final class Uma: @unchecked Sendable { private let t = NSLock(); private var foi = false; func vez() -> Bool { t.withLock { defer { foi = true }; return !foi } } }
-    func abrir(_ limite: Double = 4) async throws {
-        do { try await prazo(limite) { try await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in
+    func abrir(_ limite: Double = 4) async throws { try await Self.esperar(c, limite) }
+    static func esperar(_ c: NWConnection, _ limite: Double) async throws {
+        do { try await comPrazo(c, limite) { try await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in
             let uma = Uma()
             c.stateUpdateHandler = { [c] e in
                 switch e {
                 case .ready: if uma.vez() { k.resume() }
                 case .waiting(let x), .failed(let x):
-                    let erro: ErroTV = c.currentPath?.unsatisfiedReason == .localNetworkDenied ? .semRede : x == .posix(.ECONNREFUSED) ? .depuracao : .naoAchei
+                    let erro: ErroTV = c.currentPath?.unsatisfiedReason == .localNetworkDenied ? .semRede : x == .posix(.ECONNREFUSED) ? .depuracao : { if case .tls = x { true } else { false } }() ? .esqueceu : .naoAchei
                     if uma.vez() { k.resume(throwing: erro) }
                 case .cancelled: if uma.vez() { k.resume(throwing: ErroTV.naoAchei) }
                 default: break }
@@ -55,6 +62,8 @@ final class Fio: @unchecked Sendable {
         } } } catch ErroTV.demorou { throw ErroTV.naoAchei }
     }
     func mandar(_ d: Data) async throws { try await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in c.send(content: d, completion: .contentProcessed { e in if let e { k.resume(throwing: e) } else { k.resume() } }) } }
+    /// O que tiver chegado. nil: o outro lado terminou.
+    func pedaco() async throws -> Data? { try await withCheckedThrowingContinuation { k in c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { d, _, fim, e in if let d, !d.isEmpty { k.resume(returning: d) } else if fim || e == .posix(.ENODATA) { k.resume(returning: nil) } else { k.resume(throwing: e ?? .posix(.ECONNRESET)) } } } }
     func ler(_ n: Int) async throws -> Data {
         guard n > 0 else { return Data() }
         return try await withCheckedThrowingContinuation { k in c.receive(minimumIncompleteLength: n, maximumLength: n) { d, _, _, e in if let d, d.count == n { k.resume(returning: d) } else { k.resume(throwing: e ?? .posix(.ECONNRESET)) } } }

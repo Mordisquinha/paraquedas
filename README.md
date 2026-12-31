@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.35 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.36 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -29,7 +29,9 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | "Tira um print do primeiro parágrafo" | Recorta só aquele trecho, copia e salva, sem selecionar nada nem perguntar |
 | "Manda essa foto pra Ana no WhatsApp" | Anexa a imagem que ele acabou de mostrar, ou que já viu antes, e envia |
 | Participa de uma ligação | Registra no Histórico a sua fala e a dos outros, em linhas separadas; no Google Meet, tenta pôr o nome de quem falou |
-| "Abre a Netflix na TV", "volume da TV em 10" | Controla a sua Fire TV pelo Wi-Fi, sem abrir nada na tela |
+| "Abre a Netflix na TV", "volume da TV em 10" | Controla a sua TV pelo Wi-Fi, sem abrir nada na tela |
+| "Rola um D20 com vantagem" | Dados 3D caem soltos na tela, com som, e ele diz quanto deu |
+| "Para", no meio de uma resposta | Cala a voz e deixa o texto; "fecha o pop-up" ou outro "para" fecha |
 | "Lembra que a Bia é minha irmã" | Guarda para sempre e usa nos próximos pedidos. "Esquece isso" apaga |
 | "Que filme eu tô assistindo?" | Deduz pelas falas que ouviu por perto e pelo que você pediu antes, e diz qual foi a pista |
 | "Me avisa quando o download terminar" | Vigia a janela enquanto você trabalha |
@@ -72,13 +74,25 @@ Ele guarda preferências, correções, pessoas e coisas da casa em arquivos de t
 ## Fale, e a TV obedece
 <p align="center"><img src="docs/imagens/tv.png" width="440" alt="Controle da TV: setas, OK, volume, atalhos de apps e exemplos do que dizer"></p>
 
-Clique em **Conectar uma TV…** no menu. Ele acha a Fire TV no seu Wi-Fi e mostra, passo a passo, o que ligar nela; quando você termina na TV, a tela segue sozinha. Só precisa uma vez.
+Clique em **Conectar uma TV…** no menu. Ele acha as TVs do seu Wi-Fi e mostra, passo a passo, o que fazer em cada uma; quando você termina na TV, a tela segue sozinha. Só precisa uma vez. **Mudou de Wi-Fi e tem uma TV lá?** Ele avisa e pergunta se você quer conectar. Uma TV já conectada volta a obedecer sem perguntar.
 
 Depois, é falar. Ele faz calado e só aparece quando você pergunta algo, quando dá erro ou antes de uma compra. Cada tecla leva cerca de **0,02 s**; pelo caminho comum, levava 1,1 s.
 
-- **Exige ligar a Depuração ADB na TV.** Quem você autorizar ganha controle amplo dela: use só na rede de casa.
-- **Não funciona em Fire TV com Vega OS**, como o Stick 4K Select.
-- **O volume é do televisor**, então ele precisa aceitar Google Cast.
+| TV | Para conectar | O que ela não deixa |
+|---|---|---|
+| Fire TV | Ligar a Depuração ADB e escolher OK | |
+| Google TV e Android TV (Mi Box, Chromecast, TCL e várias Sony e Philips) | Digitar o código que aparece nela | Listar os apps. Ele abre só os mais conhecidos |
+| Samsung de 2016 em diante | Escolher Permitir | A busca geral |
+| LG com webOS | Escolher Aceitar | A busca geral |
+| Roku | Ativar "Controle por apps móveis", se estiver bloqueado | Escolher o número do volume: só aumenta e abaixa |
+| Sony sem Google, Philips sem Google | Digitar o código | A busca geral. Na Philips, também escrever |
+| Panasonic até 2018 e Vizio | Nada na Panasonic; o código na Vizio | Escrever, buscar e listar apps. A Vizio só abre a Netflix |
+
+**Só a Fire TV foi usada de verdade.** As outras oito passaram contra TVs simuladas, que seguem o formato publicado de cada marca. Isso prova que as mensagens estão certas no papel, não que a sua TV vai aceitar. Se a sua falhar, conte o modelo e o ano.
+
+- **Ficam de fora:** Apple TV, Hisense com VIDAA, Panasonic de 2019 em diante e Fire TV com Vega OS, como o Stick 4K Select.
+- **A Fire TV exige a Depuração ADB.** Quem você autorizar ganha controle amplo dela: use só na rede de casa.
+- **Na Fire TV, o volume é do televisor**, então ele precisa aceitar Google Cast.
 - **Desligar põe a Fire TV em repouso.** O televisor apaga junto só se estiver configurado para isso.
 
 ## Um Claude decide se é com ele; outro faz
@@ -123,7 +137,7 @@ O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participa
 ![Histórico separado por dia, com áudio, telas e botão de exportar](docs/imagens/historico.png)
 
 ## O que ele ainda não faz bem
-- **O controle da TV foi provado em uma só Fire TV.** Volume, leitura do que está aberto e velocidade das teclas foram medidos nela pelo app; abrir apps e buscar títulos por ele ainda não.
+- **O controle da TV foi provado em uma só Fire TV**: volume, o que está aberto e velocidade das teclas; abrir apps e buscar títulos ainda não. As outras marcas só foram testadas com TVs simuladas.
 - **Não é vídeo.** O Mac acompanha a tela ao vivo, mas o Claude recebe imagens.
 - **Voz real em reunião não foi medida.** As provas usam frases escritas.
 - **Com o Mac tocando som alto, ele pode errar palavras suas.** Ele subtrai do microfone o som do próprio Mac, mas sobra um resto, e leva alguns segundos para aprender cada sala.

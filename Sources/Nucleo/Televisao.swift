@@ -4,7 +4,11 @@ import Security
 
 /// Um aparelho que se anuncia na rede de casa.
 public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var id: String, nome: String, ip: String; public var modelo = "", imagem = true
-    public init(id: String, nome: String, ip: String, modelo: String = "", imagem: Bool = true) { self.id = id; self.nome = nome; self.ip = ip; self.modelo = modelo; self.imagem = imagem } }
+    /// nil: Fire TV, a única que as versões até a 0.35 conheciam.
+    public var marca: FamiliaTV?
+    public init(id: String, nome: String, ip: String, modelo: String = "", imagem: Bool = true, marca: FamiliaTV? = nil) { self.id = id; self.nome = nome; self.ip = ip; self.modelo = modelo; self.imagem = imagem; self.marca = marca }
+    /// Uma TV pode se apresentar por dois caminhos, cada um com um número próprio: marca e nome iguais também são ela.
+    public func mesma(_ b: Aparelho) -> Bool { id == b.id || (marca ?? .fireTV) != .fireTV && marca == b.marca && nome == b.nome } }
 
 /// Procura aparelhos por Bonjour, sem varrer a rede.
 @MainActor public final class Radar {
@@ -38,23 +42,30 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
     }
 }
 
-/// A Fire TV e o som do televisor, obedecendo a frases curtas: "abrir netflix", "volume 10", "direita 3".
+/// A TV conectada, de qualquer marca, e o som dela, obedecendo a frases curtas: "abrir netflix", "volume 10", "direita 3".
 @MainActor public final class Televisao {
     public struct Conexao: Codable, Equatable { public var tv: Aparelho, som: Aparelho?; public init(tv: Aparelho, som: Aparelho?) { self.tv = tv; self.som = som } }
     public struct Feito: Equatable { public let texto: String; /// Ele perguntou algo: a resposta aparece e é falada.
         public var resposta = false }
     public static let uma = Televisao(guardar: UserDefaults.standard, pasta: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Piloto"))
-    public private(set) var conexao: Conexao? { didSet { if let d = try? JSONEncoder().encode(conexao) { lugar.set(d, forKey: "tv") }; aoMudar() } }
+    public private(set) var conexao: Conexao? { didSet { if let d = try? JSONEncoder().encode(conexao) { lugar.set(d, forKey: "tv") }; if let c = conexao { conhecidas.removeAll { $0.tv.id == c.tv.id }; conhecidas.append(c) }; aoMudar() } }
+    /// As TVs que já autorizaram este Mac: em casa, no trabalho. Voltou para a rede de uma delas, ele troca sozinho.
+    public private(set) var conhecidas: [Conexao] = [] { didSet { if let d = try? JSONEncoder().encode(conhecidas) { lugar.set(d, forKey: "tvs") } } }
+    private var outra: Controle?
     public var aoMudar: () -> Void = {}
     private let lugar: UserDefaults, pasta: URL; private var adb: Adb?, teclas: Adb?, dorme: Task<Void, Never>?, tem: (em: Date, nomes: Set<String>)?, telas: [String: String] = [:]
     /// No ensaio, a TV pode ser outra porta deste Mac.
     private let porta = UInt16(ProcessInfo.processInfo.environment["PILOTO_TV_PORTA"] ?? "") ?? 5555
-    public init(guardar: UserDefaults, pasta: URL) { lugar = guardar; self.pasta = pasta; conexao = guardar.data(forKey: "tv").flatMap { try? JSONDecoder().decode(Conexao?.self, from: $0) } }
+    public init(guardar: UserDefaults, pasta: URL) { lugar = guardar; self.pasta = pasta; conexao = guardar.data(forKey: "tv").flatMap { try? JSONDecoder().decode(Conexao?.self, from: $0) }
+        conhecidas = guardar.data(forKey: "tvs").flatMap { try? JSONDecoder().decode([Conexao].self, from: $0) } ?? []; if let c = conexao, !conhecidas.contains(where: { $0.tv.id == c.tv.id }) { conhecidas.append(c) } }
 
     // MARK: conectar
-    public enum Passo: Sendable { case aceite, depuracao }
     /// Espera o dono fazer a parte dele na TV e segue sozinho. `aoPrecisar` diz o que falta.
-    public func parear(_ a: Aparelho, aoPrecisar: @escaping @MainActor (Passo) -> Void) async throws {
+    public func parear(_ a: Aparelho, codigo: @escaping @MainActor () async throws -> String = { throw ErroTV.recusou("Falta o código que apareceu na TV") }, aoPrecisar: @escaping @MainActor (PedidoTV) -> Void) async throws {
+        if let m = a.marca, m != .fireTV {
+            do { let c = try await Fabrica.parear(a, pasta, precisa: aoPrecisar, codigo: codigo); soltar(); outra = c; conexao = Conexao(tv: a, som: nil); adiarSono(); return }
+            catch ErroTV.depuracao { throw ErroTV.recusou("A \(m.nome) recusou a conexão. O controle pela rede está ligado nela?") } catch ErroTV.esqueceu { throw ErroTV.recusou("A \(m.nome) não autorizou este Mac. Tente de novo") }
+        }
         let novo = Adb(a.ip, porta: porta, chave: try ChaveTV.daqui(pasta))
         while true {
             do { try await novo.entrar(aceite: 90) { Task { @MainActor in aoPrecisar(.aceite) } }; break }
@@ -65,22 +76,30 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
         soltar(); adb = novo; tem = nil; telas = [:]; conexao = Conexao(tv: b, som: conexao?.tv.id == a.id ? conexao?.som : nil); aquecer()
     }
     public func som(de a: Aparelho?) { conexao?.som = a }
-    public func esquecer() { soltar(); conexao = nil }
-    private func soltar() { let x = [adb, teclas]; adb = nil; teclas = nil; Task { for a in x { await a?.fechar() } } }
+    public func esquecer() { soltar(); if let c = conexao { if let m = c.tv.marca, m != .fireTV { Cofre(pasta).guardar(c.tv.id, nil) }; conhecidas.removeAll { $0.tv.id == c.tv.id } }; conexao = nil }
+    /// Volta para uma TV já autorizada, com o endereço que ela tem hoje.
+    public func usar(_ a: Aparelho) -> Bool { guard var c = conhecidas.first(where: { $0.tv.mesma(a) }) else { return false }; if conexao?.tv.id == c.tv.id, conexao?.tv.ip == a.ip { return true }; soltar(); tem = nil; telas = [:]; c.tv.ip = a.ip; conexao = c; return true }
+    /// O controle das marcas que não são Fire TV.
+    private func pelaMarca() throws -> Controle? { guard let c = conexao, let m = c.tv.marca, m != .fireTV else { return nil }; if let outra { return outra }; let n = try Fabrica.controle(c.tv, pasta); outra = n; return n }
+    private func soltar() { outra?.fechar(); outra = nil; let x = [adb, teclas]; adb = nil; teclas = nil; Task { for a in x { await a?.fechar() } } }
 
     private func ligada() throws -> Adb { guard let c = conexao else { throw ErroTV.semConexao }; if let adb { return adb }; let a = Adb(c.tv.ip, porta: porta, chave: try ChaveTV.daqui(pasta)); adb = a; return a }
     private func teclado() throws -> Adb { guard let c = conexao else { throw ErroTV.semConexao }; if let teclas { return teclas }; let a = Adb(c.tv.ip, porta: porta, chave: try ChaveTV.daqui(pasta)); teclas = a; return a }
     /// Deixa o ajudante de teclas pronto; três minutos sem uso e ele sai da TV.
-    public func aquecer() { guard conexao != nil, let t = try? teclado() else { return }; adiarSono(); Task { try? await t.tecla("keyevent 0") } }
+    public func aquecer() { if let c = try? pelaMarca() { adiarSono(); Task { await c.aquecer() }; return }; guard conexao != nil, let t = try? teclado() else { return }; adiarSono(); Task { try? await t.tecla("keyevent 0") } }
     private func adiarSono() { dorme?.cancel(); dorme = Task { try? await Task.sleep(for: .seconds(180)); if !Task.isCancelled { soltar() } } }
     /// O endereço pode ter mudado: procura a mesma TV e tenta mais uma vez. Só vale para quem nem chegou a abrir a conexão.
     private func comTV<T>(_ f: (Televisao) async throws -> T) async throws -> T {
         adiarSono()
         do { return try await f(self) } catch ErroTV.naoAchei {
-            guard let c = conexao, let a = await Radar.achar(c.tv.id, .fireTV), a.ip != c.tv.ip else { throw ErroTV.naoAchei }
+            guard let c = conexao, let a = (c.tv.marca ?? .fireTV) == .fireTV ? await Radar.achar(c.tv.id, .fireTV) : await Varredura.achar(c.tv), a.ip != c.tv.ip, conexao?.tv.id == c.tv.id else { throw ErroTV.naoAchei }
             soltar(); conexao?.tv.ip = a.ip; return try await f(self)
-        }
+        } catch ErroTV.depuracao where (conexao?.tv.marca ?? .fireTV) != .fireTV { throw ErroTV.recusou("A \(conexao?.tv.marca?.nome ?? "TV") recusou a conexão. Ela está ligada?") }
     }
+    private func comMarca<T>(_ f: @escaping (Controle) async throws -> T) async throws -> T { try await comTV { t in guard let c = try t.pelaMarca() else { throw ErroTV.semConexao }; let t0 = Date()
+        do { return try await f(c) } catch ErroTV.naoAchei where Date().timeIntervalSince(t0) < 1.5 { c.fechar(); return try await f(c) } // a TV derruba conversa parada: refaz na hora, antes de sair procurando
+    } }
+    private var daMarca: Bool { conexao.map { ($0.tv.marca ?? .fireTV) != .fireTV } ?? false }
     @discardableResult private func rodar(_ c: String, limite: Double = 15) async throws -> String { try await comTV { try await $0.ligada().rodar(c, limite: limite) } }
 
     // MARK: teclas
@@ -89,6 +108,7 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
                             "tocar": "play", "continuar": "play", "pausa": "pause", "pausar": "pause", "parar": "pause", "proxima": "proximo", "abre": "abrir", "buscar": "buscar", "procurar": "buscar", "pesquisar": "buscar", "escrever": "digitar", "silenciar": "mudo", "estado": "status"]
     /// Uma tecla do controle na tela: vai na hora.
     public func apertar(_ nome: String, vezes: Int = 1) async throws {
+        if daMarca { for i in 0..<max(1, min(20, vezes)) { if i > 0 { try await Task.sleep(for: .milliseconds(220)) }; try await comMarca { try await $0.tecla(nome) } }; return }
         guard let c = Self.codigos[nome] else { throw ErroTV.naoEntendi(nome) }
         for i in 0..<max(1, min(20, vezes)) { if i > 0 { try await Task.sleep(for: .milliseconds(280)) } // mais junto do que isso a tela inicial engole
             try await comTV { try await $0.teclado().tecla("keyevent \(c)") } }
@@ -103,6 +123,7 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
         return r
     }
     private func lerMidia() async -> String? {
+        if daMarca { return await (try? pelaMarca())?.naTela() }
         guard let d = try? await rodar("dumpsys media_session", limite: 1.5) else { return nil }
         let t = Self.tocando(d); var app = t?.pacote ?? ""; if app.isEmpty { app = (try? await naFrente()) ?? "" }; let nome = Self.apps.first { $0.pacotes.contains(app) }?.nome
         return [nome, t.map { ($0.parado ? "pausado" : "tocando") + ($0.titulo.isEmpty ? "" : ": “\($0.titulo)”") }].compactMap { $0 }.joined(separator: ", ")
@@ -135,6 +156,7 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
         let p = s.split(separator: " ").map(String.init), a = normal(p[0]), v = Self.sinonimos[a] ?? a, resto = p.dropFirst().joined(separator: " "), n = p.dropFirst().compactMap { Int($0) }.first
         // Um toque pula 10 segundos na maioria dos apps.
         if ["avancar", "retroceder"].contains(v), let q = p.dropFirst().first, q.hasSuffix("s"), let seg = Int(q.dropLast()) { let k = max(1, min(20, Int((Double(seg) / 10).rounded()))); try await apertar(v, vezes: k); return Feito(texto: "\(v == "avancar" ? "avancei" : "voltei") uns \(k * 10) segundos") }
+        if daMarca { return try await umDaMarca(s, v, resto, n, confirmar) }
         switch v {
         case "volume": let q = normal(p.dropFirst().first ?? "")
             if let n, Int(q) == n { return Feito(texto: "volume em \(try await volume(["level": Double(max(0, min(100, n))) / 100]).nivel)") }
@@ -153,6 +175,26 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
             // Só as telas da Amazon vendem coisas; nelas ele lê o botão antes de apertar.
             if try await naFrente().hasPrefix("com.amazon"), Self.compra(try await emFoco()), await !confirmar(Confirmacao(texto: "Isso compra ou assina algo na TV. Posso apertar OK?", envio: true, pagamento: true)) { throw ErroTV.recusou("Não apertei OK") }
             try await apertar("ok", vezes: 1); return Feito(texto: "ok")
+        default: guard Self.codigos[v] != nil else { throw ErroTV.naoEntendi(s) }; try await apertar(v, vezes: n ?? 1); return Feito(texto: (n ?? 1) > 1 ? "\(v) \(n!) vezes" : v) }
+    }
+    /// As mesmas ordens, para as outras marcas. A resposta conta o que a TV confirmou.
+    private func umDaMarca(_ s: String, _ v: String, _ resto: String, _ n: Int?, _ confirmar: (Confirmacao) async -> Bool) async throws -> Feito {
+        func vale(_ x: String) throws -> String { guard !x.isEmpty else { throw ErroTV.naoEntendi(s) }; return x }
+        switch v {
+        case "volume": let q = normal(resto.split(separator: " ").first.map(String.init) ?? "")
+            if let n, Int(q) == n { try await comMarca { try await $0.porVolume(n) }; return Feito(texto: "volume em \((try? await comMarca { try await $0.volume().nivel }) ?? n)") }
+            guard ["mais", "menos"].contains(q) else { return Feito(texto: "O volume da TV está em \(try await comMarca { try await $0.volume().nivel })", resposta: true) }
+            try await apertar(q, vezes: 3 * (n ?? 1)); return Feito(texto: q == "mais" ? "mais alto" : "mais baixo")
+        case "mudo": let m = resto.isEmpty ? try await !((try? comMarca { try await $0.volume().mudo }) ?? false) : !["nao", "tirar", "desligar"].contains(normal(resto)); try await comMarca { try await $0.mudo(m) }; return Feito(texto: m ? "no mudo" : "som de volta")
+        case "ligar", "desligar": let quer = v == "ligar"; do { try await pelaMarca()?.energia(quer) } catch ErroTV.depuracao { throw ErroTV.recusou("A TV não respondeu ao pedido de \(v)") }; return Feito(texto: quer ? "ligada" : "desligada")
+        case "abrir": let q = try vale(resto); return Feito(texto: "abri \(try await comMarca { try await $0.abrir(q) })")
+        case "buscar": let q = try vale(resto); try await comMarca { try await $0.buscar(q) }; return Feito(texto: "busquei \(q)")
+        case "digitar": let q = try vale(resto); try await comMarca { try await $0.digitar(q) }; return Feito(texto: "digitei \(q)")
+        case "apps": let a = try await comMarca { try await $0.apps() }; return Feito(texto: a.isEmpty ? "Não reconheci nenhum app da sua TV" : "Na TV tem: " + a.prefix(20).joined(separator: ", "), resposta: true)
+        case "status": let c = try pelaMarca(), liga = try await c?.acesa() ?? false, app = liga ? await c?.naTela() : nil; return Feito(texto: liga ? app.map { "A TV está ligada, com \($0) aberto" } ?? "A TV está ligada" : "A TV está desligada", resposta: true)
+        case "ok": // fora da Fire TV não dá para ler o botão; dentro de uma loja, pergunta antes
+            if try pelaMarca()?.naLoja == true, await !confirmar(Confirmacao(texto: "A TV está na loja. Posso apertar OK?", envio: true, pagamento: true)) { throw ErroTV.recusou("Não apertei OK") }
+            try await apertar("ok"); return Feito(texto: "ok")
         default: guard Self.codigos[v] != nil else { throw ErroTV.naoEntendi(s) }; try await apertar(v, vezes: n ?? 1); return Feito(texto: (n ?? 1) > 1 ? "\(v) \(n!) vezes" : v) }
     }
     /// "Abre no perfil de casal" não é apertar OK no que estiver marcado: OK só quando ele pediu para apertar.
@@ -209,6 +251,10 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
     static func aspas(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
     public func volume(_ mudar: [String: Any]? = nil) async throws -> (nivel: Int, mudo: Bool) {
+        if daMarca, conexao?.som == nil {
+            if let l = mudar?["level"] as? Double { let n = Int((l * 100).rounded()); try await comMarca { try await $0.porVolume(n) } }; if let m = mudar?["muted"] as? Bool { try await comMarca { try await $0.mudo(m) } }
+            return try await comMarca { try await $0.volume() }
+        }
         guard let s = conexao?.som else { throw conexao == nil ? ErroTV.semConexao : .semSom }
         do { return try await Cast.volume(s.ip, mudar) } catch is CancellationError { throw CancellationError() } catch {
             guard let a = await Radar.achar(s.id, .cast), a.ip != s.ip else { throw ErroTV.recusou("\(s.nome) não respondeu ao volume. Ele está ligado?") }; conexao?.som?.ip = a.ip; return try await Cast.volume(a.ip, mudar)
@@ -216,6 +262,23 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
     }
 
     // MARK: ensaio
+    /// As outras marcas, sem TV: o código da Google TV, o certificado, as mensagens e as respostas.
+    public static func provaDasMarcas() -> [(Bool, String)] {
+        var r: [(Bool, String)] = []; func ver(_ b: Bool, _ s: String) { r.append((b, "TV: " + s)) }
+        let hex = { (d: Data) in d.map { String(format: "%02x", $0) }.joined() }, quadro = { (d: Data) in hex(Proto.v(d.count) + d) }
+        ver(quadro(Proto.n(1, 2) + Proto.n(2, 200) + Proto.d(10, Proto.t(1, "atvremote") + Proto.t(2, "Paraquedas"))) == "1e080210c80152170a0961747672656d6f7465120a50617261717565646173", "o pedido de conexão da Google TV sai igual ao da referência")
+        ver(quadro(Proto.d(10, Proto.n(1, 164) + Proto.n(2, 3))) == "07520508a4011003" && quadro(Proto.d(90, Proto.t(1, "netflix://"))) == "0fd2050c0a0a6e6574666c69783a2f2f", "tecla e app da Google TV saem iguais aos da referência")
+        let l = Proto.ler(Proto.d(50, Proto.n(6, 100) + Proto.n(7, 23) + Proto.n(8, 1))).dentro(50); ver(l?.n[7] == 23 && l?.n[6] == 100 && l?.n[8] == 1, "lê o volume da Google TV")
+        if let a = try? ChaveTV.nova().chave, let b = try? ChaveTV.nova().chave, let pa = SecKeyCopyPublicKey(a), let pb = SecKeyCopyPublicKey(b), let d = try? Identidade.certificado(a), let c = SecCertificateCreateWithData(nil, d as CFData) {
+            ver(SecIdentityCreate(nil, c, a) != nil && SecCertificateCopyKey(c).flatMap { Identidade.numeros($0)?.n } == Identidade.numeros(pa)?.n, "o macOS aceita o certificado que ele cria")
+            let certos = (0..<256).filter { TVGoogle.segredo(String(format: "%02X", $0) + "B2C3", meu: pa, dela: pb) != nil }; ver(certos.count == 1 && TVGoogle.segredo("12", meu: pa, dela: pb) == nil && TVGoogle.segredo("zzzzzz", meu: pa, dela: pb) == nil, "código digitado errado é percebido antes de ir para a TV")
+        } else { ver(false, "certificado da Google TV") }
+        ver(Http.ler(Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nabcd\r\n2\r\nef\r\n0\r\n\r\n".utf8), fim: false)?.texto == "abcdef" && Http.ler(Data("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc".utf8), fim: false) == nil, "lê a resposta da TV mesmo em pedaços")
+        ver(TVPhilips.digest("Digest realm=\"testrealm@host.com\", qop=\"auth,auth-int\", nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"", "GET", "/dir/index.html", "Mufasa", "Circle Of Life", cnonce: "0a4f113b").contains("response=\"6629fae49393a05397450978507c4ef1\""), "a senha da Philips confere com o exemplo da norma")
+        ver(Despertador.pacote("01:23:45:67:89:ab")?.count == 102 && Despertador.pacote("0:1") == nil, "monta o pacote que acorda a TV")
+        ver(Varredura.ler("HTTP/1.1 200 OK\r\nST: roku:ecp\r\nLOCATION: http://10.0.0.9:8060/\r\n\r\n")?.marca == .roku && Varredura.ler("HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\nLOCATION: http://10.0.0.9/\r\n\r\n") == nil, "reconhece a marca e ignora quem não é TV")
+        return r
+    }
     public func nula() async throws { try await comTV { try await $0.teclado().tecla("keyevent 0") } }
     public static func compras(_ s: String) -> Bool { compra(s) }
     /// n × (-1/n) = -1 e 2⁴⁰⁹⁶ mod n menor que n; e a TV aceitaria a assinatura.

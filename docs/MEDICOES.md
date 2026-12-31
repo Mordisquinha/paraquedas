@@ -2,6 +2,20 @@
 
 Tudo em 28/12/2026, num MacBook com M1 e 8 GB. As falas de teste foram escritas por IA e parte delas já era conhecida quando o detector foi ajustado: leia os números como otimistas.
 
+## 0.36: outras marcas de TV, Wi-Fi novo e respostas longas (31/12/2026)
+| Prova | Resultado |
+|---|---|
+| Google TV, Samsung, LG, Roku, Sony, Philips, Vizio e Panasonic, contra TVs simuladas | 115 de 130 ordens feitas; as outras 15 são o que a marca não permite ou um app que a TV não tem, com aviso claro |
+| Código digitado errado (Google, Sony, Philips, Vizio) | percebido, e o certo passou em seguida |
+| Voltar a uma TV já autorizada | sem parear de novo, nas oito |
+| TV que derruba a conexão parada | refeita na hora; antes, 5 s e erro |
+| Wi-Fi novo com uma TV simulada | ofereceu; "sim" abriria a conexão; depois do "não", não insistiu |
+| "Para" durante a resposta | calou e deixou o texto; o segundo "para" e "fechar pop-up" fecharam |
+| Resposta com a palavra "fonte" no meio | 78 de 78 palavras lidas; antes, 36 |
+| Respostas que o limite antigo de 9 linhas cortava | 32 de 317 passavam de 300 letras |
+
+**Nenhuma dessas oito marcas foi usada numa TV de verdade.** O simulador foi escrito por quem escreveu o app, a partir da mesma documentação: um erro de leitura dela passaria nos dois. Também não foi testado trocar de Wi-Fi de verdade.
+
 ## 0.35: memória longa (31/12/2026)
 | Prova | Resultado |
 |---|---|

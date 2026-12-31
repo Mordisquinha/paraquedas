@@ -4,6 +4,13 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.36
+- **Mais oito famílias de TV.** Google TV e Android TV, Samsung, LG, Roku, Sony, Philips, Panasonic e Vizio, com as mesmas frases da Fire TV. **Testadas só com TVs simuladas, sem aparelho real.** O README diz o que cada uma não deixa fazer.
+- **Wi-Fi novo, TV nova: ele avisa.** Ao trocar de rede, procura uma TV e pergunta se você quer conectar. A que já conhece volta a obedecer sozinha. Se você recusar, não insiste naquela rede.
+- **Dados soltos na tela.** "Rola um D20 com vantagem", "2d6 mais 3": dados 3D caem por cima de tudo, com som, runas e dragão, e ele diz o total.
+- **Resposta longa inteira.** O texto não é mais cortado em 9 linhas: a caixa cresce e rola. A voz não para no meio: ela se confundia com a própria fala e com a palavra "fonte".
+- **"Para" cala a voz e deixa o texto.** "Fecha o pop-up", ou "para" de novo, fecha.
+
 ## 0.35
 - **Diga uma vez, ele lembra.** "Lembra que a Bia é minha irmã", "prefiro respostas curtas". Ele usa isso nos pedidos seguintes, sem você explicar de novo. "O que você sabe sobre mim?" e "esquece isso" também funcionam.
 - **Aprende sozinho, com prova.** Uma vez por dia, o Claude relê os seus pedidos e guarda o que vale para sempre. Cada dedução mostra a frase sua que a sustenta; sem frase, não entra.

@@ -191,7 +191,13 @@ public enum Politica {
     }
     public static func arriscada(_ fala: String) -> Bool { textoPerigoso(fala) }
     public static func falaDePagamento(_ s: String) -> Bool { normal(s).split(separator: " ").contains { p in dePagamento.contains { p.hasPrefix($0) } } }
-    public static func ordemDeParar(_ s: String) -> Bool { ["para", "pare", "para tudo", "cancela", "cancelar", "para ai", "pode parar", "stop"].contains(normal(s)) }
+    public static func ordemDeParar(_ s: String) -> Bool { ["para", "pare", "para tudo", "cancela", "cancelar", "para ai", "pode parar", "stop", "parar", "pare de falar", "para de falar", "pode parar de falar", "chega", "silencio", "quieto", "cala a boca"].contains(normal(s)) }
+    /// "Fecha o pop-up": tira a resposta da tela. Só vale citando o pop-up; "fecha a janela" é do app que está na frente.
+    public static func fecharAviso(_ s: String) -> Bool {
+        (" " + normal(s) + " ").wholeMatch(of: #/ (?:por favor |agora |ja |ta bom |ok |pode |entao )*(?:fech\w+|tir\w+|escond\w+|remov\w+|some|sumir|sai|dispens\w+)(?: com)?(?: o| a| os| as| esse| essa| este| esta| isso| do| da)* (?:pop ?ups?|pop ?ap|popape|aviso|balao|baloes|caixinha|capsula|notificacao)(?: ai| dai| agora| por favor| da tela| pra mim| ja)* /#) != nil
+    }
+    /// Com a resposta na tela e ele calado, estas também fecham.
+    public static func dispensar(_ s: String) -> Bool { ordemDeParar(s) || fecharAviso(s) || ["pode fechar", "fecha", "feche", "fechar", "pode tirar", "some", "ta bom pode fechar", "ok pode fechar", "ja li", "ja li pode fechar"].contains(normal(s)) }
     public static func julgar(_ d: Decisao) -> Veredito {
         if d.acao == "nenhuma" || d.confianca < limiarSugerir { return .ignorar }
         if d.confianca < limiarAgir { return .sugerir }

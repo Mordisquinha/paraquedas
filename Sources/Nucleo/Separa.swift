@@ -25,10 +25,14 @@ public enum Separa {
         for i in 1...n { for j in 1...m { t[i][j] = melhor(t[i - 1][j], t[i][j - 1]); if vizinha(i - 1, j - 1) { t[i][j] = melhor(t[i][j], (t[i - 1][j - 1].pontos + 1, i)) } } }
         return t[n][m].pontos >= 2 || n == 1 && dito.suffix(8).contains { parecidas(h[0], $0) } ? max(t[n][m].fim, n == 1 ? 1 : 0) : 0
     }
-    /// O dono está falando por cima? Uma ou duas palavras a mais podem ser só a transcrição errando a voz dele.
-    /// E um resto da voz dele repete o que ele acabou de falar ("na sua capital"): sem nenhuma palavra nova, não é o dono.
+    /// O dono está falando por cima? A transcrição erra a voz dele o tempo todo: um horário, um nome próprio, uma palavra emendada.
+    /// Por isso uma ordem clara basta, mas conversa só conta com três palavras que ele não disse, e a maioria delas nova.
     public static func porCima(_ dono: [String], final: Bool, recente: [String] = []) -> Bool {
-        dono.count >= (final ? 2 : 3) && temNovidade(dono, recente) || Politica.ordemDeParar(dono.joined(separator: " "))
+        let s = dono.joined(separator: " "); if Politica.ordemDeParar(s) || Politica.fecharAviso(s) { return true }
+        guard dono.count >= (final ? 2 : 3) else { return false }
+        let cheias = dono.map(normal).filter { $0.count >= 3 }, novas = cheias.filter { w in !recente.contains { parecidas(w, $0) } }
+        if let v = novas.first, Politica.pareceOrdem(s) || Politica.pergunta(s), dono.prefix(3).contains(where: { normal($0) == v }) || novas.count >= 2 { return true }
+        return novas.count >= 3 && novas.count * 5 >= cheias.count * 3
     }
     static func temNovidade(_ dono: [String], _ recente: [String]) -> Bool { dono.map(normal).contains { w in w.count >= 4 && !recente.contains { parecidas(w, $0) } } }
 }
@@ -44,7 +48,9 @@ public struct Mistura: Sendable {
         let p = ouvido.split(separator: " ").map(String.init), depois = agora.timeIntervalSince(calou)
         guard junto else { return (ouvido, false) }
         if !cortou, falando || depois < 1 { corte = pergunta && !falando && depois > 0.5 && resto.isEmpty ? 0 : Separa.daResposta(p, Array(dito.prefix(faladas + 2))) }
-        let r = Array(p.dropFirst(corte)), recente = Array(dito.prefix(faladas + 2).suffix(20)), cima = falando && Separa.porCima(r, final: final, recente: recente), n = normal(r.joined(separator: " "))
+        // "Pare" soa como o "para" que ele acabou de dizer: só é dele se for a mesma palavra e a frase ainda não acabou.
+        if p.count == 1, Politica.ordemDeParar(p[0]), final || !dito.prefix(faladas + 2).suffix(8).contains(normal(p[0])) { corte = 0 }
+        let r = Array(p.dropFirst(corte)), recente = Array(dito.prefix(faladas + 8).suffix(45)), cima = falando && Separa.porCima(r, final: final, recente: recente), n = normal(r.joined(separator: " "))
         if cima { cortou = true } else if falando { resto = n }
         // Logo depois que ele termina, só palavras dele, já ouvidas ou em frase inteira: também era dele.
         // Se ele terminou perguntando, repetir as palavras é resposta: "manda para a Carla".

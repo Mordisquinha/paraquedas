@@ -5,6 +5,7 @@ func recurso(_ nome: String = "decisor") -> String {
     let u = Bundle.main.url(forResource: nome, withExtension: "md") ?? URL(fileURLWithPath: "Recursos/\(nome).md")
     return (try? String(contentsOf: u, encoding: .utf8)) ?? ""
 }
+func recursoSolto(_ nome: String) -> URL? { let u = URL(fileURLWithPath: "Recursos/\(nome)"); return FileManager.default.fileExists(atPath: u.path) ? u : nil }
 /// Modelo da voz Santa: dentro do app, ou em Modelos/voz durante o desenvolvimento.
 let pastaVoz: URL? = [Bundle.main.resourceURL?.appendingPathComponent("voz"), URL(fileURLWithPath: "Modelos/voz")].compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("vocab_index.json").path) }
 /// O que o dono escreveu em "Minhas instruções": preferências que valem para todo pedido.
@@ -49,7 +50,7 @@ if args.count > 1 {
     Task { @MainActor in
         do { try await Comandos.rodar(Array(args.dropFirst())); exit(0) } catch { print("ERRO", error); exit(1) }
     }
-    RunLoop.main.run()
+    if args[1] == "dados" { MainActor.assumeIsolated { NSApplication.shared.run() } } else { RunLoop.main.run() } // a animação só anda com o ciclo de janelas do app
 } else {
     setbuf(stdout, nil)
     MainActor.assumeIsolated {

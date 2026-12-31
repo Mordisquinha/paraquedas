@@ -37,16 +37,20 @@ import OSLog
             do {
                 let a = try Alto(volume: volume); alto = a; a.prever(partes.reduce(0) { $0 + $1.count })
                 let anda = Task { while !Task.isCancelled { mistura.faladas = Int((a.andamento * Double(palavras)).rounded(.up)); try? await Task.sleep(for: .milliseconds(80)) } }; defer { anda.cancel() }
+                var trocas = 0 // a saída de som mudou no meio (fone): abre de novo e continua de onde parou
+                @MainActor func seguir() throws { guard a.travou, trocas < 4 else { return }; trocas += 1; diario.notice("saída de som mudou; continua"); try a.reabrir() }
                 for (i, p) in partes.enumerated() {
                     let som = try await v.som(p); guard !Task.isCancelled else { return }
-                    if i == 0 { demora = Date().timeIntervalSince(t0); diario.notice("primeiro som em \(self.demora, privacy: .public)s") }; a.juntar(som, letras: p.count); if a.travou { break }
+                    if i == 0 { demora = Date().timeIntervalSince(t0); diario.notice("primeiro som em \(self.demora, privacy: .public)s") }; a.juntar(som, letras: p.count); try seguir()
                 }
-                while !a.vazio, !a.travou { try? await Task.sleep(for: .milliseconds(40)); if Task.isCancelled { return } }
-                a.parar()
+                while !a.vazio, !a.travou || trocas < 4 { try seguir(); try? await Task.sleep(for: .milliseconds(40)); if Task.isCancelled { return } }
+                diario.notice("falou tudo=\(a.vazio, privacy: .public)"); a.parar()
             } catch { guard !Task.isCancelled else { return }; diario.error("voz Santa falhou: \(error.localizedDescription, privacy: .public)"); let comecou = alto?.andamento ?? 0 > 0; alto?.parar(); alto = nil; fala = nil; if !comecou { doMac(f) }; return }
             alto = nil; fala = nil; calou = Date(); aoCalar()
         }
     }
+    /// Só para o ensaio: conta como falando, sem som.
+    public func fingir(_ s: Double) { calar(); fala = Task { try? await Task.sleep(for: .seconds(s)); if !Task.isCancelled { fala = nil } } }
     private func doMac(_ f: String) {
         let u = AVSpeechUtterance(string: f); u.voice = Self.melhor(); u.rate = 0.53; s.speak(u)
     }
@@ -56,7 +60,7 @@ import OSLog
     /// Endereços, fontes e marcação ficam só no texto.
     public static func falavel(_ t: String) -> String {
         var r = t.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
-        r = r.replacingOccurrences(of: #"\(?\bFontes?:.*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        r = r.replacingOccurrences(of: #"\(?\bFontes?:.{0,120}$"#, with: "", options: [.regularExpression, .caseInsensitive])
         r = r.replacingOccurrences(of: #"https?://\S+|\bwww\.\S+"#, with: "", options: .regularExpression)
         return r.replacingOccurrences(of: #"[*_`#“”"]"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     }

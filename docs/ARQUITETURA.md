@@ -52,6 +52,11 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Arredores.swift` | Junta as frases que não eram pedido e as devolve como pista, com limite de tempo e tamanho |
 | `Nucleo/Fio.swift` | Fala com a TV sem programa externo: protocolo ADB (chave RSA, sessões) e volume por Google Cast |
 | `Nucleo/Televisao.swift` | Acha a TV por Bonjour, guarda a conexão, traduz ordens curtas e reconhece pedidos claros sem ir ao Claude |
+| `Nucleo/FamiliasTV.swift` | O que toda TV sabe fazer (`Controle`) e as peças comuns às marcas: HTTP, WebSocket, ligar pela rede e o cofre de autorizações |
+| `Nucleo/TVGoogle.swift` | Google TV e Android TV: certificado próprio, código de 6 letras e mensagens protobuf nas portas 6466 e 6467 |
+| `Nucleo/TVSamsungLG.swift`, `Nucleo/TVOutras.swift` | Samsung e LG por WebSocket; Roku, Sony, Philips, Vizio e Panasonic por HTTP |
+| `Nucleo/Varredura.swift` | Acha TVs de todas as marcas (Bonjour e SSDP) e percebe a troca de rede pelo roteador, sem ler o nome do Wi-Fi |
+| `Nucleo/Dados.swift`, `piloto/MesaDados.swift` | Entende e sorteia a rolagem no Mac, e mostra os dados 3D por cima da tela |
 | `piloto/JanelaTV.swift` | Tela de conexão, que segue sozinha, e o controle na tela |
 | `ferramentas/teclado.py` | Gera o ajudante de teclas (1 KB) que roda na TV enquanto a conexão está aberta |
 | `Nucleo/Recorte.swift` | Print de um trecho: fotografa a janela em resolução cheia e encaixa o corte nas linhas de texto |
