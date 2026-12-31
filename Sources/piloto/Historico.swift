@@ -1,3 +1,4 @@
+import AVKit
 import AVFoundation
 import AppKit
 import ImageIO
@@ -189,7 +190,7 @@ struct VistaCena: View {
                         + Text(f.porque.map { "\n" + (f.entendi.map { "Entendi “\($0)”. " } ?? "") + $0 } ?? "").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)) } } }
                 if !c.imagens.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 132, maximum: 200), spacing: 8)], alignment: .leading, spacing: 8) {
-                        ForEach(c.imagens) { m in if let a = m.arquivo { Miniatura(url: pasta.appendingPathComponent(a), nome: m.tipo == .camera ? "Foto da câmera" : "Tela: \(m.app) \(m.texto)", ampliar: ampliar) } }
+                        ForEach(c.imagens) { m in if let a = m.arquivo { Miniatura(url: pasta.appendingPathComponent(a), nome: m.tipo == .video ? "Vídeo da câmera, \(Int(m.ponto ?? 0)) s" : m.tipo == .camera ? "Foto da câmera" : "Tela: \(m.app) \(m.texto)", ampliar: ampliar) } }
                     }
                 }
             }.textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(14)
@@ -209,11 +210,12 @@ struct Miniatura: View {
     @State private var img: NSImage?
     private static let cache = NSCache<NSURL, NSImage>()
     nonisolated static func ler(_ u: URL, _ lado: Int) -> CGImage? {
-        CGImageSourceCreateWithURL(u as CFURL, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: lado] as CFDictionary) }
+        Lembranca.miniatura(u, lado)
     }
     var body: some View {
         Button { ampliar(url) } label: {
             Rectangle().fill(.white.opacity(0.06)).frame(height: 88).overlay(alignment: .top) { if let img { Image(nsImage: img).resizable().scaledToFill() } }
+                .overlay { if url.pathExtension == "mp4" { Image(systemName: "play.fill").font(.system(size: 15)).foregroundStyle(.white).frame(width: 38, height: 38).background(.black.opacity(0.55), in: Circle()) } }
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.12))).contentShape(Rectangle())
         }.buttonStyle(.plain).help(nome).accessibilityLabel(nome).task(id: url) {
             if let c = Self.cache.object(forKey: url as NSURL) { img = c; return }
@@ -223,12 +225,14 @@ struct Miniatura: View {
 }
 struct Ampliada: View {
     let url: URL, fechar: () -> Void
+    @State private var filme: AVPlayer?
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.opacity(0.82).onTapGesture(perform: fechar)
-            if let i = NSImage(contentsOf: url) { Image(nsImage: i).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).padding(48).frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false) }
+            if url.pathExtension == "mp4" { VideoPlayer(player: filme).aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).padding(48).frame(maxWidth: .infinity, maxHeight: .infinity).onAppear { let p = AVPlayer(url: url); filme = p; p.play() }.onDisappear { filme?.pause() } }
+            else if let i = NSImage(contentsOf: url) { Image(nsImage: i).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).padding(48).frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false) }
             HStack(spacing: 8) {
-                Button("Abrir no Pré-Visualização") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 32).background(.white.opacity(0.14), in: Capsule())
+                Button(url.pathExtension == "mp4" ? "Abrir no QuickTime" : "Abrir no Pré-Visualização") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 32).background(.white.opacity(0.14), in: Capsule())
                 Button(action: fechar) { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).frame(width: 32, height: 32).background(.white.opacity(0.14), in: Circle()) }.buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Fechar imagem")
             }.padding(12)
         }

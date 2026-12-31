@@ -14,6 +14,8 @@ import Nucleo
     @Published var foto: NSImage?
     /// Imagens antigas que ele foi buscar na memória.
     @Published var album: [NSImage] = []
+    /// O que a câmera vê está sendo gravado no Histórico.
+    @Published var gravando = false
     /// Chegou fala agora: as barras se mexem mesmo com uma resposta na tela.
     @Published var captando = false
     var aberto: Bool { !titulo.isEmpty }
@@ -62,6 +64,7 @@ struct VistaVisor: View {
         VStack(alignment: .leading, spacing: 0) {
             if let f = e.foto {
                 Image(nsImage: f).resizable().scaledToFit().frame(maxWidth: 380, maxHeight: 280).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .topLeading) { if e.gravando { HStack(spacing: 6) { Circle().fill(Tinta.coral).frame(width: 7, height: 7); Text("Gravando").font(.system(size: 11, weight: .medium)).foregroundStyle(.white) }.padding(.horizontal, 9).frame(height: 22).background(.black.opacity(0.55), in: Capsule()).padding(8) } }
                     .frame(maxWidth: .infinity).padding(.horizontal, 10).padding(.top, 10).accessibilityLabel("O que a câmera está vendo")
             }
             if !e.album.isEmpty {
@@ -132,6 +135,8 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
     func mostrar(_ s: String, fase: EstadoVisor.Fase, acao: String? = nil) {
         e.titulo = s; e.fase = fase; e.acao = acao; ajustar()
     }
+    /// Trabalhando sem dizer nada: só as barras se mexem.
+    func calado() { e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = .agindo; ajustar() }
     func recolher(ouvindo: Bool) { e.foto = nil; e.album = []; e.titulo = ""; e.ouvi = ""; e.acao = nil; e.fase = ouvindo ? .ouvindo : .desligado; ajustar() }
 
     /// Imagens de cada estado, para conferir o desenho sem abrir o app.
@@ -142,7 +147,7 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
             ("4-pergunta", { $0.fase = .pergunta; $0.ouvi = "clica ali do lado"; $0.titulo = "Posso clicar em “Apagar conversa”?"; $0.acao = "Fazer" }),
             ("5-pronto", { $0.fase = .pronto; $0.ouvi = "abre um aplicativo de desenho"; $0.titulo = "Abri Freeform, o mais parecido com “aplicativo de desenho”" }),
             ("6-erro", { $0.fase = .erro; $0.titulo = "Entendi, mas falta permitir Gravação de Tela"; $0.acao = "Permitir" }),
-            ("7-camera", { $0.fase = .pronto; $0.ouvi = "o que é isso aqui?"; $0.titulo = "Um paraquedas roxo e lilás, com um ponto branco na ponta das cordas."; $0.foto = NSImage(contentsOfFile: ProcessInfo.processInfo.environment["PILOTO_CAMERA"] ?? "") }),
+            ("7-camera", { $0.gravando = true; $0.fase = .pronto; $0.ouvi = "o que é isso aqui?"; $0.titulo = "Um paraquedas roxo e lilás, com um ponto branco na ponta das cordas."; $0.foto = NSImage(contentsOfFile: ProcessInfo.processInfo.environment["PILOTO_CAMERA"] ?? "") }),
             ("8-memoria", { $0.fase = .pronto; $0.ouvi = "me mostra a foto que eu te mostrei ontem"; $0.titulo = "Este é o paraquedas que você me mostrou ontem, às 17:46."; $0.acao = "Abrir"; $0.album = [NSImage(contentsOfFile: ProcessInfo.processInfo.environment["PILOTO_CAMERA"] ?? "")].compactMap { $0 } }),
         ]
         for (nome, f) in casos {

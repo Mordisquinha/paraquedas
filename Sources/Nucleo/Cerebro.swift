@@ -113,13 +113,18 @@ final class Sessao: @unchecked Sendable {
     private var linhas: AsyncLineSequence<FileHandle.AsyncBytes>.AsyncIterator?
     var viva: Bool { p.isRunning }
 
-    init(prompt: String, modelo: Modelo, ferramentas: String = "") throws {
+    init(prompt: String, modelo: Modelo, ferramentas: String = "", conectores: Bool = false) throws {
         guard let bin = Cerebro.claude else { throw Cerebro.Erro.semClaude }
         p.executableURL = URL(fileURLWithPath: bin)
         p.arguments = ["-p", "--model", modelo.nome, "--effort", modelo.esforco, "--input-format", "stream-json", "--output-format", "stream-json",
                        "--verbose", "--tools", ferramentas, "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
                        "--no-session-persistence", "--system-prompt", prompt] + (ferramentas.isEmpty ? [] : ["--allowedTools", ferramentas])
-        p.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") }.merging(["PATH": (bin as NSString).deletingLastPathComponent + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")]) { $1 }
+        if conectores { // os serviços ligados à conta vêm sozinhos; os deste Mac, do arquivo do próprio Claude Code. Cada chamada passa por `aoPedir`
+            p.arguments!.removeAll { $0 == "--strict-mcp-config" }; p.arguments![p.arguments!.firstIndex(of: "--tools")! + 1] = "ToolSearch"; p.arguments! += ["--permission-prompt-tool", "stdio"]
+            let u = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude.json")
+            if let d = try? Data(contentsOf: u), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let m = o["mcpServers"] as? [String: Any], !m.isEmpty { p.arguments! += ["--mcp-config", u.path] }
+        }
+        p.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("ANTHROPIC_") && !$0.key.hasPrefix("CLAUDECODE") && !$0.key.hasPrefix("CLAUDE_CODE_") }.merging(["PATH": (bin as NSString).deletingLastPathComponent + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")]) { $1 }
         p.currentDirectoryURL = FileManager.default.temporaryDirectory
         p.standardInput = entrada; p.standardOutput = saida; p.standardError = FileHandle.nullDevice
         try p.run()
@@ -132,6 +137,35 @@ final class Sessao: @unchecked Sendable {
 
     func perguntarCom(_ blocos: [[String: Any]], limite: Double) async throws -> String { defer { matar() }; return try await trocar(blocos, limite: limite) }
 
+    /// Decide cada chamada a um serviço. Sem ninguém para decidir, a resposta é não.
+    var aoPedir: (@MainActor (Conectores.Chamada) async -> Bool)?
+    private func mandar(_ o: [String: Any]) throws { var d = try JSONSerialization.data(withJSONObject: o); d.append(10); try entrada.fileHandleForWriting.write(contentsOf: d) }
+    /// Pergunta ao próprio Claude Code, sem gastar um turno do modelo.
+    func controle(_ tipo: String, _ mais: [String: Any] = [:], limite: Double) async throws -> Data {
+        let id = UUID().uuidString; try mandar(["type": "control_request", "request_id": id, "request": mais.merging(["subtype": tipo]) { $1 }])
+        let vigia = Task { try await Task.sleep(for: .seconds(limite)); self.matar() }; defer { vigia.cancel() }
+        var it = linhas ?? saida.fileHandleForReading.bytes.lines.makeAsyncIterator(); defer { linhas = it }
+        while let l = try await it.next() {
+            guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any], o["type"] as? String == "control_response", let r = o["response"] as? [String: Any], r["request_id"] as? String == id else { continue }
+            guard r["subtype"] as? String == "success" else { throw Cerebro.Erro.respostaInvalida }; return try JSONSerialization.data(withJSONObject: r["response"] ?? [String: Any]())
+        }
+        throw Cerebro.Erro.tempoEsgotado
+    }
+    /// Responde ao pedido de permissão de uma chamada.
+    private func julgar(_ o: [String: Any]) async throws {
+        guard let id = o["request_id"] as? String, let r = o["request"] as? [String: Any], r["subtype"] as? String == "can_use_tool" else { return }
+        let entrada = r["input"] as? [String: Any] ?? [:], inteiro = r["tool_name"] as? String ?? "", servico = (r["mcp_server"] as? [String: Any])?["name"] as? String ?? ""
+        func texto(_ v: Any) -> String? {
+            if let l = v as? [Any] { return l.first.flatMap(texto) }; guard let d = v as? [String: Any] else { return nil }
+            for k in ["name", "title", "subject", "summary", "text", "message", "content"] { if let t = d[k] as? String { return t } }
+            for x in d.values where x is [Any] || x is [String: Any] { if let t = texto(x) { return t } }; return nil
+        }
+        var pode = inteiro == "ToolSearch"
+        if inteiro.hasPrefix("mcp__"), let aoPedir { let c = Conectores.Chamada(servico: servico, ferramenta: inteiro.components(separatedBy: "__").dropFirst(2).joined(separator: "__"), resumo: texto(entrada) ?? ""); pode = await aoPedir(c) }
+        let resposta: [String: Any] = pode ? ["behavior": "allow", "updatedInput": entrada] : ["behavior": "deny", "message": "O dono não autorizou esta chamada."], corpo: [String: Any] = ["subtype": "success", "request_id": id, "response": resposta]
+        try mandar(["type": "control_response", "response": corpo])
+    }
+
     /// Um turno da conversa. A sessão continua aberta para o próximo.
     func trocar(_ conteudo: Any, limite: Double) async throws -> String {
         var linha = try JSONSerialization.data(withJSONObject: ["type": "user", "message": ["role": "user", "content": conteudo]]); linha.append(10)
@@ -141,7 +175,8 @@ final class Sessao: @unchecked Sendable {
         var it = linhas ?? saida.fileHandleForReading.bytes.lines.makeAsyncIterator()
         defer { linhas = it }
         while let l = try await it.next() {
-            guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any], o["type"] as? String == "result" else { continue }
+            guard let o = try? JSONSerialization.jsonObject(with: Data(l.utf8)) as? [String: Any] else { continue }
+            if o["type"] as? String == "control_request" { try await julgar(o); continue }; guard o["type"] as? String == "result" else { continue }
             guard o["is_error"] as? Bool != true, let r = o["result"] as? String else { throw Cerebro.Erro.respostaInvalida }
             return r
         }

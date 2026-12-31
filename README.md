@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.32 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.33 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -24,7 +24,10 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | "Manda oi pro Bruno" e depois "agora a mesma coisa pra Carla" | Escreve e envia as duas |
 | "Tira o Xadrez do Dock" | Usa o menu do ícone |
 | "Onde eu clico pra exportar?" | Marca o lugar na tela, sem clicar |
-| "Olha isso", mostrando um objeto | Abre a câmera enquanto você fala, olha sem parar até responder, mostra a você o que está vendo e fecha |
+| "Olha isso", mostrando um objeto | Abre a câmera, grava enquanto você vira o objeto e responde juntando todos os lados: frente, verso, rótulo e detalhes |
+| "Quais são minhas tarefas no Asana?" | Pergunta direto ao serviço que você ligou ao Claude (MCP), sem abrir o navegador, e responde em voz alta em segundos |
+| "Tira um print do primeiro parágrafo" | Recorta só aquele trecho, copia e salva, sem selecionar nada nem perguntar |
+| "Manda essa foto pra Ana no WhatsApp" | Anexa a imagem que ele acabou de mostrar, ou que já viu antes, e envia |
 | Participa de uma ligação | Registra no Histórico a sua fala e a dos outros, em linhas separadas; no Google Meet, tenta pôr o nome de quem falou |
 | "Me avisa quando o download terminar" | Vigia a janela enquanto você trabalha |
 | "Quanto está o dólar hoje?" | Pesquisa na web e responde no visor e em voz alta |
@@ -93,7 +96,7 @@ No Windows, os passos são outros e nada foi testado num PC: veja [Windows](docs
 **O texto do que o microfone capta vai ao Claude sempre que ele está ouvindo**, porque é assim que ele decide se era com ele. Durante um pedido, vai também a imagem da janela, e as imagens da câmera quando você mostra algo. **O que os outros dizem na ligação, captado do som do Mac, não vai ao Claude**: é transcrito e guardado só no seu Mac. Se depois você pedir "resuma a reunião" ou "me mostra aquela foto de ontem", aí sim vai o trecho ou a imagem que combina com o pedido. Com o chat ao vivo ligado, a conversa de cada tarefa fica também na sua conta do claude.ai. A lista completa está em [Privacidade](docs/PRIVACIDADE.md).
 
 ## Cada dia fica guardado, e sai quando você quiser
-O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participantes das ligações, com áudio, as telas que ele viu e as imagens da câmera. **Avise quem estiver na ligação**: gravar alguém sem avisar pode ser ilegal. Tem busca em todos os dias e exporta um dia ou tudo num `.zip` com uma página que abre em qualquer navegador. Para guardar só os pedidos, desligue **Gravar tudo**.
+O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participantes das ligações, com áudio, as telas que ele viu e o que a câmera viu, em fotos e em vídeo. **Avise quem estiver na ligação**: gravar alguém sem avisar pode ser ilegal. Tem busca em todos os dias e exporta um dia ou tudo num `.zip` com uma página que abre em qualquer navegador. Para guardar só os pedidos, desligue **Gravar tudo**.
 
 ![Histórico separado por dia, com áudio, telas e botão de exportar](docs/imagens/historico.png)
 

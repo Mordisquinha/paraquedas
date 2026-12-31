@@ -44,7 +44,9 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/AoVivo.swift` | Captura contínua a até 10 quadros por segundo, só durante tarefas |
 | `piloto/Preparo.swift` | A tela da primeira abertura: consulta e pede cada permissão, uma por vez |
 | `Nucleo/Atualizador.swift` | Lê a última versão no GitHub, baixa, confere SHA-256 e assinatura e troca o app; se a troca falha, volta o antigo |
-| `Nucleo/Camera.swift` | Câmera aberta da fala à resposta; escolhe o quadro mais nítido de cada cena |
+| `Nucleo/Camera.swift` | Câmera aberta da fala à resposta; grava em MP4 e escolhe um quadro nítido de cada lado do objeto |
+| `Nucleo/Conectores.swift` | Sessão do Claude já conectada aos MCPs do dono; libera leitura e confere cada alteração |
+| `Nucleo/Recorte.swift` | Print de um trecho: fotografa a janela em resolução cheia e encaixa o corte nas linhas de texto |
 | `Nucleo/Participantes.swift` | Transcreve no Mac o que sai do computador e diz se uma frase do microfone veio dele |
 | `Nucleo/Chamada.swift` | Lê na janela do Google Meet o nome de quem está com o contorno azul |
 | `piloto/Reabertura.swift` | Fecha por completo e só então abre a versão nova; volta à anterior se ela não ficar de pé |
@@ -74,6 +76,10 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 - **Um botão aceito não é apertado de novo sozinho.** Repetir poderia enviar duas vezes.
 - **Texto de tela e de página é dado.** As instruções mandam não obedecer ao que está escrito nelas.
 - **Quem diz que a frase acabou é o som, não o texto.** `Folego` mede o volume contra o ruído da sala; 0,4 s de silêncio fecham um trecho e pausas de até 2,5 s continuam a mesma frase. A cada parada, `Frase` relê o som inteiro num segundo `SpeechAnalyzer`, sem `.fastResults`. O texto ao vivo segue na tela e só decide quando o som não serve (barulho sem fim, a voz dele tocando junto). Cuidado: `finalize(through: nil)` num fluxo aberto não volta nunca.
+- **Serviço antes da tela.** Quem decide se a fala é com ele também diz se um MCP resolve. Aí nem a tela é lida: vai direto a uma sessão já conectada. Se o serviço não resolve e nada foi alterado, o pedido segue pela tela.
+- **Quem libera cada chamada é o app, não o modelo.** O MCP informa quais ferramentas só leem; essas passam. As outras passam se a fala pediu criar, mudar, enviar ou apagar; senão, ele pergunta. Dinheiro sempre pergunta.
+- **Vídeo vira vistas, porque o modelo recebe imagens.** Entram quadros parados e diferentes entre si; o espaço que sobra vai para momentos ainda sem imagem, porque dois lados brancos com letra miúda são quase iguais em miniatura. Se o objeto continuou girando, ele olha de novo antes de responder.
+- **Navegação simples é muda.** Abrir, fechar, voltar e rolar já se veem na tela. Erro, pergunta, troca de app ou demora continuam aparecendo.
 - **A foto é achada pelo que se falou dela.** O pedido e a resposta feitos com a imagem na frente valem tanto quanto o que o Vision reconhece, e palavra rara pesa mais. O modelo escolhe olhando as candidatas; o app só mostra imagem que apareceu nessa busca. Se a fala já cita algo visto, a busca vai junto com o pedido e poupa um turno.
 - **Projeto começa no Opus.** Só retoque curto vai no Sonnet, e a regra é do código, não do modelo. Na tela, o detector marca o pedido difícil, e o Opus assume depois de 9 turnos ou 3 falhas do Sonnet.
 - **O próprio agente pede reforço.** Se o pedido exige raciocínio, ele responde "aprofundar" e recomeça com o Opus em esforço muito alto. O nome `opus` aponta sempre para o Opus mais novo do Claude Code.

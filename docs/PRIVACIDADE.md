@@ -7,7 +7,9 @@
 | Fala dos colegas na chamada | Só o fato de que alguém falou | Durante reuniões. Mas quem fala perto do seu microfone é transcrito como você |
 | Janela em foco (imagem e elementos) | Sim | Durante um pedido |
 | Tela inteira | Sim | Só se o agente precisar olhar fora da janela. Pode incluir outras janelas abertas |
-| Imagens da câmera | Sim | Quando você mostra algo ("olha isso"), só as que ele usou. Ficam guardadas no Histórico |
+| Imagens da câmera | Sim | Quando você mostra algo ("olha isso"): até 8 imagens de lados diferentes, e mais 4 a cada nova olhada. Ficam guardadas no Histórico |
+| Vídeo da câmera | Não | Fica gravado só no Mac, sem som, com **Gravar tudo** ligado. São cerca de 19 MB por minuto, no máximo 3 minutos por vez. Se você pedir para rever, vão até 8 imagens dele |
+| Pedidos aos serviços ligados (Asana, agenda, documentos) | Sim, ao Claude e ao serviço | Quando o pedido é sobre algo que mora lá. São as conexões que já existem na sua conta do Claude e no Claude Code deste Mac |
 | Voz dos participantes, captada do som do Mac | Não | Vira texto e áudio no Histórico, só neste Mac. Vai ao Claude só se você pedir algo sobre a conversa, como um resumo |
 | Nomes dos apps, dos menus e do Dock | Sim | Junto dos pedidos |
 | Histórico de pedidos | Sim, um trecho | Os últimos pedidos e os antigos do mesmo assunto acompanham cada pedido novo |

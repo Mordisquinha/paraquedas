@@ -13,6 +13,8 @@ public struct Contexto: Encodable, Sendable {
     public var nome: String?, chamado: Bool?
     /// O dono está ditando para outro app agora (Claude, Wispr Flow).
     public var ditando: Bool?
+    /// Serviços do dono que respondem sem mexer na tela.
+    public var conectores: [String]?
     public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]? = nil, em_andamento: String? = nil) {
         self.reuniao = reuniao; self.app = app; self.historico = historico; self.fala = fala; self.desde_acao_s = desde_acao_s; self.ultimas_acoes = ultimas_acoes; self.em_andamento = em_andamento
     }
@@ -24,6 +26,8 @@ public struct Decisao: Codable, Sendable, Equatable {
     public var junta: Int?
     /// `completa` = false: a fala anuncia algo que ainda vem ("envie pro Bruno o seguinte texto"). `dificil`: pede o Opus desde o começo.
     public var completa: Bool?, dificil: Bool?
+    /// O serviço que resolve o pedido sem a tela: "Asana".
+    public var conector: String?
     public init(confianca: Int, acao: String, alvo: String = "", texto: String = "", simples: Bool? = nil) {
         self.simples = simples; self.confianca = confianca; self.acao = acao; self.alvo = alvo; self.texto = texto
     }
@@ -65,6 +69,13 @@ public enum Politica {
     }
     /// O caminho rápido não usa a tela nem mais uma ida ao Claude.
     public static func rapida(_ d: Decisao) -> Bool { d.simples == true && ["abrir_app", "fechar_app", "volume"].contains(d.acao) }
+    /// O dono vê o resultado acontecer (abrir, fechar, voltar, rolar): contar o que foi feito só atrapalha. Vale para a fala inteira, sem nada além disso.
+    public static func navegacao(_ s: String) -> Bool {
+        let p = normal(s).split(separator: " ").map(String.init).drop { ["ta", "ai", "agora", "entao", "ok", "paraquedas", normal(Nome.atual), "por", "favor", "pode", "me"].contains($0) }
+        guard let v = p.first, p.count <= 14, !pergunta(s), !disse(s, ["envi", "mand", "escrev", "cri", "apag", "exclu", "remov", "delet", "salv", "respond", "digit", "compr", "pag"]) else { return false }
+        return ["abr", "fech", "volt", "avanc", "sob", "desc", "rol", "maximiz", "minimiz", "paus", "despaus", "play", "toc", "aument", "diminu", "abaix", "mut", "silenci", "vai", "va", "ir", "pul", "recarreg", "proxim", "troc", "mostr"].contains { v.hasPrefix($0) } || p.starts(with: ["da", "play"]) || p.starts(with: ["de", "play"]) || p.starts(with: ["em", "uma", "nova", "aba"])
+    }
+    public static func pedePrint(_ s: String) -> Bool { let p = normal(s).split(separator: " "); return p.count <= 20 && disse(s, ["tir", "faz", "faca", "da", "de", "quer", "captur"]) && p.contains { ["print", "prints", "printscreen", "screenshot", "captura", "capture"].contains($0) } && !disse(s, ["envi", "mand"]) }
     static let afirma: Set<String> = ["fazer", "faca", "sim", "pode", "faz", "faca", "ok", "okay", "beleza", "claro", "confirmo", "confirma", "confirmado", "aham", "uhum", "isso", "certo", "perfeito", "positivo", "manda", "envia", "vai", "bora"]
     static let acompanha: Set<String> = ["fazer", "enviar", "mandar", "apagar", "excluir", "fechar", "publicar", "clicar", "abrir", "escolher", "apertar", "digitar", "continuar", "seguir", "ir", "mesmo", "ver", "com", "certeza", "por", "favor", "tudo", "bem", "ta", "bom", "e", "ai", "la", "paraquedas"]
     /// A resposta inteira tem de ser um "sim". "Pode enviar o relatório amanhã" fala de outra coisa e não confirma nada.

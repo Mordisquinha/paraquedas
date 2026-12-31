@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -42,7 +43,7 @@ public actor Lembranca {
     public func porEmDia(soHoje: Bool = false, folga: Double = 2, livre: @Sendable () async -> Bool) async -> Int {
         var n = 0
         for dia in soHoje ? Array(dias().prefix(1)) : dias() {
-            let ja = vistos(dia), faltam = Diario.lerDia(pasta, dia).filter { $0.tipo != .fala && $0.arquivo.map { ja[$0] == nil } == true }.sorted { ($0.tipo == .camera ? 1 : 0, $0.em) > ($1.tipo == .camera ? 1 : 0, $1.em) }
+            let ja = vistos(dia), faltam = Diario.lerDia(pasta, dia).filter { [.tela, .camera].contains($0.tipo) && $0.arquivo.map { ja[$0] == nil } == true }.sorted { ($0.tipo == .camera ? 1 : 0, $0.em) > ($1.tipo == .camera ? 1 : 0, $1.em) }
             for m in faltam {
                 while await !livre() { try? await Task.sleep(for: .seconds(5)); if Task.isCancelled { return n } }
                 if Task.isCancelled { return n }
@@ -74,7 +75,7 @@ public actor Lembranca {
     public func procurar(_ b: Busca, registros: [Registro], limite: Int = 6, prazo: Double = 3) -> (achados: [Lembrado], aviso: String) {
         let t0 = Date(), termos = Self.termos(b.texto), todos = dias(); var itens: [Item] = [], aviso = ""
         let f = DateFormatter(); f.locale = Locale(identifier: "pt_BR"); f.dateFormat = "dd/MM 'às' HH:mm"; let hora = DateFormatter(); hora.locale = Locale(identifier: "en_US_POSIX"); hora.dateFormat = "HH:mm"
-        func quer(_ t: Momento.Tipo) -> Bool { b.tipo == t.rawValue || b.tipo == "tudo" || b.tipo == "imagem" && t != .fala }
+        func quer(_ t: Momento.Tipo) -> Bool { b.tipo == t.rawValue || t != .video && (b.tipo == "tudo" || b.tipo == "imagem" && t != .fala) }
         for dia in b.dia.map({ [$0] }) ?? todos {
             if Date().timeIntervalSince(t0) > prazo { aviso = " Procurei só de \(dia) para cá; para antes, diga o dia."; break }
             let ms = Diario.lerDia(pasta, dia); var ja = vistos(dia)
@@ -85,7 +86,7 @@ public actor Lembranca {
                     let v = m.arquivo.flatMap { ja[$0] }
                     func p(_ s: String) -> Set<String> { Set(normal(s).split(separator: " ").map(String.init)) }
                     var campos: [(Double, Set<String>)] = [(2, p(m.texto + " " + m.app))]
-                    if m.tipo != .fala { campos += [(3, Set(v?.rotulos.flatMap { $0.split(separator: "_").map(String.init) } ?? [])), (1.5, p(v?.texto ?? ""))]; if let r = c.pedido { campos += [(m.tipo == .camera ? 3 : 1, p(r.pedido)), (m.tipo == .camera ? 2 : 0.7, p(r.resultado))] } }
+                    if m.tipo != .fala { campos += [(3, Set(v?.rotulos.flatMap { $0.split(separator: "_").map(String.init) } ?? [])), (1.5, p(v?.texto ?? ""))]; if let r = c.pedido { campos += [(m.tipo != .tela ? 3 : 1, p(r.pedido)), (m.tipo != .tela ? 2 : 0.7, p(r.resultado))] } }
                     itens.append(Item(m: m, dia: dia, cena: c, visto: v, campos: campos))
                 }
             }
@@ -106,15 +107,20 @@ public actor Lembranca {
         }
         return (sai.map { i in
             let onde = pasta.appendingPathComponent(i.dia), m = i.m
-            var s = "\(f.string(from: m.em)), " + (m.tipo == .camera ? "foto da câmera" : m.tipo == .tela ? "tela de \(m.app.isEmpty ? "?" : m.app)\(m.texto.isEmpty ? "" : ", “\(Memoria.uma(m.texto, 80))”")" : "\(i.cena.quem(m) ?? "dono") disse “\(Memoria.uma(m.entendi ?? m.texto, 300))”")
+            var s = "\(f.string(from: m.em)), " + (m.tipo == .camera ? "foto da câmera" : m.tipo == .video ? "vídeo da câmera, \(Int(m.ponto ?? 0)) s" : m.tipo == .tela ? "tela de \(m.app.isEmpty ? "?" : m.app)\(m.texto.isEmpty ? "" : ", “\(Memoria.uma(m.texto, 80))”")" : "\(i.cena.quem(m) ?? "dono") disse “\(Memoria.uma(m.entendi ?? m.texto, 300))”")
             if m.tipo != .fala, let r = i.cena.pedido { s += " | ele tinha pedido “\(Memoria.uma(r.pedido, 120))” e você respondeu “\(Memoria.uma(r.resultado, 200))”" }
             if let x = i.visto, !x.texto.isEmpty, m.tipo != .fala { s += " | escrito nela: \(Memoria.uma(x.texto, m.tipo == .camera ? 160 : 260))" }
             return Lembrado(url: m.tipo == .fala ? nil : m.arquivo.map { onde.appendingPathComponent($0) }, em: m.em, descricao: s)
         }, aviso)
     }
+    /// A imagem reduzida; de um vídeo, o quadro do meio.
+    public static func miniatura(_ u: URL, _ lado: Int) -> CGImage? {
+        if u.pathExtension == "mp4" { let a = AVURLAsset(url: u), g = AVAssetImageGenerator(asset: a); g.maximumSize = CGSize(width: lado, height: lado); g.appliesPreferredTrackTransform = true; return try? g.copyCGImage(at: CMTime(seconds: a.duration.seconds / 2, preferredTimescale: 600), actualTime: nil) }
+        return CGImageSourceCreateWithURL(u as CFURL, nil).flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: lado] as CFDictionary) }
+    }
     /// A imagem para o modelo olhar: pequena na lista, inteira quando ele quer ver de perto.
     public static func jpeg(_ u: URL, lado: Int) -> Data? {
-        guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let g = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: lado] as CFDictionary) else { return nil }
+        guard let g = miniatura(u, lado) else { return nil }
         let d = NSMutableData(); guard let o = CGImageDestinationCreateWithData(d, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(o, g, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary); return CGImageDestinationFinalize(o) ? d as Data : nil
     }

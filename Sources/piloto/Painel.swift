@@ -21,16 +21,26 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     /// Ele terminou com uma pergunta; a próxima fala pode ser a resposta.
     private var duvida: (dito: String, em: Date)?
     /// Imagens da memória que estão na tela, e quem lê as novas.
+    private let conectores = Conectores(prompt: recurso("conectores"), nomes: UserDefaults.standard.stringArray(forKey: "conectores") ?? [])
+    private var comConectores: Bool { roteiro == nil || ProcessInfo.processInfo.environment["PILOTO_CONECTORES"] != nil }
     private var album: [URL] = [], lendo: Task<Void, Never>?, largaFoto: Task<Void, Never>?
     /// A imagem da câmera sai de cena; o texto da resposta fica.
     private func tirarFoto() { largaFoto?.cancel(); guard visor.e.foto != nil, !Camera.uma.ligada else { return }; visor.e.foto = nil; visor.ajustar(); if roteiro != nil { print("   [a câmera saiu da tela]") } }
     /// Some assim que ele termina de responder. Sem voz, dá um instante para o olho sair da imagem e ir ao texto.
     private func soltarFoto(falada: Bool) {
-        largaFoto?.cancel(); guard visor.e.foto != nil else { return }
+        visor.e.gravando = false; largaFoto?.cancel(); guard visor.e.foto != nil else { return }
         largaFoto = Task {
             try? await Task.sleep(for: .seconds(2)); if falada { while voz.falando, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(120)) } }
             if !Task.isCancelled, tarefa == nil { tirarFoto() }
         }
+    }
+    /// Com o Histórico ligado, o que você mostra vira também um vídeo no dia.
+    private func filmar(_ v: Bool) {
+        guard v else { Camera.uma.aoGravar = nil; return }
+        Camera.uma.aoGravar = { [weak self] u, em, dura in Task { @MainActor in self?.guardarVideo(u, em, dura) } }
+    }
+    private func guardarVideo(_ u: URL, _ em: Date, _ dura: Double) {
+        diario_.filmou(u, em: em, dura: dura); if roteiro != nil { print(String(format: "   [vídeo] %.1f s", dura)) }
     }
     private var esperandoResposta: Bool { duvida.map { Date().timeIntervalSince($0.em) < 60 } ?? false }
     private var sumir: Task<Void, Never>?
@@ -48,16 +58,21 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         agente.aoNome = { [weak self] in let n = try Nome.guardar($0); self?.novoNome(); return n }; agente.projetos = projetos; projetos.aoVivo = { UserDefaults.standard.bool(forKey: "chatAoVivo") }; projetos.aoMudar = { [weak self] in guard let self else { return }; cartoes.e.vivos = Set(projetos.tarefas.filter { $0.remoto != nil }.map(\.id)) }; projetos.aoMudar(); Task { await projetos.atualizar() }
         agente.aoMostrarChat = { [weak self] t in Task { await self?.mostrarChat(t) } }; agente.aoVer = { [weak self] in self?.verResultado($0) }
         let mem = Lembranca(pastaDiario); agente.lembranca = mem; agente.registros = { [weak self] in self?.memoria.registros ?? [] }
-        agente.aoMostrar = { [weak self] us in guard let self else { return }; album = us; visor.e.foto = nil; visor.e.album = us.compactMap { NSImage(contentsOf: $0) }; if roteiro != nil { print("   [mostrou] \(us.map(\.lastPathComponent))") } }
+        agente.aoMostrar = { [weak self] us in guard let self else { return }; album = us; visor.e.foto = nil; visor.e.album = us.compactMap { $0.pathExtension == "mp4" ? Lembranca.miniatura($0, 1280).map { NSImage(cgImage: $0, size: .zero) } : NSImage(contentsOf: $0) }; if roteiro != nil { print("   [mostrou] \(us.map(\.lastPathComponent))") } }
+        conectores.aoMudar = { UserDefaults.standard.set($0, forKey: "conectores") }
+        agente.aoConector = { [weak self] q, dito, confirmar in
+            guard let self, comConectores, !conectores.nomes.isEmpty else { return nil }
+            if case .resposta(let t) = try await conectores.perguntar(q, dito: dito, aviso: { self.mostrar($0 + "…", fase: .agindo) }, confirmar: confirmar) { return t }; return nil
+        }
         if roteiro == nil { lendo = Task.detached(priority: .background) { // lê aos poucos as imagens antigas; depois, só as novas
             try? await Task.sleep(for: .seconds(20)); var primeira = true
-            while !Task.isCancelled { _ = await mem.porEmDia(soHoje: !primeira) { await MainActor.run { !Reuniao.emCurso() && !ProcessInfo.processInfo.isLowPowerModeEnabled } }; primeira = false; try? await Task.sleep(for: .seconds(60)) } } }
+            while !Task.isCancelled { _ = await mem.porEmDia(soHoje: !primeira) { await MainActor.run { !Reuniao.emCurso() && !ProcessInfo.processInfo.isLowPowerModeEnabled } }; primeira = false; await self.conectores.aquecer(); try? await Task.sleep(for: .seconds(60)) } } }
         agente.gatilhos = gatilhos; gatilhos.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu(); self?.ouvirSons() } }
         agente.fundo = fundo; agente.vez = { [weak self] em in try await self?.darVez(em) ?? false }; agente.folga = passoAPasso ? 0.8 : 0
         fundo.aoMudar = { [weak self] in guard let self else { return }; cartoes.atualizar(fundo.itens) }
         fundo.aoTerminar = { [weak self] i, t, bem in self?.chegouDoFundo(i, t, bem) }
-        diario_.ligado = gravarTudo
-        diario_.aoLigar = { [weak self] v in UserDefaults.standard.set(v, forKey: "gravarTudo"); self?.menu() }
+        diario_.ligado = gravarTudo; filmar(gravarTudo)
+        diario_.aoLigar = { [weak self] v in UserDefaults.standard.set(v, forKey: "gravarTudo"); self?.filmar(v); self?.menu() }
         diario_.aoFalhar = { [weak self] s in diario.error("diario falhou"); self?.mostrar(s, dura: 10, fase: .erro) }
         janelaHistorico.aoApagar = { [weak self] in self?.duvida = nil }
         Testemunho.aoVer = { [weak self] tipo, d, app, t in
@@ -65,12 +80,12 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             if tipo == .camera, !Camera.uma.ligada || self?.visor.e.foto == nil, let i = NSImage(data: d) { self?.visor.e.foto = i; self?.visor.ajustar() }
         }
         // Enquanto a câmera está aberta, o dono vê ao vivo o mesmo que ele.
-        Camera.uma.aoVivo = { [weak self] g in Task { @MainActor in guard let self, Camera.uma.ligada else { return }; let nova = self.visor.e.foto == nil; self.visor.e.foto = NSImage(cgImage: g, size: .zero); if nova { self.visor.ajustar() } } }
+        Camera.uma.aoVivo = { [weak self] g in Task { @MainActor in guard let self, Camera.uma.ligada else { return }; let nova = self.visor.e.foto == nil; if nova { self.visor.e.gravando = self.diario_.ligado }; self.visor.e.foto = NSImage(cgImage: g, size: .zero); if nova { self.visor.ajustar() } } }
         if let roteiro { Task { await ensaiar(roteiro) }; return }
         // Só um Piloto por vez: a versão que acabou de abrir encerra a anterior.
         let antigos = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").filter { $0.processIdentifier != getpid() }; antigos.forEach { $0.terminate() }
         // Trocar de versão ou desligar o Mac encerra por sinal: fecha o áudio antes, para o arquivo não ficar cortado.
-        signal(SIGTERM, SIG_IGN); let f = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main); f.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.diario_.fecharAudio(); self?.agente.encerrar() }; exit(0) }; f.resume(); fimPorSinal = f
+        signal(SIGTERM, SIG_IGN); let f = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main); f.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.diario_.fecharAudio(); self?.agente.encerrar(); self?.conectores.encerrar() }; exit(0) }; f.resume(); fimPorSinal = f
         guard !antigos.isEmpty else { comecarDeVez(); return }
         // O microfone, o atalho de teclado e os dados são de um só: espera a cópia antiga sair antes de abrir qualquer coisa.
         Task {
@@ -95,7 +110,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
 
     /// Passa frases pelo mesmo caminho da voz, sem abrir o microfone, e recusa toda confirmação.
     private func ensaiar(_ frases: [String]) async {
-        ouvindo = true; await cerebro.aquecer(); agente.aquecer(); try? await Task.sleep(for: .seconds(1))
+        ouvindo = true; await cerebro.aquecer(); agente.aquecer(); if comConectores { conectores.aquecer(); try? await Task.sleep(for: .seconds(6)) }; try? await Task.sleep(for: .seconds(1))
         for frase in frases {
             // pedido??resposta: o que o dono diz quando ele pergunta "Quer ver?"
             let quer = frase.components(separatedBy: "??"), f = quer[0]
@@ -136,7 +151,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
                 chegou(.init(texto: quer[1], final: true)); try? await Task.sleep(for: .seconds(2)); print("   ainda esperando resposta:", convite != nil, "| cartões:", cartoes.e.v.map { "\($0.item.titulo) ver=\($0.ver)" }) }
             print("» \(f) | fala até 1ª ação:", marca.map { String(format: "%.2fs", $0.timeIntervalSince(t0)) } ?? "não agiu")
         }
-        await cerebro.encerrar(); agente.encerrar(); exit(0)
+        await cerebro.encerrar(); agente.encerrar(); conectores.encerrar(); exit(0)
     }
 
     private var marca: Date? // primeira ação desde a última fala, só para medir
@@ -402,7 +417,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var appDaFrente: String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "" }
     private func responder(_ v: Bool) { let r = resposta; resposta = nil; pergunta = nil; exigeFrase = false; r?.resume(returning: v) }
     @objc private func sair() {
-        encerrando = true; ouvindo = false; tarefa?.cancel(); fundo.parar(); sons?.parar(); agente.encerrar(); outros.parar()
+        encerrando = true; ouvindo = false; tarefa?.cancel(); fundo.parar(); sons?.parar(); agente.encerrar(); conectores.encerrar(); outros.parar()
         Task { try? await Task.sleep(for: .seconds(3)); NSApp.terminate(nil) } // nada pode segurar a saída
         Task { await ouvido.parar(); await cerebro.encerrar(); NSApp.terminate(nil) }
     }
@@ -715,7 +730,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         // Fora de reunião, som saindo do Mac é música ou vídeo, não um colega.
         if reuniao, let o = outros.ultimaFala, agora.timeIntervalSince(o) < 30 { h.append(Fala(quem: "outro", texto: "(alguém falou; conteúdo oculto)", ha_s: Int(agora.timeIntervalSince(o)))) }
         historico.append((fala, agora, n)); if historico.count > 10 { historico.removeFirst() }
-        var c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: dita, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) }, ultimas_acoes: memoria.trocas(agora: agora), em_andamento: emCurso?.fala); if talvez { c.som_do_mac = true }; c.nome = Nome.atual; if chamado { c.chamado = true }; if !reuniao, Reuniao.ditando() { c.ditando = true }
+        var c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: dita, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) }, ultimas_acoes: memoria.trocas(agora: agora), em_andamento: emCurso?.fala); if talvez { c.som_do_mac = true }; c.nome = Nome.atual; if chamado { c.chamado = true }; if !reuniao, Reuniao.ditando() { c.ditando = true }; if comConectores, !conectores.nomes.isEmpty { c.conectores = conectores.nomes }
         if !reuniao, c.ditando == nil || chamado, let d = Maos.atalho(fala) { if await pronta(nil) { diario.notice("atalho local"); diario_.julgou(dita, "Fiz na hora"); comecar(d, fala, nil, n) }; return }
         // A foto fica no Mac; só vai ao Claude se o pedido for mesmo para o Piloto.
         let pid = pidTeste ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -760,7 +775,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func comecar(_ d: Decisao, _ fala: String, _ foto: Task<Tela?, Never>?, _ numero: Int? = nil) {
         let n = numero ?? enunciado; chamadoAte = nil
         if roteiro != nil, ProcessInfo.processInfo.environment["PILOTO_SECO"] != nil { // só mostra o que faria
-            print(String(format: "   [faria %.2fs depois da voz] %@ | %@ %@ | difícil=%d", Date().timeIntervalSince(vozAte), fala, d.acao, d.alvo, d.dificil == true ? 1 : 0)); ultimaAcao = Date(); return }
+            print(String(format: "   [faria %.2fs depois da voz] %@ | %@ %@ | difícil=%d | serviço=%@", Date().timeIntervalSince(vozAte), fala, d.acao, d.alvo, d.dificil == true ? 1 : 0, d.conector ?? "")); ultimaAcao = Date(); return }
         // Assunto novo fecha a câmera do anterior; antes ela ficava aberta até o fim deste.
         if Camera.uma.ligada, !Politica.mostrando(fala), emCurso.map({ $0.n == n || normal(fala).contains(normal($0.fala)) }) != true { Camera.uma.desligar() }
         tarefa?.cancel(); largaFoto?.cancel(); convite = nil; responder(false); anel.apagar(); voz.calar(); tirarFoto(); album = []; visor.e.album = []; diario_.comigo(fala); agente.ajustar(promptAgente(), modeloAgente())
@@ -772,36 +787,49 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if esperandoResposta, Politica.completa(fala) { dito = "\(duvida!.dito). \(fala)" } else if let u = ultimoDito, Date().timeIntervalSince(u.em) < 45, Politica.corrige(fala) { dito = "\(u.dito). \(fala)" }
         ultimoDito = (dito, Date())
         let adiantou = adiantado.flatMap { Date().timeIntervalSince($0.em) < 20 ? $0 : nil }; adiantado = nil
-        duvida = nil; let contexto = memoria.contexto(dito) + gatilhos.resumo + projetos.resumo + projetos.resumoTarefas + fundo.resumo + (adiantou.map { "\n" + $0.nota } ?? "") + (jaFeito.isEmpty ? "" : "\nEle completou este mesmo pedido depois de uma pausa. Isto você já fez, não repita: " + jaFeito.suffix(12).joined(separator: "; ")); emCurso = (fala, jaFeito, Date(), n)
+        duvida = nil; let contexto = memoria.contexto(dito) + gatilhos.resumo + projetos.resumo + projetos.resumoTarefas + fundo.resumo + (comConectores && !conectores.nomes.isEmpty ? "\nServiços ligados (passo conector): " + conectores.nomes.joined(separator: ", ") : "") + (adiantou.map { "\n" + $0.nota } ?? "") + (jaFeito.isEmpty ? "" : "\nEle completou este mesmo pedido depois de uma pausa. Isto você já fez, não repita: " + jaFeito.suffix(12).joined(separator: "; ")); emCurso = (fala, jaFeito, Date(), n)
         // Ele reclamou do resultado, ou o pedido é difícil: nem tenta com o modelo rápido.
         let dificil = d.dificil == true || Politica.reclamou(fala)
+        // Abrir, fechar, voltar, rolar: ele faz e pronto. Só fala se demorar, der errado ou precisar perguntar.
+        let servico = comConectores ? d.conector.flatMap { conectores.tem($0) ? $0 : nil } : nil
+        let quieto = servico == nil && !dificil && !aceito && !Politica.mostrando(fala) && (Politica.rapida(d) && d.texto.isEmpty || Politica.navegacao(fala) || Politica.pedePrint(fala))
         tarefa = Task {
-            let t0 = Date(); var fim = "", bem = true, falada = false
-            visor.e.ouvi = fala; mostrar("Entendi", fase: .agindo)
+            let t0 = Date(); var fim = "", bem = true, falada = false, viu = false
+            @MainActor func contar(_ s: String) { if quieto, Date().timeIntervalSince(t0) < 6 { visor.calado() } else { visor.e.ouvi = fala; mostrar(s, fase: .agindo) } }
+            sumir?.cancel(); contar("Entendi")
             do {
-                if Politica.rapida(d) { fim = try await Maos.fazer(d); marcar() } else {
+                if Politica.rapida(d) { fim = try await Maos.fazer(d); viu = true; marcar() } else {
                     guard !avisarFalta() else { tarefa = nil; emCurso = nil; return }
+                    if let servico { // o serviço responde sem abrir nem ler a tela; se ele não resolver, segue pela tela
+                        contar("Consultando \(servico)"); emCurso?.passos.append("Consultando \(servico)")
+                        if case .resposta(let t) = try await conectores.perguntar("\(fala)\n\n\(contexto)\n", dito: dito, dificil: dificil, aviso: { contar($0 + "…") }, confirmar: perguntar) { fim = t; falada = true }
+                        diario.notice("conector respondeu=\(!fim.isEmpty, privacy: .public) segundos=\(Date().timeIntervalSince(t0), privacy: .public)")
+                    }
+                    if fim.isEmpty {
                     var tela = await foto?.value
                     dono.ligar(); if adiantou?.feito == .aba { tela = nil }
                     // "Abre X e faz Y": abre já, sem mandar ao Claude a janela que estava na frente.
                     if let u = Maos.appInicial(fala) ?? (d.acao == "abrir_app" ? Maos.acharApp(d.alvo) : nil) {
-                        mostrar(try await Maos.fazer(Decisao(confianca: 100, acao: "abrir_app", alvo: u.deletingPathExtension().lastPathComponent)), fase: .agindo)
+                        contar(try await Maos.fazer(Decisao(confianca: 100, acao: "abrir_app", alvo: u.deletingPathExtension().lastPathComponent)))
                         tela = nil; marcar()
                         for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.bundleURL?.standardizedFileURL != u.standardizedFileURL { try await Task.sleep(for: .milliseconds(50)) }
                         try await Task.sleep(for: .milliseconds(300))
                     }
-                    let r = try await agente.cumprir("\(fala)\n\n\(contexto)\n", dito: dito, pidFixo: pidTeste, telaPronta: tela, aviso: { self.marcar(); self.emCurso?.passos.append($0); self.mostrar($0 + "…", fase: .agindo) }, antesDeEnviar: { await self.silencio(desde: t0) }, dificil: dificil, aceito: aceito, confirmar: perguntar)
-                    fim = r.texto; bem = r.feito; falada = Politica.pergunta(fala) || r.feito && r.primeiraAcao == nil
+                    let r = try await agente.cumprir("\(fala)\n\n\(contexto)\n", dito: dito, pidFixo: pidTeste, telaPronta: tela, aviso: { self.marcar(); self.emCurso?.passos.append($0); contar($0 + "…") }, antesDeEnviar: { await self.silencio(desde: t0) }, dificil: dificil, aceito: aceito, confirmar: perguntar)
+                    fim = r.texto; bem = r.feito; viu = r.navegou; falada = Politica.pergunta(fala) || r.feito && r.primeiraAcao == nil
                     diario.notice("tarefa feito=\(r.feito, privacy: .public) fundo=\(r.fundo, privacy: .public) turnos=\(r.turnos, privacy: .public) primeira=\(r.primeiraAcao ?? -1, privacy: .public) total=\(r.total, privacy: .public)")
-                }
+                    } }
             } catch is CancellationError { return } catch { fim = error.localizedDescription; bem = false }
             guard !Task.isCancelled else { return }
             dono.desligar()
             diario.notice("fim em \(Date().timeIntervalSince(t0), privacy: .public)s")
             guardar(Registro(pedido: fala, resultado: fim, feito: bem, app: appDaFrente, passos: emCurso?.passos ?? [], inicio: emCurso?.inicio ?? t0)); emCurso = nil
             let perguntou = fim.hasSuffix("?"); if perguntou { duvida = (dito, Date()) }
-            ultimaAcao = Date(); tarefa = nil; ouvido.virar(); if perguntou { perguntadoEm = Date() }; Camera.uma.desligar(); mostrar(fim, dura: max(perguntou ? 12 : !album.isEmpty ? 25 : 4, Double(fim.count) / (falada ? 11 : 13) + (falada ? 2 : 0)), fase: perguntou ? .pergunta : bem ? .pronto : .erro, acao: album.isEmpty ? nil : "Abrir"); Task { await projetos.atualizar() }
-            if !album.isEmpty { let us = album; aoConfirmar = { NSWorkspace.shared.open(us, withApplicationAt: URL(fileURLWithPath: "/System/Applications/Preview.app"), configuration: NSWorkspace.OpenConfiguration()) } }
+            ultimaAcao = Date(); tarefa = nil; ouvido.virar(); if perguntou { perguntadoEm = Date() }; Camera.uma.desligar()
+            // O que ele fez está na cara: nada de "Abri o Chrome". Se trocou por outra coisa ou não achou, conta.
+            if quieto, viu, bem, !perguntou, !falada, album.isEmpty, !(" " + normal(fim) + " ").contains(" nao ") { sumir?.cancel(); visor.recolher(ouvindo: ouvindo); if roteiro != nil { print("   [fez calado] \(fim)") } }
+            else { visor.e.ouvi = fala; mostrar(fim, dura: max(perguntou ? 12 : !album.isEmpty ? (Politica.pedePrint(fala) ? 8 : 25) : 4, Double(fim.count) / (falada ? 11 : 13) + (falada ? 2 : 0)), fase: perguntou ? .pergunta : bem ? .pronto : .erro, acao: album.isEmpty ? nil : "Abrir") }; Task { await projetos.atualizar() }
+            if !album.isEmpty { let us = album; aoConfirmar = { if us[0].pathExtension == "mp4" { NSWorkspace.shared.open(us[0]); return }; NSWorkspace.shared.open(us, withApplicationAt: URL(fileURLWithPath: "/System/Applications/Preview.app"), configuration: NSWorkspace.OpenConfiguration()) } }
             if !bem || perguntou { gatilhos.esvaziar() } // deu errado: não repete o erro
             if let g = gatilhos.proximo() { iniciar(g) } else if falada { dizer(fim) }
             soltarFoto(falada: falada)

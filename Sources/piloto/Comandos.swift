@@ -50,7 +50,7 @@ import Nucleo
             await o.parar(); try r.write(toFile: a[1], atomically: true, encoding: .utf8)
         case "camera": // <saída>: abre a câmera de verdade e mede em quanto tempo há imagem boa. Não guarda nem mostra imagem nenhuma
             let t = Date(); try await Camera.uma.ligar(); let abriu = Date().timeIntervalSince(t), a1 = try await Camera.uma.quadros(), util = Date().timeIntervalSince(t); try await Task.sleep(for: .seconds(2)); let b1 = try await Camera.uma.quadros(); Camera.uma.desligar()
-            try String(format: "abriu em %.2f s, imagem boa em %.2f s; %d e %d imagens, %d KB a maior", abriu, util, a1.count, b1.count, (a1 + b1).map(\.count).max()! / 1024).write(toFile: a[1], atomically: true, encoding: .utf8)
+            try String(format: "abriu em %.2f s, imagem boa em %.2f s; %d e %d imagens, %d KB a maior", abriu, util, a1.count, b1.count, (a1 + b1).map(\.jpeg.count).max()! / 1024).write(toFile: a[1], atomically: true, encoding: .utf8)
         case "participantes": // <saída> <áudio 16 kHz mono>: toca o arquivo, em tempo real, como se saísse do Mac, e transcreve
             let f = try AVAudioFile(forReading: URL(fileURLWithPath: a[2])), t = SomTranscrito(), d = Diario(pastaDiario), g = d.gravadorDoMac; var r: [String] = [], eco = EcoDeTexto(); let t0 = Date(); var primeira = 0.0
             t.aoSom = { g.receber($0) }; t.aoOuvir = { x in Task { @MainActor in if primeira == 0 { primeira = Date().timeIntervalSince(t0) }; eco.ouviu(x.texto, final: x.final); d.ouvirMac(x.texto, final: x.final, app: "Google Chrome", quem: "Ana Souza", reuniao: true); if x.final { r.append(x.texto) } } }
@@ -157,6 +157,11 @@ import Nucleo
             while f.framePosition < f.length { let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 1600)!; try f.read(into: b, frameCount: 1600); d.gravador.receber(b); if !falou, Double(f.framePosition) > 1.5 * f.processingFormat.sampleRate { falou = true; d.ouvir(a[2], final: false, app: "Teste", reuniao: false) } }
             d.ouvir(a[2], final: true, app: "Teste", reuniao: false); d.fecharAudio(); print(d.momentos(Diario.chave(Date())))
         case "prompt": print(promptDecisor())
+        case "vistas": // <vídeo> <pasta>: as imagens que ele escolheria
+            for q in await Camera.vistas(URL(fileURLWithPath: a[1])) { print(String(format: "%.2f s", q.s)); try q.jpeg.write(to: URL(fileURLWithPath: a[2] + String(format: "/%05.2f.jpg", q.s))) }
+        case "conector": // <pedido>…: pergunta aos serviços ligados e mede; nega tudo o que não for só leitura
+            let c = Conectores(prompt: recurso("conectores")), t0 = Date(); c.aquecer(); while c.nomes.isEmpty, Date().timeIntervalSince(t0) < 20 { try await Task.sleep(for: .milliseconds(100)) }; print(String(format: "prontos em %.1f s:", Date().timeIntervalSince(t0)), c.nomes.joined(separator: ", ")); try await Task.sleep(for: .milliseconds(300))
+            for q in a.dropFirst() { let t = Date(), r = try await c.perguntar(q, dito: q, aviso: { print("  ", $0) }, confirmar: { print("   recusei:", $0.texto); return false }); print(String(format: "%.1f s | %@ =>", Date().timeIntervalSince(t), q), r) }; c.encerrar()
         case "lembrar": // <camera|tela|imagem|fala|tudo> <palavras> [dia]: o que ele acharia no Histórico. Só lê
             let t = Date(), r = await Lembranca(pastaDiario).procurar(Busca(tipo: a[1], texto: a[2], dia: a.count > 3 ? a[3] : nil), registros: Memoria(arquivoHistorico).registros)
             for x in r.achados { print("-", x.url?.lastPathComponent ?? "fala", x.descricao) }; print(String(format: "%.2f s", Date().timeIntervalSince(t)), r.aviso)
@@ -212,6 +217,27 @@ import Nucleo
         ver(Politica.soEnvio("Enviar") && !Politica.soEnvio("Enviar pagamento") && !Politica.soEnvio("Apagar") && !Politica.soEnvio("Enviar e excluir"), "só envio puro aceita voz")
         for x in ["me mostra aquela foto do cachorro que eu te mostrei ontem", "qual era o livro que eu te mostrei", "aquela tela de ontem com o preço"] { ver(Lembranca.pediu(x), "procura na memória: \(x)"); ver(!Politica.mostrando(x), "não abre a câmera: \(x)") }
         for x in ["olha isso", "abre o YouTube", "tira uma foto", "mostra a tela inteira"] { ver(!Lembranca.pediu(x), "não é lembrança: \(x)") }
+        do { // câmera em vídeo, serviços, print e silêncio
+            func vista(_ s: Double, _ onde: Range<Int>, _ v: Float, _ nit: Float, _ n: String) -> Cenas.Quadro { .init(s: s, nitidez: nit, miniatura: (0..<4608).map { onde.contains($0 % 2304) ? v : 0.4 }, jpeg: Data(n.utf8)) }
+            var c = Cenas(), s = 0.0; for (i, lado) in ["frente", "verso", "rótulo", "tampa", "fundo"].enumerated() { for k in 0..<4 { c.entrar(vista(s, i * 300..<i * 300 + 250, 0.9, k == 2 ? 120 : 90, lado + (k == 2 ? " nítido" : ""))); s += 0.25 }; c.entrar(vista(s, i * 300 + 150..<i * 300 + 400, 0.65, 40, "virando")); s += 0.25 }
+            let v = c.escolher().map { String(data: $0.jpeg, encoding: .utf8)! }; ver(["frente", "verso", "rótulo", "tampa", "fundo"].allSatisfy { v.contains($0 + " nítido") } && !v.contains("virando"), "câmera: objeto girando, uma imagem nítida de cada lado (\(v.joined(separator: ", ")))")
+            ver(c.escolher(4, soNovas: true, completar: false).isEmpty, "câmera: sem lado novo, nada de novo para olhar"); for k in 0..<3 { c.entrar(vista(s + Double(k) * 0.25, 1700..<2000, 0.95, 100, "lateral")) }; ver(c.escolher(4, soNovas: true).map { String(data: $0.jpeg, encoding: .utf8)! } == ["lateral"], "câmera: mostrou mais um lado depois, só ele é mandado")
+            let p = FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-video-\(UUID().uuidString)"), d = Diario(p); defer { try? FileManager.default.removeItem(at: p) }
+            let f = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4"), quando = Date(); try Data("filme".utf8).write(to: f); d.filmou(f, em: quando, dura: 7)
+            let m = d.momentos(Diario.chave(quando)).first; ver(m?.tipo == .video && m?.ponto == 7 && !FileManager.default.fileExists(atPath: f.path) && FileManager.default.fileExists(atPath: d.pastaDo(Diario.chave(quando)).appendingPathComponent(m!.arquivo!).path) && Exportar.resumo([], [m!]) == "1 vídeo", "câmera: o vídeo entra no dia e aparece na exportação")
+            d.ligado = false; try Data("filme".utf8).write(to: f); d.filmou(f, em: quando, dura: 7); ver(d.momentos(Diario.chave(quando)).count == 1 && !FileManager.default.fileExists(atPath: f.path), "câmera: com o Histórico desligado, nenhum vídeo fica no Mac")
+            func pede(_ t: String, _ le: Bool, _ q: String) -> Bool { Politica.perguntaDoConector(t, soLe: le, dito: q, servico: "Asana") != nil }
+            ver(!pede("get_my_tasks", true, "quais são minhas tarefas"), "serviço: consulta não pergunta")
+            ver(!pede("create_tasks", false, "cria uma tarefa pra revisar o contrato") && !pede("update_tasks", false, "marca essa tarefa como concluída") && !pede("delete_task", false, "apaga a tarefa do contrato"), "serviço: o que ele pediu para mudar, muda sem perguntar")
+            ver(pede("create_tasks", false, "quais são minhas tarefas") && pede("delete_task", false, "cria uma tarefa") && pede("send_message", false, "lê minhas mensagens") && pede("delete_task", false, "não apaga a tarefa") && pede("faz_algo", false, "quais são minhas tarefas"), "serviço: mudança que ele não pediu, pergunta antes")
+            ver(Politica.perguntaDoConector("create_order_payment", soLe: false, dito: "cria o pagamento", servico: "Loja")?.pagamento == true, "serviço: dinheiro sempre pergunta")
+            ver(["Abrir Google Chrome.", "abre o YouTube em uma nova aba", "fecha essa janela", "volta", "rola pra baixo", "pausa o vídeo", "maximiza"].allSatisfy(Politica.navegacao), "navegação simples: faz sem avisar")
+            ver(!["abre o WhatsApp e manda oi pra Ana", "apaga esse arquivo", "quais abas estão abertas?", "cria uma nota", "olha isso", "remove o Muse do Dock"].contains(where: Politica.navegacao), "o que muda algo ou é pergunta continua respondendo")
+            ver(Politica.pedePrint("Tire print do primeiro parágrafo.") && Politica.pedePrint("faz uma captura dessa janela") && !Politica.pedePrint("manda esse print pra Ana") && !Politica.pedePrint("o print ficou ruim"), "reconhece pedido de print")
+            let ls = (0..<9).map { CGRect(x: 100, y: 100 + CGFloat($0) * 30 + ($0 > 3 ? 20 : 0), width: $0 == 3 ? 300 : 700, height: 20) }, r = Recorte.justo(CGRect(x: 90, y: 108, width: 600, height: 109), linhas: ls, folga: 24)
+            ver(r.minY >= 76 && r.minY <= 120 && r.maxY > 210 && r.maxY < 240 && r.maxX > 800, "print: marcação torta vira o parágrafo certo, sem pegar o de baixo (\(Int(r.minY)) a \(Int(r.maxY)))")
+            ver(Recorte.justo(CGRect(x: 0, y: 0, width: 400, height: 400), linhas: [CGRect(x: 20, y: 20, width: 100, height: 20)], folga: 10).height >= 400, "print: figura com pouco texto sai inteira")
+        }
         do { // fim de fala pelo som: pausa curta não corta, longa separa
             var f = Folego(), sinais: [String] = []; func som(_ v: Double, _ s: Double) { for _ in 0..<Int(s / 0.05) { switch f.passar(v, 0.05) { case .comecou?: sinais.append("+"); case .parou?: sinais.append("-"); case nil: break } } }
             som(0.005, 2); ver(sinais.isEmpty, "ruído da sala não é voz"); som(0.06, 1.5); som(0.005, 0.2); som(0.05, 1); ver(sinais == ["+"], "respiro de 0,2 s não encerra a frase"); som(0.005, 0.6); ver(sinais == ["+", "-"], "silêncio encerra a frase em 0,4 s"); som(0.05, 25); som(0.005, 0.6); ver(sinais == ["+", "-", "+", "-"], "frase de 25 s não vira ruído")

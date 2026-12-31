@@ -4,9 +4,9 @@ import Foundation
 
 /// Algo que ele ouviu ou viu. Fica neste Mac; só volta ao Claude o que o dono pedir para lembrar (veja Lembranca).
 public struct Momento: Codable, Sendable, Identifiable, Equatable {
-    public enum Tipo: String, Codable, Sendable { case fala, tela, camera }
+    public enum Tipo: String, Codable, Sendable { case fala, tela, camera, video }
     public var id = UUID(), em: Date, tipo: Tipo, texto: String, app: String
-    /// `comigo`: a fala era para ele. `arquivo`: áudio ou imagem, dentro da pasta do dia. `ponto`: segundo do áudio em que a fala começa.
+    /// `comigo`: a fala era para ele. `arquivo`: áudio ou imagem, dentro da pasta do dia. `ponto`: segundo do áudio em que a fala começa; num vídeo, a duração.
     public var reuniao: Bool?, comigo: Bool?, arquivo: String?, ponto: Double?
     /// Som que saiu do próprio Mac: vídeo, música ou colega da chamada.
     public var doMac: Bool?
@@ -110,6 +110,13 @@ public struct Momento: Codable, Sendable, Identifiable, Equatable {
         let m = Momento(em: agora, tipo: tipo, texto: titulo, app: app, arquivo: "\(sub)/\(nome)")
         guard FileManager.default.createFile(atPath: u.path, contents: jpeg, attributes: [.posixPermissions: 0o600]) else { falhar("Não consegui salvar uma imagem no Histórico"); return }
         guardar(m)
+    }
+
+    /// Traz para o dia o vídeo que a câmera gravou. Sem espaço, ou com o Histórico desligado, ele é apagado.
+    public func filmou(_ de: URL, em: Date, dura: Double) {
+        let dia = Self.chave(em), nome = Self.fHora.string(from: em) + ".mp4"
+        guard ligado, temEspaco(), let u = preparar(dia, "camera")?.appendingPathComponent(nome), (try? FileManager.default.moveItem(at: de, to: u)) != nil else { try? FileManager.default.removeItem(at: de); return }
+        guardar(Momento(em: em, tipo: .video, texto: "Vídeo da câmera", app: "", arquivo: "camera/\(nome)", ponto: dura))
     }
 
     // MARK: disco

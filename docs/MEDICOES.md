@@ -2,6 +2,17 @@
 
 Tudo em 28/12/2026, num MacBook com M1 e 8 GB. As falas de teste foram escritas por IA e parte delas já era conhecida quando o detector foi ajustado: leia os números como otimistas.
 
+## 0.33: vídeo, serviços e print (31/12/2026)
+| O que | Antes | Agora |
+|---|---|---|
+| Lados lidos de um objeto que gira 5 vezes em 6 s | 1 | 5, também com todos os lados brancos |
+| "Quais são minhas tarefas abertas no Asana?" | cerca de 100 s, como projeto no Opus | 5,8 s no serviço, mais 1 a 2 s para decidir |
+| Pergunta seguinte sobre as mesmas tarefas | não havia | 1,3 s |
+| Print do primeiro parágrafo | 40 s e nenhum print | 1 passo, recorte exato |
+| Decisão: pedidos feitos | 40 de 41 | 41 de 41, sem nenhuma ação em conversa |
+
+Objeto girando e print medidos com vídeo e documento de ensaio. Falta medir com a câmera de verdade e o envio de uma imagem no WhatsApp.
+
 ## 0.30: chamar pelo nome
 | Prova | Resultado |
 |---|---|

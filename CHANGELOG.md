@@ -4,6 +4,14 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.33
+- **Ele vê o objeto por todos os lados.** Enquanto a câmera está aberta, grava um vídeo e manda ao Claude uma imagem nítida de cada lado. Antes, de um objeto com 5 lados, ia 1. O vídeo fica no Histórico, só no seu Mac.
+- **MCP primeiro.** "Quais são minhas tarefas no Asana?" vai direto ao serviço ligado ao seu Claude, sem abrir o navegador nem criar projeto: de cerca de 100 segundos para cerca de 7. Consulta não pergunta nada; alteração que você não pediu, sim.
+- **Print só do que você pediu.** "Tira um print do primeiro parágrafo" recorta aquele trecho, copia e salva, sem selecionar texto, sem atalho e sem perguntar.
+- **Manda a foto que ele já viu.** "Manda essa foto pra Ana" anexa a imagem na conversa. Antes ele dizia que não conseguia.
+- **Navegação simples sem aviso.** Abrir um app, uma aba ou rolar a página não mostra mais "Abri o Chrome".
+- Quando o Opus assume um pedido no meio, recebe também as imagens que já tinham sido vistas.
+
 ## 0.32
 - **Ele lembra do que viu.** "Me mostra aquela foto do cachorro que eu te mostrei ontem" traz a foto para a tela, com um botão para abrir. Vale para tudo o que já passou pela câmera e pela tela, inclusive antes desta versão, e para o que ele ouviu.
 - Também responde sobre a imagem: "qual era a marca daquele ketchup?". Se não achar, diz onde procurou.

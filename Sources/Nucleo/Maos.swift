@@ -226,6 +226,23 @@ import ApplicationServices
         for b in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: k, keyDown: b); e?.flags = f; e?.postToPid(pid) }
     }
 
+    /// Cola imagens do Histórico no campo em foco, como se o dono tivesse copiado, e devolve o que ele tinha copiado antes.
+    static func colar(_ us: [URL], _ pid: pid_t) async throws {
+        try exigirAX(); let q = NSPasteboard.general, app = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+        let antes = (q.pasteboardItems ?? []).map { i in let c = NSPasteboardItem(); for t in i.types { if let d = i.data(forType: t) { c.setData(d, forType: t) } }; return c }
+        let itens: [NSPasteboardItem] = us.compactMap { u in
+            let i = NSPasteboardItem(); i.setString("", forType: .init("org.nspasteboard.TransientType")) // apps que guardam o que foi copiado ignoram este
+            // O Finder e os vídeos precisam do arquivo; nos outros, o arquivo viraria um caminho escrito.
+            if u.pathExtension == "mp4" || app == "com.apple.finder" { i.setString(u.absoluteString, forType: .fileURL); return i }
+            guard let g = NSImage(contentsOf: u), let t = g.tiffRepresentation, let p = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) else { return nil }
+            i.setData(p, forType: .png); i.setData(t, forType: .tiff); return i
+        }
+        guard !itens.isEmpty else { throw Erro.naoAchei("imagem") }
+        q.clearContents(); q.writeObjects(itens); let meu = q.changeCount
+        try tecla("cmd+v", pid); try? await Task.sleep(for: .milliseconds(1200)) // o app lê a cópia um pouco depois da tecla
+        if q.changeCount == meu { q.clearContents(); if !antes.isEmpty { q.writeObjects(antes) } }
+    }
+
     static func volume(_ alvo: String) throws {
         guard let n = Int(alvo.filter(\.isNumber)), (0...100).contains(n) else { throw Erro.naoSei("volume \(alvo)") }
         var erro: NSDictionary?; NSAppleScript(source: "set volume output volume \(n)")?.executeAndReturnError(&erro)
