@@ -9,7 +9,8 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
 @MainActor final class Painel: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var ouvido = Ouvido()
-    private let outros = SinalDosOutros(), cerebro = Cerebro(prompt: promptDecisor()), agente = Agente(prompt: promptAgente(), modelo: modeloAgente()), dono = Dono(), fundo = Fundo(prompt: promptPesquisa, modelo: modeloAgente)
+    private let outros = SinalDosOutros(), cerebro = Cerebro(prompt: promptDecisor()), agente = Agente(prompt: promptAgente(), modelo: modeloAgente()), dono = Dono()
+    let fundo = Fundo(prompt: promptPesquisa, modelo: modeloAgente)
     private var sons: Sons?, ultimoDito: (dito: String, em: Date)?
     /// O que já foi feito enquanto o dono ainda falava.
     private var adiantado: (feito: Maos.Adianto, nota: String, em: Date)?
@@ -53,7 +54,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         Maos.prepararCatalogo()
         visor.aoAgir = { [weak self] in self?.confirmar() }; visor.aoParar = { [weak self] in guard let self else { return }; if tarefa == nil, resposta == nil, let a = atualizacao { a.cancel() } else { interromper() } }
         Maos.aoClicar = { [weak self] in self?.visor.atravessar($0); self?.cartoes.atravessar($0) }
-        cartoes.aoParar = { [weak self] in self?.encerrarFundo($0) }; cartoes.aoVer = { [weak self] id in guard let self, let c = cartoes.e.v.first(where: { $0.id == id })?.item.chat, let t = projetos.tarefas.first(where: { $0.id == c }) else { return }; verResultado(t) }; cartoes.aoChat = { [weak self] in self?.irAoChat($0) }
+        cartoes.aoParar = { [weak self] in self?.encerrarFundo($0) }; cartoes.aoVer = { [weak self] id in if let u = self?.linkMuse(id) { NSWorkspace.shared.open(u); self?.cartoes.tirar(id); return }; guard let self, let c = cartoes.e.v.first(where: { $0.id == id })?.item.chat, let t = projetos.tarefas.first(where: { $0.id == c }) else { return }; verResultado(t) }; cartoes.aoChat = { [weak self] in self?.irAoChat($0) }
         agente.aoMirar = { [weak self] ds, fica in self?.marcar(); self?.anel.marcar(ds, fica: fica) }
         agente.aoNome = { [weak self] in let n = try Nome.guardar($0); self?.novoNome(); return n }; agente.projetos = projetos; projetos.aoVivo = { UserDefaults.standard.bool(forKey: "chatAoVivo") }; projetos.aoMudar = { [weak self] in guard let self else { return }; cartoes.e.vivos = Set(projetos.tarefas.filter { $0.remoto != nil }.map(\.id)) }; projetos.aoMudar(); Task { await projetos.atualizar() }
         agente.aoMostrarChat = { [weak self] t in Task { await self?.mostrarChat(t) } }; agente.aoVer = { [weak self] in self?.verResultado($0) }
@@ -64,6 +65,9 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             guard Efeito.dados.ligado() else { let l = m.sortear(); return "\(m.nome) deu \(l.soma + m.soma) (\(m.conta(l.dados)))" }
             let l = try await mesa.rolar(m, mudo: Reuniao.emCurso()); mesa.esconder(apos: 9); return "\(m.nome) deu \(l.soma + m.soma) (\(m.conta(l.dados))). \(l.titulo)"
         }
+        muse.aoMudar = { [weak self] in guard let self else { return }; for p in muse.abertos where !p.teste { fundo.muse(p.cartao, p.titulo, desde: p.criado, p.linha(muse.nome), espera: p.estado == .aguardando_dono && p.resposta == nil) }; janelaMuse.atualizar() }
+        muse.aoPedido = { [weak self] p, _ in self?.chegouDoMuse(p) }; agente.aoMuse = { [weak self] p, dito in guard let self else { return "" }; return try passoMuse(p, dito) }
+        muse.aoMudar(); if roteiro != nil { muse.retomar() }
         conectores.aoMudar = { UserDefaults.standard.set($0, forKey: "conectores") }
         agente.aoTV = { [weak self] s, confirmar in guard self?.comTV == true else { throw ErroTV.semConexao }; self?.ultimaTV = Date(); return try await Televisao.uma.fazer(s, confirmar: confirmar).texto }
         agente.aoConector = { [weak self] q, dito, confirmar in
@@ -104,7 +108,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         }
     }
     private func comecarDeVez() {
-        menu(); visor.recolher(ouvindo: false); projetos.reencontrar(fundo)
+        menu(); visor.recolher(ouvindo: false); projetos.reencontrar(fundo); muse.retomar() // só agora: a cópia antiga já saiu
         if !ligarAtalho() { mostrar("Outro programa já usa \(teclaOuvir?.texto ?? ""). Troque o atalho em Ajustes", dura: 8, fase: .erro) }
         janelaAjustes.aoSair = { [weak self] in guard let self, gravador != nil else { return }; largarAtalho(); DispatchQueue.main.async { self.janelaAjustes.atualizar(self.ajustes()) } }
         let calado = UserDefaults.standard.bool(forKey: "voltarCalado"); UserDefaults.standard.removeObject(forKey: "voltarCalado")
@@ -162,6 +166,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
                 do { try await ouvido.ouvir(arquivo: URL(fileURLWithPath: String(f.dropFirst(6)))) { [weak self] t in Task { @MainActor in self?.chegou(t) } } } catch { print("   ERRO", error) }
                 try? await Task.sleep(for: .seconds(2)); await ouvido.parar(); ensaioComSom = false; continue
             }
+            if f.hasPrefix("muse:") { await ensaiarMuse(String(f.dropFirst(5)).components(separatedBy: ">>")) { x in self.parcial = ""; self.marca = nil; self.chegou(.init(texto: x, final: false)); try? await Task.sleep(for: .seconds(6)); for _ in 0..<300 where self.tarefa != nil { try? await Task.sleep(for: .milliseconds(100)) } }; continue }
             if f == "plano" { // entende os gatilhos uma vez e mostra o que guardou
                 planejar(); for _ in 0..<300 where planejando { try? await Task.sleep(for: .milliseconds(100)) }
                 print("» plano em", String(format: "%.1f s:", Date().timeIntervalSince(t0)), gatilhos.itens.map { "\($0.faca) → \(Gatilhos.direto($0, tv: comTV)?.acao ?? "Claude (\($0.plano?.acao ?? "sem plano"))")" }); continue
@@ -194,7 +199,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     /// Ao abrir, se faltar algo essencial, a tela aparece: sem isso ele ficaria parado e calado. Vale o que o macOS responde agora, não o que ficou anotado.
     private let janelaPreparo = JanelaPreparo()
-    private var encerrando = false
+    private(set) var encerrando = false
     func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply { encerrando = true; return .terminateNow }
     private var faltaEssencial: Bool { falta != nil || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized }
     /// O instalador pede a tela mesmo com tudo liberado, para a pessoa ver que abriu.
@@ -258,10 +263,11 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func naoAtualizou(_ s: String) { mostrar("Não atualizei: \(s)", dura: 30, fase: .erro, acao: "Baixar no site"); aoConfirmar = { NSWorkspace.shared.open(Atualizador.pagina) } }
     /// Logo depois de atualizar, diz que deu certo.
     private func contarNovidade() {
-        let d = UserDefaults.standard; guard let a = d.string(forKey: "versaoAnterior") else { return }; d.removeObject(forKey: "versaoAnterior")
+        let d = UserDefaults.standard, veio = d.string(forKey: "versaoAnterior"), mostrou = Self.versao == "dev" ? false : Novidade.deOnde(d, agora: Self.versao, atualizador: veio).map { mostrarNovidades(de: $0) } ?? false
+        guard let a = veio else { return }; d.removeObject(forKey: "versaoAnterior")
         // A cópia antiga ficou na pasta provisória que o próprio atualizador criou; 300 MB que já não servem.
         if let p = d.string(forKey: "appAnterior"), p.contains("/TemporaryItems/NSIRD_"), p.hasSuffix("/aberto/anterior.app"), Atualizador.maior(Self.versao, que: a) { Task { try? await Task.sleep(for: .seconds(10)); try? FileManager.default.removeItem(at: URL(fileURLWithPath: p).deletingLastPathComponent().deletingLastPathComponent()) } }; d.removeObject(forKey: "appAnterior")
-        if Atualizador.maior(Self.versao, que: a) { diario.notice("atualizado de \(a, privacy: .public)"); Task { try? await Task.sleep(for: .seconds(4)); if self.quieto { self.mostrar("Atualizado para a versão \(Self.versao)", dura: 12, acao: "O que mudou"); self.aoConfirmar = { NSWorkspace.shared.open(Atualizador.pagina) } } } }
+        if Atualizador.maior(Self.versao, que: a) { diario.notice("atualizado de \(a, privacy: .public)"); if !mostrou { Task { try? await Task.sleep(for: .seconds(4)); if self.quieto { self.mostrar("Atualizado para a versão \(Self.versao)", dura: 12, acao: "O que mudou"); self.aoConfirmar = { NSWorkspace.shared.open(Atualizador.pagina) } } } } }
     }
     @objc private func abrirPermissao() {
         prepararMac()
@@ -329,7 +335,9 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         v.append(linha("Efeitos visuais", "sparkles", filhos: efeitos()))
         return v + [.separator(), linha("Ajustes…", "gearshape", #selector(abrirAjustes), tecla: ","), linha("Sair", nil, #selector(sair), tecla: "q")]
     }
-    private let bando = Bando(), janelaCorvos = JanelaCorvos(), gestos = Gestos()
+    let bando = Bando(), gestos = Gestos(), janelaNovidades = JanelaNovidades()
+    var preparando: Bool { janelaPreparo.aberta }
+    private let janelaCorvos = JanelaCorvos()
     @objc private func trocarGestos() { usarGestos(!gestos.ligado) }
     /// Começa desligado a cada abertura: a câmera não acende sem você pedir.
     private func usarGestos(_ v: Bool, guia: Bool = false) {
@@ -348,7 +356,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         }
     }
     private let janelaGestos = JanelaGestos()
-    @objc private func abrirGuia() { if gestos.ligado { janelaGestos.abrir(gestos) } else { usarGestos(true, guia: true) } }
+    @objc func abrirGuia() { if gestos.ligado { janelaGestos.abrir(gestos) } else { usarGestos(true, guia: true) } }
     /// Um clique liga ou desliga. O que os corvos ainda precisam aparece na janela deles.
     private func efeitos() -> [NSMenuItem] {
         let v = Efeito.allCases.map { e in let i = linha(e.nome, nil, #selector(trocarEfeito(_:)), e.rawValue); i.state = e.ligado() ? .on : .off
@@ -401,7 +409,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         guard aprende, roteiro == nil, revisando == nil, tarefa == nil, !Reuniao.emCurso(), ProcessInfo.processInfo.thermalState.rawValue < 2, Date().timeIntervalSince(ultimoSom) > 120, Date().timeIntervalSince(tentouRevisar) > 3600, fatos.hora(memoria.registros) else { return }
         tentouRevisar = Date(); revisando = Task { defer { revisando = nil }; do { let n = try await fatos.revisar(memoria.registros, prompt: recurso("memoria")); diario.notice("memoria revisada, mudou=\(n, privacy: .public)") } catch { diario.error("memoria nao revisada") } }
     }
-    @objc private func abrirTV() { janelaTV.abrir() }
+    @objc func abrirTV() { janelaTV.abrir() }
     // MARK: a TV do Wi-Fi novo
     private let rede = Rede(); private var olhandoRede: Task<Void, Never>?
     private func vigiarRede() {
@@ -433,9 +441,9 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var comTV: Bool { roteiro == nil || ProcessInfo.processInfo.environment["PILOTO_TV"] != nil }
     @objc private func abrirAjustes() { recado = nil; janelaAjustes.abrir(ajustes()) }
     private func ajustes() -> Ajustes {
-        Ajustes(versao: Self.versao, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, eco: semEco, vivo: UserDefaults.standard.bool(forKey: "chatAoVivo"), erros: erros, falta: falta, nome: Nome.atual, tv: Televisao.uma.conexao?.tv.nome, sabe: fatos.itens.count, extensao: bando.extensao ? UserDefaults.standard.string(forKey: "extensaoVista") : nil, cadastrando: bando.instalando, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
+        Ajustes(versao: Self.versao, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, eco: semEco, vivo: UserDefaults.standard.bool(forKey: "chatAoVivo"), erros: erros, falta: falta, nome: Nome.atual, tv: Televisao.uma.conexao?.tv.nome, sabe: fatos.itens.count, muse: muse.pronta ? muse.nome : nil, extensao: bando.extensao ? UserDefaults.standard.string(forKey: "extensaoVista") : nil, cadastrando: bando.instalando, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
                 fazer: { [weak self] a in guard let self else { return nil }
-                    switch a { case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .tv: abrirTV(); case .memoria: abrirMemoria(); case .extensao: if bando.extensao { Extensao.abrirPagina() } else { bando.instalar() }; case .versao: Task { await self.procurarVersao(pedida: true) }; case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
+                    switch a { case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .tv: abrirTV(); case .memoria: abrirMemoria(); case .muse: abrirMuse(); case .extensao: if bando.extensao { Extensao.abrirPagina() } else { bando.instalar() }; case .versao: Task { await self.procurarVersao(pedida: true) }; case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
                     return ajustes() },
                 nomear: { [weak self] t in do { try Nome.guardar(t); self?.novoNome(); return nil } catch { return error.localizedDescription } })
     }
@@ -453,7 +461,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var passoAPasso: Bool { UserDefaults.standard.bool(forKey: "passoAPasso") }
     @objc private func trocarRitmo() { UserDefaults.standard.set(!passoAPasso, forKey: "passoAPasso"); agente.folga = passoAPasso ? 0.8 : 0; menu() }
     @objc private func pararFundo(_ i: NSMenuItem) { if let id = i.representedObject as? UUID { encerrarFundo(id) } }
-    private func encerrarFundo(_ id: UUID) { let c = fundo.itens.first { $0.id == id }?.chat; fundo.parar(id); if let c { projetos.parou(c) } }
+    private func encerrarFundo(_ id: UUID) { if let p = muse.abertos.first(where: { $0.cartao == id }) { muse.cancelar(p.id); return }; let c = fundo.itens.first { $0.id == id }?.chat; fundo.parar(id); if let c { projetos.parou(c) } }
     /// Estalo e palma só existem para os gatilhos: sem um gatilho desses ligado, este microfone nem abre.
     private func ouvirSons() {
         guard ouvindo, roteiro == nil, gatilhos.tem("estalo") || gatilhos.tem("palma") else { sons?.parar(); sons = nil; return }
@@ -473,7 +481,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     private func iniciar(_ g: Gatilho) {
         espera?.cancel(); geracao += 1; duvida = nil; ultimoDito = nil; pendente = nil; diario.notice("gatilho \(g.evento, privacy: .public)")
-        let d = Gatilhos.direto(g, tv: comTV); diario.notice("gatilho direto=\(d != nil, privacy: .public)")
+        muse.evento("gatilho", "Disparou: \(g.quando)"); let d = Gatilhos.direto(g, tv: comTV); diario.notice("gatilho direto=\(d != nil, privacy: .public)")
         comecar(d ?? { var o = Decisao(confianca: 100, acao: "outra", texto: g.faca); o.dificil = g.plano?.dificil; o.conector = g.plano?.conector; return o }(), g.faca, nil); visor.e.ouvi = g.quando
     }
     /// Entende cada gatilho uma vez, com calma, para o disparo não esperar pelo Claude.
@@ -490,7 +498,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private var relogio: Task<Void, Never>?
     private func vigiarHora() {
         relogio?.cancel(); relogio = Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(15)); guard !Task.isCancelled else { return }
-            self.revisarMemoria()
+            self.revisarMemoria(); self.contarODia()
             if gatilhos.tem("hora") { let c = Calendar.current.dateComponents([.hour, .minute], from: Date()); disparar("hora", String(format: "%02d:%02d", c.hour!, c.minute!)) } } }
     }
     private let onda = Onda()
@@ -520,9 +528,24 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         }
         return true
     }
+    // MARK: o agente pessoal (o resto está em PainelMuse.swift)
+    lazy var muse: AgentePessoal = {
+        guard roteiro != nil else { return AgentePessoal(arquivo: pastaDados.appendingPathComponent("ponte.jsonl"), config: .ler()) }
+        let p = (ProcessInfo.processInfo.environment["PILOTO_PONTE"] ?? "").split(separator: "|").map(String.init); return ensaioMuse(p.first.flatMap(URL.init(string:)), memoria: p.count > 1 ? ["mac": p[1]] : [:])
+    }()
+    let janelaMuse = JanelaMuse(); var perguntouMuse: (id: String, em: Date)?
+    var registrosDeHoje: [Registro] { memoria.registros.filter { Calendar.current.isDateInToday($0.em) } }
+    func avisarMuse(_ t: String, _ fala: String, _ f: EstadoVisor.Fase) { visor.e.ouvi = fala; ultimaAcao = Date(); mostrar(t, dura: f == .erro ? 6 : 2.5, fase: f) }
+    /// A pergunta dele espera a vez: não corta o que estiver em andamento nem você no meio de uma frase.
+    func perguntarPeloMuse(_ p: PedidoMuse) {
+        Task { while tarefa != nil || resposta != nil || pendente != nil || Date().timeIntervalSince(ultimoSom) < 2.5 { try? await Task.sleep(for: .milliseconds(300)) }
+            guard let q = muse.abertos.first(where: { $0.id == p.id }), q.estado == .aguardando_dono, q.resposta == nil, let t = q.pergunta else { return }
+            let s = "\(muse.nome) perguntou: \(t)"; guardar(Registro(pedido: "(muse em segundo plano) \(q.titulo)", resultado: s, feito: true)); perguntouMuse = (q.id, Date()); ultimaAcao = Date(); visor.e.ouvi = q.titulo; mostrar(s, dura: max(20, Double(s.count) / 10), fase: .pergunta); dizer(s) }
+    }
     private func chegouDoFundo(_ i: Fundo.Item, _ t: String, _ bem: Bool) {
         guardar(Registro(pedido: "(\(i.tipo) em segundo plano) \(i.titulo)", resultado: t, feito: bem)); diario.notice("fundo \(i.tipo, privacy: .public) ok=\(bem, privacy: .public) segundos=\(Date().timeIntervalSince(i.inicio), privacy: .public)")
-        let t0 = i.chat.flatMap { c in projetos.tarefas.first { $0.id == c } }, ver = i.tipo == "projeto" && bem && !t.hasSuffix("?") && t0?.paraVer != nil
+        let t0 = i.chat.flatMap { c in projetos.tarefas.first { $0.id == c } }, ver = i.tipo == "projeto" && bem && !t.hasSuffix("?") && t0?.paraVer != nil || i.tipo == "muse" && linkMuse(i.id) != nil
+        if i.tipo == "projeto", bem { muse.evento("tarefa", "Ficou pronto: \(i.titulo)") }
         cartoes.terminou(i, t, bem, ver: ver)
         Task { // não atropela o que estiver em andamento, nem você no meio de uma frase
             while tarefa != nil || resposta != nil || pendente != nil || Date().timeIntervalSince(ultimoSom) < 2.5 { try? await Task.sleep(for: .milliseconds(300)) }
@@ -581,11 +604,11 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func interromper() { gatilhos.esvaziar(); mesa.esconder(); Camera.uma.desligar(); anel.apagar(); if voz.calar(), tarefa == nil { visor.recolher(ouvindo: ouvindo) }; guard tarefa != nil else { return }; tarefa?.cancel(); tarefa = nil; largar("Interrompido pelo dono antes de terminar"); responder(false); mostrar("Parei", fase: .pronto) }
     /// O que ficou pela metade também é contexto: "continua", "desfaz".
     private func largar(_ motivo: String) { guard let e = emCurso else { return }; emCurso = nil; guardar(Registro(pedido: e.fala, resultado: motivo, feito: false, app: appDaFrente, passos: e.passos, inicio: e.inicio)) }
-    private func guardar(_ r: Registro) { if !memoria.guardar(r) { diario.error("não gravei o histórico") }; diario_.mudou() }
+    private func guardar(_ r: Registro) { if !r.pedido.hasPrefix("("), !Reuniao.emCurso() { muse.evento("pedido", "Pediu: " + String(r.pedido.prefix(200)) + (r.feito ? "" : " (não deu certo)")) }; if !memoria.guardar(r) { diario.error("não gravei o histórico") }; diario_.mudou() }
     private var appDaFrente: String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "" }
     private func responder(_ v: Bool) { let r = resposta; resposta = nil; pergunta = nil; exigeFrase = false; r?.resume(returning: v) }
     @objc private func sair() {
-        encerrando = true; ouvindo = false; tarefa?.cancel(); fundo.parar(); sons?.parar(); agente.encerrar(); conectores.encerrar(); outros.parar()
+        encerrando = true; ouvindo = false; tarefa?.cancel(); fundo.parar(); muse.pausar(); sons?.parar(); agente.encerrar(); conectores.encerrar(); outros.parar()
         Task { try? await Task.sleep(for: .seconds(3)); NSApp.terminate(nil) } // nada pode segurar a saída
         Task { await ouvido.parar(); await cerebro.encerrar(); NSApp.terminate(nil) }
     }
@@ -765,7 +788,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if testeAte != nil { espera?.cancel(); mostrar("Ouvi: \(s)", dura: 20); return }
         if tarefa != nil, Politica.ordemDeParar(s) { espera?.cancel(); interromper(); return }
         if anel.fixo, ["limpa a tela", "limpa isso", "apaga as marcas", "tira as marcas", "pode tirar"].contains(normal(s)) { espera?.cancel(); anel.apagar(); return }
-        if tarefa == nil, !fundo.itens.isEmpty, normal(s) == "para tudo" { espera?.cancel(); fundo.parar(); mostrar("Parei o que estava em segundo plano", fase: .pronto); return }
+        if tarefa == nil, fundo.itens.contains(where: { $0.tipo != "muse" }), normal(s) == "para tudo" { espera?.cancel(); fundo.parar(); mostrar("Parei o que estava em segundo plano", fase: .pronto); return }
         if tarefa == nil, resposta == nil, gatilhos.temFrase(s), !Reuniao.emCurso() {
             espera?.cancel(); espera = Task { try? await Task.sleep(for: .milliseconds(t.final ? 250 : 700)); if !Task.isCancelled, g == geracao { porFrase(s) } }; return
         }
@@ -890,7 +913,8 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func decidir(_ fala: String, _ n: Int, talvez: Bool = false, chamado: Bool = false, dita: String, pronta: @escaping @MainActor (Decisao?) async -> Bool) async {
         if resposta == nil, tarefa == nil, let o = Efeito.ouvir(fala, sumida: bando.sumida, solta: chamado || !Reuniao.emCurso()) { if await pronta(nil) { diario_.julgou(dita, "Fiz na hora"); obedecer(o, fala) }; return }
         // Uma palavra só vale como resposta ao que ele perguntou ("Carla", "sim").
-        let respondendo = esperandoResposta && !Reuniao.emCurso()
+        if resposta == nil, tarefa == nil, chamado || !Reuniao.emCurso(), let m = conversaMuse(fala) { if await pronta(nil) { diario_.julgou(dita, "Fiz na hora"); m() }; return }
+        let respondendo = (esperandoResposta || perguntaMuse != nil) && !Reuniao.emCurso()
         if respondendo, Politica.recusa(fala) { duvida = nil; mostrar("Tudo bem", fase: .pronto); return }
         guard fala.split(separator: " ").count > 1 || respondendo || chamado || Politica.umaPalavra(fala, logoDepois: ultimaAcao.map { Date().timeIntervalSince($0) < 60 } ?? false) else { return }
         // A versão mais nova da mesma fala substitui a anterior.
@@ -902,7 +926,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         historico.append((fala, agora, n)); if historico.count > 10 { historico.removeFirst() }
         var c = Contexto(reuniao: reuniao, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "", historico: h.sorted { $0.ha_s > $1.ha_s }, fala: dita, desde_acao_s: ultimaAcao.map { Int(agora.timeIntervalSince($0)) }, ultimas_acoes: memoria.trocas(agora: agora), em_andamento: emCurso?.fala); if talvez { c.som_do_mac = true }; c.nome = Nome.atual; if chamado { c.chamado = true }; if !reuniao, Reuniao.ditando() { c.ditando = true }; if comConectores, !conectores.nomes.isEmpty { c.conectores = conectores.nomes }
         c.sei = fatos.combina(fala)
-        if comTV { c.tv = Televisao.uma.conexao == nil ? "não conectada" : "conectada" }
+        if comTV { c.tv = Televisao.uma.conexao == nil ? "não conectada" : "conectada" }; if muse.pronta { c.agente_pessoal = muse.nome }
         let depoisDaTV = Date().timeIntervalSince(ultimaTV) < 60 // "abre o Spotify" logo depois de mexer na TV pode ser nela: decide quem vê o contexto
         if !reuniao, c.ditando == nil || chamado, let d = Mao.ouvir(fala, recente: mesa.recente).map({ _ in Decisao(confianca: 100, acao: "dados") }) ?? (comTV ? Televisao.atalho(fala) : nil) ?? (depoisDaTV ? nil : Maos.atalho(fala)) { if await pronta(nil) { diario.notice("atalho local"); diario_.julgou(dita, "Fiz na hora"); comecar(d, fala, nil, n) }; return }
         // A foto fica no Mac; só vai ao Claude se o pedido for mesmo para o Piloto.
@@ -955,7 +979,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func comecar(_ d: Decisao, _ fala: String, _ foto: Task<Tela?, Never>?, _ numero: Int? = nil) {
         let n = numero ?? enunciado; chamadoAte = nil
         if roteiro != nil, ProcessInfo.processInfo.environment["PILOTO_SECO"] != nil { // só mostra o que faria
-            print(String(format: "   [faria %.2fs depois da voz] %@ | %@ %@ | difícil=%d | serviço=%@", Date().timeIntervalSince(vozAte), fala, d.acao, d.alvo, d.dificil == true ? 1 : 0, d.conector ?? "")); ultimaAcao = Date(); return }
+            print(String(format: "   [faria %.2fs depois da voz] %@ | %@ %@ | difícil=%d | serviço=%@%@", Date().timeIntervalSince(vozAte), fala, d.acao, d.alvo, d.dificil == true ? 1 : 0, d.conector ?? "", d.muse == true ? " | MUSE: \(d.texto)" : "")); ultimaAcao = Date(); return }
         // Assunto novo fecha a câmera do anterior; antes ela ficava aberta até o fim deste.
         if Camera.uma.ligada, !Politica.mostrando(fala), emCurso.map({ $0.n == n || normal(fala).contains(normal($0.fala)) }) != true { Camera.uma.desligar() }
         tarefa?.cancel(); largaFoto?.cancel(); convite = nil; responder(false); anel.apagar(); voz.calar(); tirarFoto(); album = []; visor.e.album = []; diario_.comigo(fala); agente.ajustar(promptAgente(), modeloAgente())
@@ -967,7 +991,8 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if esperandoResposta, Politica.completa(fala) { dito = "\(duvida!.dito). \(fala)" } else if let u = ultimoDito, Date().timeIntervalSince(u.em) < 45, Politica.corrige(fala) { dito = "\(u.dito). \(fala)" }
         ultimoDito = (dito, Date())
         let adiantou = adiantado.flatMap { Date().timeIntervalSince($0.em) < 20 ? $0 : nil }; adiantado = nil
-        duvida = nil; let contexto = memoria.contexto(dito) + fatos.resumo(dito) + arredores.resumo(dito) + gatilhos.resumo + projetos.resumo + projetos.resumoTarefas + fundo.resumo + (comTV && Televisao.uma.conexao != nil ? "\nA TV do dono está conectada (passo tv)." : "") + (comConectores && !conectores.nomes.isEmpty ? "\nServiços ligados (passo conector): " + conectores.nomes.joined(separator: ", ") : "") + (adiantou.map { "\n" + $0.nota } ?? "") + (jaFeito.isEmpty ? "" : "\nEle completou este mesmo pedido depois de uma pausa. Isto você já fez, não repita: " + jaFeito.suffix(12).joined(separator: "; ")); emCurso = (fala, jaFeito, Date(), n)
+        if let q = perguntaMuse, Politica.completa(fala) || Politica.confirma(fala) { responderMuse(q, fala); return }
+        duvida = nil; let contexto = memoria.contexto(dito) + fatos.resumo(dito) + arredores.resumo(dito) + gatilhos.resumo + projetos.resumo + projetos.resumoTarefas + fundo.resumo + muse.resumo + (comTV && Televisao.uma.conexao != nil ? "\nA TV do dono está conectada (passo tv)." : "") + (comConectores && !conectores.nomes.isEmpty ? "\nServiços ligados (passo conector): " + conectores.nomes.joined(separator: ", ") : "") + (adiantou.map { "\n" + $0.nota } ?? "") + (jaFeito.isEmpty ? "" : "\nEle completou este mesmo pedido depois de uma pausa. Isto você já fez, não repita: " + jaFeito.suffix(12).joined(separator: "; ")); emCurso = (fala, jaFeito, Date(), n)
         // Ele reclamou do resultado, ou o pedido é difícil: nem tenta com o modelo rápido.
         let dificil = d.dificil == true || Politica.reclamou(fala)
         // Abrir, fechar, voltar, rolar: ele faz e pronto. Só fala se demorar, der errado ou precisar perguntar.
@@ -978,6 +1003,8 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         // Vale também para um gatilho com esta frase. A fala inteira manda; se ela diz mais do que os dados, manda o que o Claude entendeu.
         let dados = Mao.ouvir(fala, recente: mesa.recente) ?? (d.acao == "dados" ? Mao.ler(d.alvo) ?? .recusa("Não entendi quais dados. Diga, por exemplo, “rola dois D6”") : nil)
         if dados == nil { mesa.esconder() }
+        // O dono citou o agente pessoal: vai direto, sem olhar a tela. Se ele espera uma resposta, quem decide é o agente daqui.
+        let citou = !naTV && dados == nil && (d.muse == true || AgentePessoal.citado(fala, muse.nome)), paraMuse = citou && (!muse.pronta || d.muse == true && !muse.abertos.contains { $0.estado == .aguardando_dono })
         let quieto = naTV || servico == nil && !dificil && !aceito && !Politica.mostrando(fala) && (Politica.rapida(d) && d.texto.isEmpty || Politica.navegacao(fala) || Politica.pedePrint(fala))
         tarefa = Task {
             let t0 = Date(); var fim = "", bem = true, falada = false, viu = false
@@ -989,6 +1016,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
                     ultimaTV = Date()
                     if Televisao.uma.conexao == nil { fim = await perguntar(Confirmacao(texto: "A TV ainda não está conectada. Conecto agora?", envio: false)) ? "Abri a tela para conectar a TV" : "Tudo bem"; if fim != "Tudo bem" { abrirTV() }; viu = true }
                     else { let r = try await Televisao.uma.fazer(Televisao.comTempo(d.alvo.isEmpty ? d.texto : d.alvo, fala), confirmar: perguntar); fim = r.texto; falada = r.resposta; viu = !r.resposta; marcar() }
+                } else if paraMuse { var p = PassoMuse(titulo: d.alvo, texto: d.texto); if d.muse != true { p = .init(titulo: "", texto: fala) }; fim = try mandarMuse(p.texto, p.titulo, "", dito)
                 } else if Politica.rapida(d) { fim = try await Maos.fazer(d); viu = true; marcar() } else {
                     guard !avisarFalta() else { tarefa = nil; emCurso = nil; return }
                     var contexto = contexto; if comTV, querSaber, let p = await Televisao.uma.passando(), !p.isEmpty { contexto += "\nNa TV agora: \(p)." }
@@ -1020,7 +1048,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             ultimaAcao = Date(); tarefa = nil; ouvido.virar(); if perguntou { perguntadoEm = Date() }; Camera.uma.desligar()
             // O que ele fez está na cara: nada de "Abri o Chrome". Se trocou por outra coisa ou não achou, conta.
             if quieto, viu, bem, !perguntou, !falada, album.isEmpty, !(" " + normal(fim) + " ").contains(" nao ") { sumir?.cancel(); visor.recolher(ouvindo: ouvindo); if roteiro != nil { print("   [fez calado] \(fim)") } }
-            else { visor.e.ouvi = fala; mostrar(fim, dura: max(perguntou ? 12 : !album.isEmpty ? (Politica.pedePrint(fala) ? 8 : 25) : 4, Double(fim.count) / (falada ? 11 : 13) + (falada ? 2 : 0)), fase: perguntou ? .pergunta : bem ? .pronto : .erro, acao: album.isEmpty ? nil : "Abrir") }; Task { await projetos.atualizar() }
+            else { visor.e.ouvi = fala; mostrar(fim, dura: max(perguntou ? 12 : !album.isEmpty ? (Politica.pedePrint(fala) ? 8 : 25) : 4, Double(fim.count) / (falada ? 11 : 13) + (falada ? 2 : 0)), fase: perguntou ? .pergunta : bem ? .pronto : .erro, acao: album.isEmpty ? nil : "Abrir"); if paraMuse, !muse.pronta { visor.mostrar(fim, fase: .erro, acao: "Configurar"); aoConfirmar = { [weak self] in self?.abrirMuse() } } }; Task { await projetos.atualizar() }
             if !album.isEmpty { let us = album; aoConfirmar = { if us[0].pathExtension == "mp4" { NSWorkspace.shared.open(us[0]); return }; NSWorkspace.shared.open(us, withApplicationAt: URL(fileURLWithPath: "/System/Applications/Preview.app"), configuration: NSWorkspace.OpenConfiguration()) } }
             if !bem || perguntou { gatilhos.esvaziar() } // deu errado: não repete o erro
             if let g = gatilhos.proximo() { iniciar(g) } else if falada { dizer(fim) }

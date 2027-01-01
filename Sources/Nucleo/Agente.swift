@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 
-public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]?, operacao: String?, titulo: String?, complexa: Bool?, evento: String?, valor: String?, tipo: String?, dia: String?, das: String?, ate: String?, itens: [Int]? }
+public struct Passo: Decodable, Sendable { public var acao: String, id: Int?, x: Double?, y: Double?, alvo: String?, texto: String?, tecla: String?, para_id: Int?, x2: Double?, y2: Double?, vezes: Int?, segundos: Double?, minutos: Double?, esperar: Bool?, marcas: [Marca]?, operacao: String?, titulo: String?, complexa: Bool?, evento: String?, valor: String?, tipo: String?, dia: String?, das: String?, ate: String?, itens: [Int]?, contexto: String? }
 public struct Marca: Decodable, Sendable { public var id: Int?, x: Double?, y: Double?, texto: String?, forma: String? }
 /// Onde desenhar na tela. Coordenadas com origem no alto.
 public struct Desenho: Sendable { public let quadro: CGRect, texto: String?, forma: String }
@@ -29,6 +29,8 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     public var aoMostrarChat: (Tarefa) -> Void = { _ in }
     /// Abre o que a tarefa deixou pronto.
     public var aoVer: (Tarefa) -> Void = { _ in }
+    /// Manda, responde ou cancela um pedido com o agente pessoal do dono.
+    public var aoMuse: ((Passo, _ dito: String) throws -> String)?
     /// Consulta um serviço ligado por MCP no meio de um pedido. Devolve nil se nenhum resolve.
     /// A televisão: uma ou mais ordens curtas separadas por ";".
     /// Rola os dados e devolve quanto deu.
@@ -132,6 +134,9 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                     // Sozinho, encerra e conta. Junto de outros passos, guarda e segue o pedido.
                     do { let t = try aoMemoria(p, dito ?? pedido); if plano.passos.count == 1 { return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) }; nota += " \(n + 1): feito." } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; if plano.passos.count == 1 { break } }
                     continue
+                }
+                if p.acao == "muse", let aoMuse {
+                    do { let t = try aoMuse(p, dito ?? pedido); return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) } catch let e as ErroMuse { return Resultado(feito: false, texto: e.t, turnos: turno, primeiraAcao: primeira, total: Date().timeIntervalSince(t0), fundo: fundo_) }
                 }
                 if p.acao == "gatilho", let gatilhos {
                     do { let t = try gatilhos.aplicar(p, dito: dito ?? pedido); return Resultado(feito: true, texto: t, turnos: turno, primeiraAcao: Date().timeIntervalSince(t0), total: Date().timeIntervalSince(t0), fundo: fundo_) } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }

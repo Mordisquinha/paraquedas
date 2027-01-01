@@ -27,6 +27,8 @@ import SwiftUI
     let b = Bando(); await prova("dos corvos", VistaCorvos(e: b, ligado: true), [0, 1, 2, 1, 2].map { x in { b.extensao = x == 2; b.instalando = x == 1; b.maos = x == 2 ? "Vejo uma mão" : "" } })
     let q = Preparo(Porteiro(ver: { _ in .falta }, pedir: { _ in })); for x in Permissao.allCases { q.estados[x] = .falta }; await prova("do setup", VistaPreparo(e: q), [{}, { q.instalando = true }, { q.instalando = false; q.extensao = true }, { q.estados[.claude] = .semCodigo; q.atual = .tela }, { for x in Permissao.allCases { q.estados[x] = .ok } }])
     let g = EstadoGuia(); await prova("do guia", VistaGuia(e: g), Medidor.Passo.allCases.map { p in { g.m = Medidor(foto: p) } })
+    let mu = telasMuse(), vm = EstadoMuse(nil); await prova("do agente pessoal", VistaMuse(e: vm), mu.map { x in { vm.pedido = x.1.pedido; vm.abrirSaber = x.1.abrirSaber; vm.config = x.1.config; vm.etapa = x.1.etapa } })
+    let no = EstadoNovidades(Novidade.todas); await prova("das novidades", VistaNovidades(e: no), [{ no.instalando = true }, { no.prontas = [.extensao] }, { no.instalando = false; no.prontas = [] }, { no.instalando = true }])
     let t = EstadoTV(Televisao(guardar: UserDefaults(suiteName: "ensaio-janelas") ?? .standard, pasta: FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-janelas")))
     await prova("da TV", VistaTV(e: t), [EstadoTV.Etapa.procurando, .depuracao, .aceite, .codigo, .liberar, .som, .procurando].map { x in { t.etapa = x } })
 }

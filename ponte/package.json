@@ -1,0 +1,14 @@
+{
+  "name": "paraquedas-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.0.0" },
+  "cloudflare": {
+    "bindings": {
+      "CHAVE_MAC": { "description": "No Paraquedas, clique em **Copiar chave do Mac** e cole aqui." },
+      "CHAVE_MUSE": { "description": "No Paraquedas, clique em **Copiar chave do Muse** e cole aqui. É diferente da outra." }
+    }
+  }
+}

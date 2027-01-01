@@ -17,6 +17,8 @@ public struct Contexto: Encodable, Sendable {
     public var conectores: [String]?
     /// "conectada" ou "não conectada": a televisão que ele controla pela rede.
     public var tv: String?
+    /// O agente pessoal do dono, fora deste Mac, se a ponte estiver ligada.
+    public var agente_pessoal: String?
     /// O que ele já sabe do dono e combina com esta fala.
     public var sei: [String]?
     public init(reuniao: Bool, app: String, historico: [Fala], fala: String, desde_acao_s: Int?, ultimas_acoes: [Troca]? = nil, em_andamento: String? = nil) {
@@ -32,6 +34,8 @@ public struct Decisao: Codable, Sendable, Equatable {
     public var completa: Bool?, dificil: Bool?
     /// O serviço que resolve o pedido sem a tela: "Asana".
     public var conector: String?
+    /// O pedido é para o agente pessoal; `texto` já vem inteiro, e a tela nem é lida.
+    public var muse: Bool?
     public init(confianca: Int, acao: String, alvo: String = "", texto: String = "", simples: Bool? = nil) {
         self.simples = simples; self.confianca = confianca; self.acao = acao; self.alvo = alvo; self.texto = texto
     }

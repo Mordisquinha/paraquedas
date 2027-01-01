@@ -5,7 +5,7 @@ import Nucleo
 
 /// Um cartão por trabalho, na lateral da tela. Some sozinho quando dá certo; fica quando falhou ou perguntou.
 struct Cartao: Identifiable { var item: Fundo.Item, fim: (texto: String, bem: Bool, em: Date)? = nil, ver = false, miudo = false; var id: UUID { item.id }
-    var pergunta: Bool { fim.map { $0.bem && $0.texto.hasSuffix("?") } ?? false } }
+    var pergunta: Bool { fim.map { $0.bem && $0.texto.hasSuffix("?") } ?? item.espera } }
 
 @MainActor final class EstadoCartoes: ObservableObject {
     @Published var v: [Cartao] = []
@@ -44,17 +44,17 @@ struct AnelDeProgresso: View {
     let fracao: Double?, dentro: String?, fim: Bool?, pergunta: Bool, lado: CGFloat
     @Environment(\.accessibilityReduceMotion) private var calmo
     @Environment(\.fotografando) private var parado
-    private var cor: Color { fim == nil ? Tinta.lilas : pergunta ? Tinta.orquidea : fim! ? Tinta.nevoa : Tinta.coral }
+    private var cor: Color { fim == nil && !pergunta ? Tinta.lilas : pergunta ? Tinta.orquidea : fim == true ? Tinta.nevoa : Tinta.coral }
     var body: some View {
         let traco = lado / 11
         ZStack {
             Circle().stroke(.white.opacity(0.13), lineWidth: traco)
-            if fim != nil { Circle().stroke(cor, lineWidth: traco) }
+            if fim != nil || pergunta { Circle().stroke(cor, lineWidth: traco) }
             else {
                 if let f = fracao, f > 0 { Circle().trim(from: 0, to: f).stroke(Tinta.lilas, style: .init(lineWidth: traco, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.easeOut(duration: 0.5), value: f) }
                 if parado || calmo { Circle().trim(from: 0, to: 0.2).stroke(Tinta.orquidea, style: .init(lineWidth: traco, lineCap: .round)) } else { Giro(traco: traco) }
             }
-            if let fim { Image(systemName: pergunta ? "questionmark" : fim ? "checkmark" : "exclamationmark").font(.system(size: lado * 0.36, weight: .bold)).foregroundStyle(cor) }
+            if let fim = fim ?? (pergunta ? true : nil) { Image(systemName: pergunta ? "questionmark" : fim ? "checkmark" : "exclamationmark").font(.system(size: lado * 0.36, weight: .bold)).foregroundStyle(cor) }
             else if let dentro { Text(dentro).font(.system(size: lado * 0.29, weight: .semibold)).monospacedDigit().foregroundStyle(.white) }
         }.frame(width: lado, height: lado).padding(traco / 2).accessibilityHidden(true)
     }
@@ -96,7 +96,7 @@ struct VistaCartoes: View {
     }
     private func crescer(_ id: UUID) { if let k = e.v.firstIndex(where: { $0.id == id }) { e.v[k].miudo = false } }
     private func cartao(_ c: Cartao) -> some View {
-        let i = c.item, aberto = e.aberto == c.id, cor = c.fim == nil ? Tinta.lilas : c.pergunta ? Tinta.orquidea : c.fim!.bem ? Tinta.nevoa : Tinta.coral
+        let i = c.item, aberto = e.aberto == c.id, cor = c.fim == nil && !c.pergunta ? Tinta.lilas : c.pergunta ? Tinta.orquidea : c.fim!.bem ? Tinta.nevoa : Tinta.coral
         return placa(VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 Button { e.aberto = aberto ? nil : c.id } label: {
@@ -104,7 +104,7 @@ struct VistaCartoes: View {
                         AnelDeProgresso(fracao: i.fracao, dentro: i.plano.isEmpty ? nil : "\(i.passo)/\(i.plano.count)", fim: c.fim?.bem, pergunta: c.pergunta, lado: 36)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(i.titulo).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                            Text(Self.linha(c)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.72)).lineLimit(c.pergunta || c.fim?.bem == false ? 3 : 1).fixedSize(horizontal: false, vertical: true)
+                            Text(Self.linha(c)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.72)).lineLimit(c.pergunta || c.fim?.bem == false || c.fim != nil && i.tipo == "muse" ? 3 : 1).fixedSize(horizontal: false, vertical: true)
                             if c.fim == nil, !i.plano.isEmpty, !i.etapa.isEmpty { Text(i.etapa).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(1) }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }.contentShape(Rectangle())
@@ -120,7 +120,7 @@ struct VistaCartoes: View {
         }.padding(12).frame(width: 316), raio: 18, cor)
     }
     private static func linha(_ c: Cartao) -> String {
-        if let f = c.fim { let s = Int(f.em.timeIntervalSince(c.item.inicio)), t = s < 60 ? "\(s) s" : "\(s / 60) min"; return c.pergunta || !f.bem ? f.texto : c.ver ? "Pronto. Quer ver?" : "Pronto em \(t)" }
+        if let f = c.fim { let s = Int(f.em.timeIntervalSince(c.item.inicio)), t = s < 60 ? "\(s) s" : "\(s / 60) min"; return c.pergunta || !f.bem || c.item.tipo == "muse" ? f.texto : c.ver ? "Pronto. Quer ver?" : "Pronto em \(t)" }
         if !c.item.plano.isEmpty { return c.item.plano[c.item.passo - 1] }
         return c.item.etapa.isEmpty ? ["pesquisa": "Pesquisando na web", "vigia": "De olho na janela"][c.item.tipo] ?? "Começando" : c.item.etapa
     }
@@ -136,13 +136,13 @@ struct VistaCartoes: View {
                         .accessibilityElement(children: .ignore).accessibilityLabel("\(t), \(feito ? "feita" : agora ? "em andamento" : "falta")")
                 }
             }
-            if c.fim == nil, !i.ultimos.isEmpty {
+            if c.fim == nil, !i.ultimos.isEmpty, i.tipo != "muse" {
                 VStack(alignment: .leading, spacing: 3) { ForEach(Array(i.ultimos.enumerated()), id: \.offset) { n, t in Text(t).font(.system(size: 11)).foregroundStyle(.white.opacity(n == i.ultimos.count - 1 ? 0.85 : 0.5)).lineLimit(1) } }
                     .padding(.top, i.plano.isEmpty ? 0 : 4)
             }
             HStack(spacing: 8) {
                 if let id = i.chat, c.fim != nil || e.vivos.contains(id) { botao("Ver chat") { chat(id) } }
-                if c.fim == nil { botao("Parar") { parar(c.id) } }
+                if c.fim == nil { botao(i.tipo == "muse" ? "Cancelar pedido" : "Parar") { parar(c.id) } }
             }.padding(.top, 4)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -219,6 +219,10 @@ struct VistaCartoes: View {
         }
     }
     /// Três trabalhos de mentira em estados diferentes, para conferir o desenho.
+    static func exemplosMuse() -> [Cartao] {
+        func f(_ t: String, _ l: String, _ min: Double, espera: Bool = false) -> Fundo.Item { let x = Fundo(prompt: { "" }, modelo: { .rapido }); x.muse(UUID(), t, desde: Date().addingTimeInterval(-min * 60), l, espera: espera); return x.itens[0] }
+        return [Cartao(item: f("Ingressos de sábado", "Pista ou arquibancada?", 2, espera: true)), Cartao(item: f("Avisar a Bia", "Aurora está cuidando", 0.4)), Cartao(item: f("Conta de luz", "", 3), fim: ("Venceu ontem. Deixei o pagamento para você aprovar no Muse.", true, Date()))]
+    }
     static func exemplos() -> [Cartao] {
         func f(_ t: String, _ tipo: String, _ min: Double, _ a: [Andamento]) -> Fundo.Item { var i = Fundo.Item(titulo: t, tipo: tipo, inicio: Date().addingTimeInterval(-min * 60)); a.forEach { i.andar($0) }; return i }
         let a = f("Página do biscoito", "projeto", 3.2, [.plano(["Entender o pedido", "Montar a página", "Testar no navegador", "Abrir para você ver"]), .etapa("Lendo index.html"), .passo(2), .etapa("Mudando index.html"), .passo(3), .etapa("Comando: Abrir a página em seis telas"),

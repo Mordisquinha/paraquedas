@@ -5,3 +5,4 @@ avaliacao/resultados/
 Modelos/
 windows/**/bin/
 windows/**/obj/
+__pycache__/

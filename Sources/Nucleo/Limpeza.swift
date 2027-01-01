@@ -29,7 +29,8 @@ public final class SomDoMac: @unchecked Sendable {
             guard let de, let conv, let b = AVAudioPCMBuffer(pcmFormat: de, frameCapacity: AVAudioFrameCount(v.count)), let o = AVAudioPCMBuffer(pcmFormat: Self.alvo, frameCapacity: AVAudioFrameCount(Double(v.count) * Eco.taxa / taxa) + 32) else { return }
             b.frameLength = AVAudioFrameCount(v.count); v.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress!, count: v.count) }
             var dado = false; conv.convert(to: o, error: nil) { _, s in if dado { s.pointee = .noDataNow; return nil }; dado = true; s.pointee = .haveData; return b }
-            if o.frameLength > 0 { ouvinte?(o); fita.gravar(Array(UnsafeBufferPointer(start: o.floatChannelData![0], count: Int(o.frameLength))), em: Fita.posicao(hora)) }
+            // Lê antes de entregar: o endereço do som só é preenchido no primeiro uso, e duas filas pedindo juntas podiam achar vazio e derrubar o app.
+            if o.frameLength > 0 { let v = Array(UnsafeBufferPointer(start: o.floatChannelData![0], count: Int(o.frameLength))); ouvinte?(o); fita.gravar(v, em: Fita.posicao(hora)) }
         }
     }
 }

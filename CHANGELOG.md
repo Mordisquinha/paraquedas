@@ -4,6 +4,12 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.44
+- **Peça ao seu Muse por voz.** "Pede pra Aurora avisar a Bia que eu atraso": o pedido segue para o Muse, um cartão mostra o andamento e a resposta volta ao Mac. Se ele perguntar algo, responda falando. Vem desligado; ligue em **Ajustes › Agente pessoal**. **Testado com um Muse simulado, ainda não com o de verdade.**
+- **O canal é seu.** Os recados passam por um relay na sua conta da Cloudflare, e o e-mail que acorda o Muse leva só o número do pedido.
+- **Atualizou, já configura.** Ao abrir a versão nova, uma tela mostra os recursos que entraram desde a sua e precisam de configuração: TV, gestos, extensão do Chrome e Muse. O que você já configurou não aparece.
+- **Não fecha mais sozinho com som tocando.** Uma corrida rara na leitura do som do Mac derrubava o app, às vezes depois de horas.
+
 ## 0.43
 - **A extensão do Chrome agora é do Paraquedas inteiro.** Os corvos são o primeiro recurso dela. A câmera passou a se chamar só Paraquedas, e o cadastro também fica em Ajustes.
 - **Recurso novo chega sem cadastrar de novo.** A extensão se atualiza junto com o app, e espera a ligação acabar para não cortar a sua imagem.
