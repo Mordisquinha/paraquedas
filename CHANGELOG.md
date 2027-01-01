@@ -4,6 +4,12 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.49
+- **Lupa com as mãos nas ligações.** Encoste as pontas dos dedos das duas mãos, como uma moldura, e segure: nasce uma lupa que amplia a imagem duas vezes. Afaste ou junte as mãos para mudar o tamanho. Feche uma mão em cima dela para arrastar e abra para soltar. Na borda da imagem, ela sai.
+- Também por voz ("cria uma lupa", "tira a lupa") e no menu, em **Efeitos visuais**. Ela acompanha a chave dos corvos até você escolher, e funciona sem eles.
+- **Experimentar na câmera…** reúne os dois efeitos numa janela só, cada um com a sua chave.
+- Com você fora da imagem, a lupa sai junto.
+
 ## 0.48.4
 - **O jutsu também vale perto da câmera.** Com o rosto grande na imagem, as mãos ficam na altura do queixo, e o app recusava o gesto ali. Agora aceita, desde que os indicadores estejam em pé. Em cenas montadas de perto, acertou 24 de 30, contra 6 antes; de longe, ficou igual.
 

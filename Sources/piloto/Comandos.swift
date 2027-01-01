@@ -177,8 +177,8 @@ import Nucleo
         case "gestosprova": try await provarGestos(nil)
         case "atalhosprova": try await provarAtalhos()
         case "corvostela": // <foto.png> <falta|instalando|pronta> [imagem]: a janela dos corvos, sem abrir a câmera
-            let b = Bando(); b.extensao = a[2] == "pronta"; b.instalando = a[2] == "instalando"; if a.count > 3 { b.imagem = NSImage(contentsOfFile: a[3])?.cgImage(forProposedRect: nil, context: nil, hints: nil); b.maos = "Jutsu! Segure"; if a.count > 4 { b.aula = a[4] == "conta" ? .conta(2) : a[4] == "olha" ? .olhando(0.6) : a[4] == "aprendi" ? .aprendi : .falhou("Assim parece uma mão comum. Trance os dedos e levante só os dois indicadores."); b.ensinado = a[4] == "aprendi" } }
-            let v = NSHostingView(rootView: VistaCorvos(e: b, ligado: true)); v.appearance = NSAppearance(named: .darkAqua)
+            let b = Bando(); b.extensao = a[2] == "pronta"; b.instalando = a[2] == "instalando"; if a.count > 3 { b.imagem = NSImage(contentsOfFile: a[3])?.cgImage(forProposedRect: nil, context: nil, hints: nil); b.maos = "Jutsu! Segure"; if a.count > 4, a[4] == "lupa" { b.lupa = true; b.dica = "Afaste ou junte as mãos" } else if a.count > 4 { b.aula = a[4] == "conta" ? .conta(2) : a[4] == "olha" ? .olhando(0.6) : a[4] == "aprendi" ? .aprendi : .falhou("Assim parece uma mão comum. Trance os dedos e levante só os dois indicadores."); b.ensinado = a[4] == "aprendi" } }
+            let v = NSHostingView(rootView: VistaCorvos(e: b, ligados: [.corvos, .lupa])); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); print("altura", v.bounds.height)
         case "exportar": let m = Memoria(arquivoHistorico), d = Diario(pastaDiario); try Exportar.zip(JanelaHistorico.pacote(JanelaHistorico.dias(m, d), m, d), pasta: d.pasta, para: URL(fileURLWithPath: a[1]))
@@ -295,6 +295,27 @@ import Nucleo
         default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
         }
     }
+    /// A lupa: mãos de mentira, com as medidas do gesto de verdade, e o vidro desenhado.
+    private static func lupa(_ ver: (Bool, String) -> Void) {
+        typealias M = Lupa.Mao; func p(_ x: Double, _ y: Double) -> CGPoint { .init(x: x, y: y) }; let P = 0.3
+        /// Duas mãos em "C". `vao`: distância entre as pontas; `sobe`: quanto as pontas ficam acima do pulso.
+        func par(_ x: Double = 0.89, _ y: Double = 0.5, vao: Double = 0, abre: Double = 1.9, pira: Bool = false) -> [M] { [-1.0, 1].map { l in let b = x + l * vao / 2
+            return M(pulso: pira ? p(b + l * 0.1, y - 0.45) : p(b + l * 1.5 * P, y - 0.12), polegar: p(b, y - 0.2), indicador: p(b, y + 0.2), meioIndicador: p(b + l * 0.4 * P, y + 0.14), no: p(b + l * 0.8 * P, y + 0.03), centro: p(b + l * P, y), palma: P, abre: abre) } }
+        func mao(_ x: Double, _ y: Double, _ abre: Double) -> M { M(pulso: p(x, y - 0.2), polegar: p(x - 0.1, y), indicador: p(x, y + 0.2), meioIndicador: p(x, y + 0.1), no: p(x, y), centro: p(x, y), palma: 0.2, abre: abre) }
+        var l = Lupa(), t = 0.0; func passa(_ m: [M], _ s: Double) { for _ in 0..<Int(s / 0.05) { t += 0.05; l.entrar(m, t) } }
+        func nova() { l = Lupa(); t += 5; passa(par(), 0.5) }
+        passa(par(), 0.25); ver(l.modo == .fora, "lupa: passar pela moldura não cria"); passa(par(), 0.3); ver(l.modo == .medindo && abs(l.centro.x - 0.89) < 0.01 && l.raio > 0.15, "lupa: a moldura segurada cria a lupa entre as mãos")
+        let r0 = l.raio; for k in 1...10 { passa(par(vao: 0.04 * Double(k)), 0.05) }; let r1 = l.raio; ver(r1 > r0 + 0.12, "lupa: afastar as mãos aumenta"); for k in (2...10).reversed() { passa(par(vao: 0.04 * Double(k)), 0.05) }; ver(l.raio < r1 - 0.1, "lupa: juntar as mãos diminui")
+        passa(par(vao: 0.2), 0.4); let r2 = l.raio, c2 = l.centro; passa([], 0.5); ver(l.modo == .solta && abs(l.raio - r2) < 0.01 && l.centro == c2, "lupa: tirar as mãos deixa a lupa onde e como estava")
+        passa([mao(0.9, 0.5, 1.9)], 0.3); ver(l.modo == .solta && l.centro == c2, "lupa: mão aberta passando não pega"); passa([mao(0.9, 0.5, 1.05)], 0.3); ver(l.modo == .pega, "lupa: fechar a mão em cima pega")
+        for k in 0...8 { passa([mao(0.9 + 0.05 * Double(k), 0.5 + 0.02 * Double(k), 1.05)], 0.05) }; ver(abs(l.centro.x - c2.x - 0.4) < 0.02 && abs(l.centro.y - c2.y - 0.16) < 0.02 && abs(l.raio - r2) < 0.01, "lupa: arrastar leva a lupa, sem mudar o tamanho")
+        passa([mao(1.3, 0.66, 1.9)], 0.2); let c3 = l.centro; passa([mao(0.6, 0.4, 1.9)], 0.3); ver(l.modo == .solta && l.centro == c3, "lupa: abrir a mão solta no lugar")
+        passa([], 2); passa([mao(1.3, 0.66, 1.05)], 1); ver(l.modo == .solta, "lupa: punho que já chega fechado não pega")
+        passa([mao(1.3, 0.66, 1.9)], 0.2); passa([mao(1.3, 0.66, 1.05)], 0.3); for k in 1...10 { passa([mao(1.3 + 0.05 * Double(k), 0.66, 1.05)], 0.05) }; passa([mao(1.8, 0.66, 1.9)], 0.3); ver(l.modo == .fora, "lupa: solta na borda, sai")
+        l = Lupa(); t += 5; passa(par(pira: true), 1); passa(par(abre: 1.1), 1); passa(par(vao: 0.5), 1); passa([par()[0]], 1); ver(l.modo == .fora, "lupa: dedos em pirâmide, punhos, mãos afastadas e mão sozinha não criam")
+        nova(); passa([], 0.5); l.fechar(); ver(l.modo == .fora, "lupa: tirar por pedido")
+        do { var v = Lupa(); v.criar(); var x = v.andar(1); for k in 1...40 { x = v.andar(1 + Double(k) / 30) }; let cheia = x?.forca ?? 0; v.fechar(); for k in 41...80 { x = v.andar(1 + Double(k) / 30) }; ver(cheia > 0.98 && x == nil, "lupa: aparece e some suave") }
+    }
     /// Sumir em corvos: o gesto e a garantia de que nada da câmera passa com a pessoa sumida.
     private static func corvos(_ ver: (Bool, String) -> Void) {
         typealias V = MaosJuntas.Vista
@@ -331,6 +352,10 @@ import Nucleo
             ver(["me traz de volta", "me faz aparecer", "volta pra câmera"].allSatisfy { Efeito.ouvir($0) == .voltar } && Efeito.ouvir("volta", sumida: true, solta: true) == .voltar, "efeitos: pedir para voltar")
             ver(["volta", "volta a página", "some essa janela", "liga a TV", "desliga a música", "ele sumiu da câmera ontem", "faz sumir essa aba", "liga a onda de calor"].allSatisfy { Efeito.ouvir($0) == nil } && Efeito.ouvir("volta", sumida: true) == nil, "efeitos: conversa e outros pedidos não disparam")
             ver(Efeito.ouvir("desliga os dados 3D") == .ligar(.dados, false) && Efeito.ouvir("liga o efeito dos corvos") == .ligar(.corvos, true) && Efeito.ouvir("desativa a onda do estalo") == .ligar(.onda, false), "efeitos: ligar e desligar por voz")
+            d.removePersistentDomain(forName: "paraquedas.autoteste.efeitos"); let a0 = Efeito.lupa.ligado(d) || Efeito.naCamera(d); Efeito.corvos.ligar(true, d); let a1 = Efeito.lupa.ligado(d); Efeito.corvos.ligar(false, d); Efeito.lupa.ligar(true, d)
+            ver(!a0 && a1 && !Efeito.corvos.ligado(d) && Efeito.lupa.ligado(d) && Efeito.naCamera(d), "lupa: acompanha os corvos até a pessoa escolher, e funciona sem eles"); d.removePersistentDomain(forName: "paraquedas.autoteste.efeitos")
+            ver(["cria uma lupa", "Paraquedas, abre a lupa", "liga a lupa", "põe a lupa na câmera"].allSatisfy { Efeito.ouvir($0, noAr: true) == .lupa(true) } && ["tira a lupa", "fecha a lupa", "desliga a lupa"].allSatisfy { Efeito.ouvir($0, noAr: true) == .lupa(false) } && Efeito.ouvir("desliga o efeito da lupa", noAr: true) == .ligar(.lupa, false), "lupa: pôr, tirar e desligar por voz")
+            ver(["abre a lupa", "compra uma lupa", "a lupa da câmera ficou boa", "liga a lupa"].allSatisfy { Efeito.ouvir($0) == nil } && Efeito.ouvir("cria uma lupa na câmera") == .lupa(true), "lupa: fora da ligação, o app Lupa continua valendo")
             ver(["liga o controle por gestos", "Paraquedas, ativa o controle por gestos", "habilita o controle por gestos, por favor", "quero controlar o mac com a mão", "liga os gestos", "ativar modo gestos", "quero usar o computador com gestos", "liga o controle com a mão"].allSatisfy { Efeito.ouvir($0) == .gestos(true) }, "gestos: ligar por voz")
             ver(["desliga o controle por gestos", "desativa os gestos", "desabilita o controle por gestos", "para de usar gestos", "pausa os gestos", "para de controlar com a mão"].allSatisfy { Efeito.ouvir($0) == .gestos(false) }, "gestos: desligar por voz")
             ver(["para", "liga a TV", "que gesto bonito", "para com isso", "ele ligou os gestos ontem", "usa a mão para pintar", "desliga o controle", "calibra a TV", "abre o guia", "liga os gestos?", "me dá uma mão", "liga para o João"].allSatisfy { Efeito.ouvir($0) == nil }, "gestos: conversa comum não liga nem desliga")
@@ -349,7 +374,7 @@ import Nucleo
         var falhas = 0
         func ver(_ ok: Bool, _ n: String) { if !ok { falhas += 1 }; print(ok ? "ok  " : "FALHA", n) }
         ver(Decisao.ler("lixo") == nil, "resposta sem JSON não vira ação")
-        corvos(ver)
+        corvos(ver); lupa(ver)
         for (f, n) in [("rola dois D6", "2D6"), ("Rola um D20.", "D20"), ("joga um D 20 pra mim", "D20"), ("Rolar um dê 20", "D20"), ("role um d-20", "D20"), ("lança um D20, três D6 e um D4", "D4 + 3D6 + D20"), ("rola 2d6+3", "2D6 + 3"), ("rola um D20 mais cinco", "D20 + 5"), ("rola um D20 menos 2", "D20 - 2"),
                        ("joga um dado", "D6"), ("joga dois dados de seis", "2D6"), ("rola um dado de vinte lados", "D20"), ("Paraquedas, rola um D12", "D12"), ("rola um D20 com vantagem", "D20 com vantagem"), ("rola um D20 com desvantagem mais 3", "D20 + 3 com desvantagem"), ("por favor rola dez D10", "10D10"), ("sorteia um D8 agora", "D8")] {
             let p = Mao.ouvir(f); if case .rolar(let m)? = p { ver(m.nome == n, "dados: \(f) = \(m.nome)"); ver(Mao.ler(m.nome) == p, "dados: relê \(m.nome)") } else { ver(false, "dados: \(f)") } }

@@ -24,7 +24,7 @@ import SwiftUI
         for e in etapas { e(); try? await Task.sleep(for: .milliseconds(250)); alturas.append(Int(w.frame.height)); let m = NSHostingView(rootView: v.fixedSize()); m.appearance = w.appearance; m.safeAreaRegions = []; certa = certa && abs(m.fittingSize.height - w.frame.height) <= 1.5 && abs(w.frame.maxY - topo) <= 1 }
         NotificationCenter.default.removeObserver(o); w.contentView = nil; w.close(); ver(certa && mudou <= etapas.count * 2, "janela \(nome): acompanha a altura sem entrar em laço (\(alturas), \(mudou) mudanças)")
     }
-    let b = Bando(); await prova("dos corvos", VistaCorvos(e: b, ligado: true), [0, 1, 2, 1, 2].map { x in { b.extensao = x == 2; b.instalando = x == 1; b.maos = x == 2 ? "Vejo uma mão" : "" } })
+    let b = Bando(); await prova("dos corvos", VistaCorvos(e: b, ligados: [.corvos, .lupa]), [0, 1, 2, 1, 2].map { x in { b.extensao = x == 2; b.instalando = x == 1; b.maos = x == 2 ? "Vejo uma mão" : "" } })
     let q = Preparo(Porteiro(ver: { _ in .falta }, pedir: { _ in })); for x in Permissao.allCases { q.estados[x] = .falta }; await prova("do setup", VistaPreparo(e: q), [{}, { q.instalando = true }, { q.instalando = false; q.extensao = true }, { q.estados[.claude] = .semCodigo; q.atual = .tela }, { for x in Permissao.allCases { q.estados[x] = .ok } }])
     let g = EstadoGuia(); await prova("do guia", VistaGuia(e: g), Medidor.Passo.allCases.map { p in { g.m = Medidor(foto: p) } })
     let no = EstadoNovidades(Novidade.todas); await prova("das novidades", VistaNovidades(e: no), [{ no.instalando = true }, { no.prontas = [.extensao] }, { no.instalando = false; no.prontas = [] }, { no.instalando = true }])

@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.48.4 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.49 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -34,6 +34,7 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | "Liga o controle por gestos" | A sua mão vira o mouse, pela câmera: move, clica, arrasta, rola e abre uma roda de atalhos. Também no menu. Os gestos estão [logo abaixo](#controle-por-gestos) |
 | "Mostra um print do que está na TV", "que filme é esse na TV?" | Vê a tela da sua Fire TV naquele instante: mostra a imagem aqui, salva e copia, ou responde olhando para ela |
 | Fazer o jutsu numa ligação | Trance os dedos, levante só os dois indicadores e segure: você some em corvos e volta com o mesmo gesto. Vale no Chrome: Meet, Zoom, Teams, Discord, WhatsApp e Slack. Precisa da [extensão do Paraquedas](#extensão-do-chrome). O microfone continua ligado |
+| Fazer uma moldura com as duas mãos numa ligação | Nasce uma lupa na sua câmera. Afaste ou junte as mãos para mudar o tamanho; feche uma mão em cima dela para arrastar. Também por voz: "cria uma lupa", "tira a lupa". Usa a mesma [extensão](#extensão-do-chrome) |
 | "Para", no meio de uma resposta | Cala a voz e deixa o texto; "fecha o pop-up" ou outro "para" fecha |
 | "Lembra que a Bia é minha irmã" | Guarda para sempre e usa nos próximos pedidos. "Esquece isso" apaga |
 | "Que filme eu tô assistindo?" | Deduz pelas falas que ouviu por perto e pelo que você pediu antes, e diz qual foi a pista |
@@ -65,7 +66,17 @@ A extensão leva os recursos do Paraquedas ao navegador. O primeiro é a câmera
 2. Ligue **Modo do desenvolvedor** e arraste a pasta **Extensão do Chrome** para a página. Deixe o modo ligado: sem ele, o Chrome desativa a extensão.
 3. Na ligação, escolha a câmera **Paraquedas**.
 
-**Corvos:** fique uns segundos à vista, trance os dedos, levante só os dois indicadores e segure meio segundo. Mão aberta, palmas juntas, tchau e mão no rosto não disparam. Se ele não reconhecer a sua mão, ensine em **Experimentar os corvos… › O seu gesto**: leva 6 segundos. Se o app fechar com você fora da imagem, a cena vazia continua até você decidir voltar.
+**Corvos:** fique uns segundos à vista, trance os dedos, levante só os dois indicadores e segure meio segundo. Mão aberta, palmas juntas, tchau e mão no rosto não disparam. Se ele não reconhecer a sua mão, ensine em **Experimentar na câmera… › O seu jutsu**: leva 6 segundos. Se o app fechar com você fora da imagem, a cena vazia continua até você decidir voltar.
+
+**Lupa:** faça um círculo com as duas mãos, polegares embaixo e dedos em cima, com as pontas encostadas, e segure um instante.
+
+| Para | Faça |
+|---|---|
+| Mudar o tamanho | Afaste ou junte as mãos. Baixe as duas para deixar como está. Para mexer de novo, ponha as mãos em volta da borda |
+| Mudar de lugar | Mostre a mão aberta em cima da lupa, feche e arraste. Abra para soltar |
+| Tirar | Arraste até a borda da imagem, ou diga "tira a lupa" |
+
+Mostre a palma ou o lado do punho: um soco apontado para a câmera não é reconhecido como mão fechada.
 
 Hoje ela age só no Meet, Zoom, Teams, Discord, WhatsApp e Slack abertos no navegador. Os apps de mesa, como o do Zoom, não usam extensões e ficam de fora.
 

@@ -34,6 +34,10 @@ enum Extensao {
     /// A pasta e o Chrome já foram abertos: mostra o que fazer lá.
     @Published var instalando = false
     @Published var sumida = false
+    /// A lupa está na imagem.
+    @Published var lupa = false
+    /// O que dá para fazer com a lupa agora, para a janela de experimentar.
+    @Published var dica = ""
     @Published var imagem: CGImage?
     @Published var maos = ""
     @Published var erro: String?
@@ -67,13 +71,14 @@ enum Extensao {
     func vigiar() {
         guard ronda == nil else { return }
         if UserDefaults.standard.string(forKey: "extensaoVista") != nil { Extensao.por() }
-        ponte.versao = Extensao.versao(Extensao.origem) ?? ""; ponte.ligado = { Efeito.corvos.ligado() }
+        ponte.versao = Extensao.versao(Extensao.origem) ?? ""; ponte.ligado = { Efeito.naCamera() }
         ponte.aoVer = { [weak self] v in Task { @MainActor in self?.vista(v) } }
         ponte.aoPedir = { [weak self] p in Task { @MainActor in guard let self else { return }; if !p { self.ultimoPedido = Date() }; self.pedida = p; diario.notice("corvos: ligação pedindo=\(p, privacy: .public)"); await self.olhar() } }
         ponte.abrir(); ronda = Task { while !Task.isCancelled { await olhar(); try? await Task.sleep(for: .seconds(ativo ? 1.5 : 5)) } }
     }
     func encerrar() { ronda?.cancel(); ronda = nil; ponte.fechar(); palco?.desligar(); palco = nil }
     func pedir(sumir: Bool) { palco?.pedir(sumir: sumir) }
+    func pedir(lupa v: Bool) { palco?.porLupa(v) }
     /// Na primeira vez, liga os corvos: sem um efeito ligado, a câmera Paraquedas não teria o que mostrar.
     private func vista(_ v: String) {
         let d = UserDefaults.standard, nova = d.string(forKey: "extensaoVista") == nil; d.set(v, forKey: "extensaoVista"); extensao = true; instalando = false
@@ -85,19 +90,24 @@ enum Extensao {
         guard !olhando else { deNovo = true; return }; olhando = true; defer { olhando = false }
         repeat { deNovo = false
             // Trocar de sala faz a página soltar e pegar a câmera: por uns segundos, quem sumiu continua sumido.
-            let usada = Efeito.corvos.ligado() && (pedida || ativo && Date().timeIntervalSince(ultimoPedido) < 6)
+            let usada = Efeito.naCamera() && (pedida || ativo && Date().timeIntervalSince(ultimoPedido) < 6)
             guard usada || experimentando else { if ativo { fechar() }; continue }
             if palco == nil { guard Date().timeIntervalSince(falhou) > 20 else { ponte.falhou(); continue }; await abrir() }
+            // Na janela de experimentar os dois funcionam; na ligação, só o que está ligado.
+            let teste = experimentando && !usada; palco?.usar(corvos: teste || Efeito.corvos.ligado(), lupa: teste || Efeito.lupa.ligado())
             let n = pedida && usada && palco != nil; if n != noAr { noAr = n; diario.notice("corvos no ar=\(n, privacy: .public)") }
         } while deNovo
     }
     private func abrir() async {
         abrindo = true; defer { abrindo = false }
-        guard let p = await Task.detached(priority: .userInitiated, operation: { Palco.novo() }).value else { falha("Este Mac não desenha os corvos"); return }
+        guard let p = await Task.detached(priority: .userInitiated, operation: { Palco.novo() }).value else { falha("Este Mac não desenha os efeitos da câmera"); return }
         let ci = CIContext()
         let fora = OSAllocatedUnfairLock(initialState: false), ponte = ponte
         p.aoMudar = { [weak self] v in fora.withLock { $0 = v }; Task { @MainActor in guard let self, self.palco != nil else { return }; self.sumida = v; diario.notice("corvos sumida=\(v, privacy: .public)"); self.aoMudar(v) } }
-        p.aoContar = { [weak self] s in guard s.hasPrefix("mãos") else { if !s.contains("quadros, mediana") { diario.notice("corvos: \(s, privacy: .public)") }; return }; Task { @MainActor in self?.maos = s == "mãos: jutsu" ? "Jutsu! Segure" : s == "mãos: mao" ? "Vejo a mão, mas não é o jutsu" : "" } }
+        p.aoLupa = { [weak self] v in Task { @MainActor in self?.lupa = v } }
+        p.aoContar = { [weak self] s in
+            if s.hasPrefix("lupa: ") { let o = s.dropFirst(6), d = ["criada", "trazida", "segurada"].contains(o) ? "Afaste ou junte as mãos" : o == "pega" ? "Arraste. Abra a mão para soltar" : ""; Task { @MainActor in self?.dica = d } }
+            guard s.hasPrefix("mãos") else { if !s.contains("quadros, mediana") { diario.notice("corvos: \(s, privacy: .public)") }; return }; Task { @MainActor in self?.maos = s == "mãos: jutsu" ? "Jutsu! Segure" : s == "mãos: mao" ? "Vejo a sua mão" : "" } }
         p.aoEnsinar = { [weak self] q, l in Task { @MainActor in self?.aprendeu(q, l) } }
         p.aoVer = { [weak self] q in
             ponte.mandar(q, sumida: fora.withLock { $0 })
@@ -105,22 +115,22 @@ enum Extensao {
             guard let g = ci.createCGImage(i.transformed(by: CGAffineTransform(a: -0.5, b: 0, c: 0, d: 0.5, tx: l / 2, ty: 0)), from: CGRect(x: 0, y: 0, width: l / 2, height: i.extent.height / 2)) else { return }
             Task { @MainActor in if self.experimentando { self.imagem = g } }
         }
-        do { try await Task.detached { try await p.ligar() }.value; palco = p; sumida = false; erro = nil; diario.notice("corvos: câmera aberta") } catch { falha(error.localizedDescription) }
+        do { try await Task.detached { try await p.ligar() }.value; palco = p; sumida = false; lupa = false; erro = nil; diario.notice("corvos: câmera aberta") } catch { falha(error.localizedDescription) }
     }
     nonisolated static let mostra = OSAllocatedUnfairLock(initialState: false)
     private func falha(_ s: String) { falhou = Date(); ponte.falhou(); if erro != s { erro = s; if !experimentando { aoFalhar(s) } } }
-    private func fechar() { palco?.desligar(); palco = nil; noAr = false; sumida = false; imagem = nil; maos = ""; contagem?.cancel(); aula = .nenhuma; diario.notice("corvos: câmera fechada") }
+    private func fechar() { palco?.desligar(); palco = nil; noAr = false; sumida = false; lupa = false; dica = ""; imagem = nil; maos = ""; contagem?.cancel(); aula = .nenhuma; diario.notice("corvos: câmera fechada") }
 }
 
 struct VistaCorvos: View {
     @ObservedObject var e: Bando
-    @State var ligado: Bool
-    var trocar: (Bool) -> Void = { _ in }
+    @State var ligados: Set<Efeito>
+    var trocar: (Efeito, Bool) -> Void = { _, _ in }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(e.extensao ? "Faça o jutsu e suma em corvos" : "Falta um passo para usar na ligação").font(.system(size: 26, weight: .semibold, design: .serif)).accessibilityAddTraits(.isHeader)
-                Text(e.extensao ? "Trance os dedos, levante só os dois indicadores e segure. Repita para voltar, ou diga “me faz sumir” e “me traz de volta”." : "Aqui embaixo é só um teste: o Meet ainda não enxerga os corvos.").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
+                Text(e.extensao ? "Comande a câmera com as mãos" : "Falta um passo para usar na ligação").font(.system(size: 26, weight: .semibold, design: .serif)).accessibilityAddTraits(.isHeader)
+                Text(e.extensao ? "Experimente aqui. Na ligação, escolha a câmera Paraquedas em Vídeo." : "Aqui embaixo é só um teste: o Meet ainda não enxerga os efeitos.").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
             }
             if !e.extensao {
                 PassoExtensao(instalando: e.instalando) { e.instalar() }
@@ -132,14 +142,16 @@ struct VistaCorvos: View {
                 if let t = licao { VStack(spacing: 10) { Text(t.texto).font(.system(size: 20, weight: .semibold)).multilineTextAlignment(.center)
                     if let q = t.quanto { ProgressView(value: q).tint(Tinta.orquidea).frame(width: 220) } }.padding(.horizontal, 22).padding(.vertical, 16).background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).frame(maxHeight: .infinity, alignment: .top).padding(.top, 14) }
                 VStack { Spacer(); HStack(alignment: .bottom) {
-                    if !e.maos.isEmpty { Text(e.maos).font(.system(size: 13)).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.65), in: Capsule()) }
-                    Spacer(); Button(e.sumida ? "Voltar" : "Sumir agora") { e.pedir(sumir: !e.sumida) }.disabled(e.imagem == nil || licao != nil).keyboardShortcut(.space, modifiers: [])
+                    if !aviso.isEmpty { Text(aviso).font(.system(size: 13)).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.65), in: Capsule()) }
+                    Spacer(); Button(e.lupa ? "Tirar a lupa" : "Pôr a lupa") { e.pedir(lupa: !e.lupa) }.disabled(e.imagem == nil || e.sumida || licao != nil); Button(e.sumida ? "Voltar" : "Sumir agora") { e.pedir(sumir: !e.sumida) }.disabled(e.imagem == nil || licao != nil).keyboardShortcut(.space, modifiers: [])
                 } }.padding(12)
             }.frame(width: 504, height: 283.5).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(spacing: 0) {
-                Toggle(isOn: Binding(get: { ligado }, set: { ligado = $0; trocar($0) })) { textos("Usar nas ligações", "A câmera só abre quando a ligação usa a câmera Paraquedas.") }.toggleStyle(.switch).padding(.horizontal, 14).padding(.vertical, 9)
+                chave(.corvos, "Trance os dedos, levante só os dois indicadores e segure. Repita para voltar.")
                 Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 14)
-                HStack(spacing: 8) { textos("O seu gesto", gesto); if e.ensinado, licao == nil { Button("Usar o padrão") { e.esquecerGesto() } }; Button(e.ensinado ? "Ensinar de novo" : "Ensinar") { e.ensinar() }.disabled(e.imagem == nil || e.sumida || licao != nil) }.padding(.horizontal, 14).padding(.vertical, 9)
+                chave(.lupa, "Encoste as pontas dos dedos das duas mãos e segure. Afaste ou junte as mãos para mudar o tamanho. Feche uma mão em cima dela para arrastar; na borda da imagem, ela sai.")
+                Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 14)
+                HStack(spacing: 8) { textos("O seu jutsu", gesto); if e.ensinado, licao == nil { Button("Usar o padrão") { e.esquecerGesto() } }; Button(e.ensinado ? "Ensinar de novo" : "Ensinar") { e.ensinar() }.disabled(e.imagem == nil || e.sumida || licao != nil) }.padding(.horizontal, 14).padding(.vertical, 9)
                 if e.extensao { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 14)
                 HStack { textos("Câmera pronta", "No Meet, escolha Paraquedas em Vídeo. Não apareceu? Recarregue a página."); Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(Tinta.lilas).accessibilityLabel("Pronto") }.padding(.horizontal, 14).padding(.vertical, 9)
                 }
@@ -149,6 +161,8 @@ struct VistaCorvos: View {
         .padding(.horizontal, 28).padding(.top, 38).padding(.bottom, 24).frame(width: 560).foregroundStyle(.white)
         .background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill().opacity(0.35)).clipped().ignoresSafeArea() }.tint(Tinta.lilas)
     }
+    private var aviso: String { e.dica.isEmpty ? e.lupa ? "" : e.maos : e.dica }
+    private func chave(_ f: Efeito, _ s: String) -> some View { Toggle(isOn: Binding(get: { ligados.contains(f) }, set: { if $0 { ligados.insert(f) } else { ligados.remove(f) }; trocar(f, $0) })) { textos(f.nome, s) }.toggleStyle(.switch).padding(.horizontal, 14).padding(.vertical, 9) }
     private var licao: (texto: String, quanto: Double?)? { switch e.aula { case .conta(let n): ("Faça o jutsu e segure\n\(n)", nil); case .olhando(let q): ("Segure…", q); default: nil } }
     private var gesto: String { switch e.aula { case .falhou(let s): s; case .aprendi: "Aprendi. Agora ele só dispara com o seu jutsu."; default: e.ensinado ? "Ajustado à sua mão. Ficam só as medidas, nenhuma imagem." : "Leva 6 segundos e ajusta à sua mão e à sua luz." } }
     private func textos(_ t: String, _ s: String) -> some View { VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 14)); Text(s).font(.system(size: 12)).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }
@@ -172,11 +186,11 @@ struct PassoExtensao: View {
 
 @MainActor final class JanelaCorvos: NSObject, NSWindowDelegate {
     private var janela: NSWindow?, bando: Bando?
-    func abrir(_ b: Bando, trocar: @escaping (Bool) -> Void) {
+    func abrir(_ b: Bando, trocar: @escaping (Efeito, Bool) -> Void) {
         if let w = janela { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); return }
         let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 560, height: 560), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-        w.title = "Sumir em corvos"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
-        encaixar(VistaCorvos(e: b, ligado: Efeito.corvos.ligado(), trocar: trocar), em: w)
+        w.title = "Efeitos na câmera"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
+        encaixar(VistaCorvos(e: b, ligados: Set([.corvos, .lupa].filter { $0.ligado() }), trocar: trocar), em: w)
         janela = w; bando = b; Bando.mostra.withLock { $0 = true }; b.experimentando = true; w.center(); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
     }
     func windowWillClose(_ n: Notification) { Bando.mostra.withLock { $0 = false }; bando?.experimentando = false; bando?.imagem = nil; janela?.contentView = nil; janela = nil }

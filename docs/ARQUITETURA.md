@@ -60,6 +60,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `AirCore/` | Motor de gestos do AirControl (MIT): captura, leitura da mão, filtro e ponteiro. O que mudou está no `LEIA-ME.md` da pasta |
 | `piloto/Gestos.swift` | Liga a mão ao ponteiro: pausas, anel, roda de atalhos e movimento no ritmo da tela |
 | `piloto/{Calibragem,GuiaGestos}.swift` | Mede clique, pinça, tremor e alcance da mão, e o guia que ensina enquanto mede |
+| `Nucleo/Lupa.swift` | A lupa das ligações: o que as mãos pedem, sem câmera nem tela, e o vidro em Metal por cima do quadro que já ia para a ligação |
 | `Nucleo/{Palco,Corvos,Remendo,MaosJuntas}.swift`, `piloto/Bando.swift` | Os corvos: gesto, fundo aprendido e desenho em Metal |
 | `Nucleo/Ponte.swift`, `extensao/` | A extensão do Chrome, base dos recursos no navegador. Hoje entrega a câmera com os efeitos: o app manda quadros JPEG por WebSocket local, e a página os recebe como uma câmera. Ela se recarrega sozinha quando o app traz versão nova, fora de ligação. A ponte confere a origem e a assinatura do processo do outro lado. Teste: `ferramentas/testar-extensao.py` |
 | `Nucleo/Efeitos.swift` | O que liga e desliga por menu ou voz |

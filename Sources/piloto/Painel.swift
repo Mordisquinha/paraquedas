@@ -114,11 +114,11 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         let calado = UserDefaults.standard.bool(forKey: "voltarCalado"); UserDefaults.standard.removeObject(forKey: "voltarCalado")
         if precisaPreparar { prepararMac(aoAbrir: true) } else if calado { agente.aquecer(); Task { await conferirClaude() } } else { comecarAOuvir(); if !Reuniao.emCurso() { mostrar("Estou ouvindo. Fico na barra de menus", dura: 5) } }
         contarNovidade(); vigiarVersao(); vigiarRede()
-        bando.aoFalhar = { [weak self] s in self?.mostrar("Os corvos não abriram a câmera: \(s)", dura: 8, fase: .erro) }
+        bando.aoFalhar = { [weak self] s in self?.mostrar("Não abri a câmera dos efeitos: \(s)", dura: 8, fase: .erro) }
         bando.aoMudar = { [weak self] sumiu in // só na primeira vez: depois ele já sabe
             guard sumiu, self?.bando.noAr == true, !UserDefaults.standard.bool(forKey: "corvosContou") else { return }; UserDefaults.standard.set(true, forKey: "corvosContou")
             self?.mostrar("Você saiu da imagem, mas o microfone continua ligado. Faça o jutsu de novo para voltar", dura: 9) }
-        bando.aoInstalar = { [weak self] in guard let self else { return }; Efeito.corvos.ligar(true); janelaAjustes.atualizar(ajustes()); if !janelaPreparo.aberta { mostrar("Extensão cadastrada. Nas ligações, escolha a câmera Paraquedas", dura: 9) } }
+        bando.aoInstalar = { [weak self] in guard let self else { return }; if !Efeito.naCamera() { Efeito.corvos.ligar(true) }; janelaAjustes.atualizar(ajustes()); if !janelaPreparo.aberta { mostrar("Extensão cadastrada. Nas ligações, escolha a câmera Paraquedas", dura: 9) } }
         bando.vigiar()
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in if e.keyCode == 53 { Task { @MainActor in self?.interromper() } } } // Esc
     }
@@ -359,18 +359,19 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     /// Um clique liga ou desliga. O que os corvos ainda precisam aparece na janela deles.
     private func efeitos() -> [NSMenuItem] {
         let v = Efeito.allCases.map { e in let i = linha(e.nome, nil, #selector(trocarEfeito(_:)), e.rawValue); i.state = e.ligado() ? .on : .off
-            i.subtitle = switch e { case .corvos: e.ligado() && !bando.extensao ? "Falta cadastrar a extensão do Chrome" : bando.noAr ? (bando.sumida ? "Você está fora da imagem" : "No ar. Faça o jutsu para sumir") : "Na câmera, com o gesto do jutsu"; case .dados: "Com física, som e dragão"; case .onda: "Mostra na hora que o gatilho ouviu" }; return i }
-        return v + [.separator()] + (bando.noAr ? [linha(bando.sumida ? "Voltar para a imagem" : "Sumir agora", nil, #selector(sumirOuVoltar))] : []) + [linha("Experimentar os corvos…", nil, #selector(abrirCorvos))]
+            i.subtitle = switch e { case .corvos: e.ligado() && !bando.extensao ? "Falta cadastrar a extensão do Chrome" : bando.noAr ? (bando.sumida ? "Você está fora da imagem" : "No ar. Faça o jutsu para sumir") : "Na câmera, com o gesto do jutsu"; case .lupa: e.ligado() && !bando.extensao ? "Falta cadastrar a extensão do Chrome" : bando.noAr && e.ligado() ? (bando.lupa ? "Na imagem. Arraste até a borda para tirar" : "No ar. Encoste as pontas dos dedos das duas mãos") : "Na câmera, com as duas mãos em moldura"; case .dados: "Com física, som e dragão"; case .onda: "Mostra na hora que o gatilho ouviu" }; return i }
+        return v + [.separator()] + (bando.noAr && Efeito.lupa.ligado() && !bando.sumida ? [linha(bando.lupa ? "Tirar a lupa" : "Pôr a lupa", nil, #selector(porOuTirarLupa))] : []) + (bando.noAr && Efeito.corvos.ligado() ? [linha(bando.sumida ? "Voltar para a imagem" : "Sumir agora", nil, #selector(sumirOuVoltar))] : []) + [linha("Experimentar na câmera…", nil, #selector(abrirCorvos))]
     }
     @objc private func trocarEfeito(_ i: NSMenuItem) { if let e = (i.representedObject as? String).flatMap(Efeito.init) { mudar(e, !e.ligado()) } }
     private func mudar(_ e: Efeito, _ v: Bool) {
         e.ligar(v); diario.notice("efeito \(e.rawValue, privacy: .public)=\(v, privacy: .public)"); if e == .dados, !v { mesa.esconder() }
-        guard e == .corvos, roteiro == nil else { return }
+        guard e == .corvos || e == .lupa, roteiro == nil else { return }
         // Ligar sem a câmera pronta não faria nada: a janela mostra o que falta.
         Task { await bando.olhar(); if v, !bando.extensao { abrirCorvos() } }
     }
+    @objc private func porOuTirarLupa() { bando.pedir(lupa: !bando.lupa) }
     @objc private func sumirOuVoltar() { bando.pedir(sumir: !bando.sumida) }
-    @objc private func abrirCorvos() { janelaCorvos.abrir(bando) { [weak self] v in self?.mudar(.corvos, v) } }
+    @objc private func abrirCorvos() { janelaCorvos.abrir(bando) { [weak self] e, v in self?.mudar(e, v) } }
     /// Por voz. Sumir e voltar não avisam nada: a câmera já mostra.
     private func obedecer(_ o: Efeito.Ordem, _ fala: String) {
         var fim = "", bem = true, calado = false; ultimaAcao = Date(); duvida = nil; pendente = nil
@@ -383,10 +384,16 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             guardar(Registro(pedido: fala, resultado: "Controle por gestos \(v ? "ligado" : "desligado")", feito: true, app: appDaFrente, passos: [], inicio: Date())); visor.e.ouvi = fala; return
         case .ligar(let e, let v): mudar(e, v); fim = "\(e.nome): \(v ? "ligado" : "desligado")"
         case .sumir, .voltar:
-            if bando.ativo { bando.pedir(sumir: o == .sumir); fim = o == .sumir ? "Fiz você sumir em corvos" : "Trouxe você de volta"; calado = true }
+            if bando.ativo, Efeito.corvos.ligado() || o == .voltar { bando.pedir(sumir: o == .sumir); fim = o == .sumir ? "Fiz você sumir em corvos" : "Trouxe você de volta"; calado = true }
             else if !Efeito.corvos.ligado() { fim = "Sumir em corvos está desligado. Ligue em Efeitos visuais, no menu"; bem = false }
             else if !bando.extensao { fim = "Falta cadastrar a extensão do Chrome"; bem = false; if roteiro == nil { abrirCorvos() } }
             else { fim = "Nenhuma ligação está usando os corvos. No Meet, escolha a câmera Paraquedas"; bem = false }
+        case .lupa(let v):
+            if bando.ativo, Efeito.lupa.ligado(), !bando.sumida { bando.pedir(lupa: v); fim = v ? "Pus a lupa na sua câmera" : "Tirei a lupa"; calado = true }
+            else if bando.sumida { fim = "Você está fora da imagem. Volte antes de usar a lupa"; bem = false }
+            else if !Efeito.lupa.ligado() { fim = "A lupa está desligada. Ligue em Efeitos visuais, no menu"; bem = false }
+            else if !bando.extensao { fim = "Falta cadastrar a extensão do Chrome"; bem = false; if roteiro == nil { abrirCorvos() } }
+            else { fim = "Nenhuma ligação está usando a câmera Paraquedas. No Meet, escolha ela em Vídeo"; bem = false }
         }
         if roteiro != nil { print("   [efeito] \(fim)") }
         guardar(Registro(pedido: fala, resultado: fim, feito: bem, app: appDaFrente, passos: [], inicio: Date()))
@@ -811,7 +818,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         // Decide cedo, age só quando a fala assentou. Texto novo cancela tudo antes de qualquer ação.
         let assentar = Date().addingTimeInterval((t.final ? 0.25 : 0.6) + (Politica.pendurada(s) ? 2 : 0))
         // Em ligação, só decide com a frase pronta e se ela tiver algum sinal de pedido: cada consulta custa 1,5 s de processador.
-        if reuniao, !chamado, !Nome.citado(dita), !Politica.podeSerComigo(s), Efeito.ouvir(s) == nil, !esperandoResposta, ultimaAcao.map({ Date().timeIntervalSince($0) > 45 }) ?? true { historico.append((s, Date(), enunciado)); if historico.count > 10 { historico.removeFirst() }; return }
+        if reuniao, !chamado, !Nome.citado(dita), !Politica.podeSerComigo(s), Efeito.ouvir(s, noAr: bando.ativo) == nil, !esperandoResposta, ultimaAcao.map({ Date().timeIntervalSince($0) > 45 }) ?? true { historico.append((s, Date(), enunciado)); if historico.count > 10 { historico.removeFirst() }; return }
         espera = Task {
             // Com som, quem decide é o fim da voz (`voz`). O texto só vale quando o som não serve: ensaio escrito, barulho sem fim, voz baixa demais ou a Santa falando junto.
             if !soTexto { try? await Task.sleep(for: .milliseconds(1300)); while !Task.isCancelled, g == geracao, !textoManda { try? await Task.sleep(for: .milliseconds(150)); if somJaDecidiu { return } } }
@@ -884,7 +891,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         if tarefa == nil, resposta == nil, gatilhos.temFrase(s), !reuniao { espera?.cancel(); porFrase(s); return }
         if resto == "" { if resposta == nil, pendente == nil { espera?.cancel(); atender() }; return }
         let chamado = resto != nil || chamadoAgora
-        if reuniao, !chamado, !Nome.citado(dita), !Politica.podeSerComigo(s), Efeito.ouvir(s) == nil, !esperandoResposta, ultimaAcao.map({ Date().timeIntervalSince($0) > 45 }) ?? true { lembrar(s, -f.numero); juizo = (juizo.n, normal(s), Date()); return }
+        if reuniao, !chamado, !Nome.citado(dita), !Politica.podeSerComigo(s), Efeito.ouvir(s, noAr: bando.ativo) == nil, !esperandoResposta, ultimaAcao.map({ Date().timeIntervalSince($0) > 45 }) ?? true { lembrar(s, -f.numero); juizo = (juizo.n, normal(s), Date()); return }
         // A mesma frase de novo (um estalo na sala reabriu a voz): o que já está sendo pensado continua valendo.
         let chave = normal(s); if chave == juizo.chave, Date().timeIntervalSince(juizo.em) < 12, frase.numero == ultimaJulgada { return }
         ultimaJulgada = f.numero; espera?.cancel(); julgando?.cancel(); juizo = (juizo.n + 1, chave, Date()); let j = juizo.n
@@ -912,7 +919,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
 
     private func decidir(_ fala: String, _ n: Int, talvez: Bool = false, chamado: Bool = false, dita: String, pronta: @escaping @MainActor (Decisao?) async -> Bool) async {
-        if resposta == nil, tarefa == nil, let o = Efeito.ouvir(fala, sumida: bando.sumida, solta: chamado || !Reuniao.emCurso()) { if await pronta(nil) { diario_.julgou(dita, "Fiz na hora"); obedecer(o, fala) }; return }
+        if resposta == nil, tarefa == nil, let o = Efeito.ouvir(fala, sumida: bando.sumida, solta: chamado || !Reuniao.emCurso(), noAr: bando.ativo) { if await pronta(nil) { diario_.julgou(dita, "Fiz na hora"); obedecer(o, fala) }; return }
         // Uma palavra só vale como resposta ao que ele perguntou ("Carla", "sim").
         let respondendo = esperandoResposta && !Reuniao.emCurso()
         if respondendo, Politica.recusa(fala) { duvida = nil; mostrar("Tudo bem", fase: .pronto); return }
