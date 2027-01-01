@@ -915,7 +915,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         tarefa = Task {
             let t0 = Date(); var fim = "", bem = true, falada = false, viu = false
             @MainActor func contar(_ s: String) { if quieto, Date().timeIntervalSince(t0) < 6 { visor.calado() } else { visor.e.ouvi = fala; mostrar(s, fase: .agindo) } }
-            sumir?.cancel(); contar("Entendi")
+            sumir?.cancel(); if dados == nil { contar("Entendi") }
             do {
                 if let dados { try await rolar(dados, fala, d, t0); return }
                 if naTV { // como mexer no Mac: faz e pronto. Aparece se der errado, se ele perguntou algo ou se for gastar dinheiro
@@ -960,18 +960,17 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             soltarFoto(falada: falada)
         }
     }
-    /// Os dados caem por cima da tela e a cápsula diz quanto deu. Fala não: o som do lance já conta como foi, e em ligação nem ele toca.
+    /// Só os dados na tela: nem texto, nem total, nem botão. O que deu fica na memória, para quem perguntar, e "de novo" vale por voz. Erro aparece.
     private func rolar(_ p: Mao.Pedido, _ fala: String, _ d: Decisao, _ t0: Date) async throws {
         if case .recusa(let s) = p { throw ErroDados(errorDescription: s) }
         var mao = mesa.ultima ?? Mao([20: 1]); if case .rolar(let m) = p { mao = m }
-        visor.e.ouvi = fala; mostrar(mao.total > 1 ? "Os dados giram nas mãos do destino" : "O dado gira nas mãos do destino", fase: .agindo); marcar()
+        pendente = nil; aoConfirmar = nil; visor.calado(); marcar()
         let l = try await mesa.rolar(mao, mudo: Reuniao.emCurso() || ProcessInfo.processInfo.environment["PILOTO_MUDO"] != nil), total = l.soma + mao.soma
         try Task.checkCancellation(); dono.desligar(); tarefa = nil; emCurso = nil; ultimaAcao = Date(); duvida = nil
         let conta = mao.conta(l.dados), fim = "Rolei \(mao.nome) e deu \(total)" + (mao.total > 1 || mao.soma != 0 ? " (\(conta))" : "") + ". \(l.titulo)."
-        diario.notice("dados em \(Date().timeIntervalSince(t0), privacy: .public)s"); if roteiro != nil { print("   [dados] \(fim)") }
+        diario.notice("dados em \(Date().timeIntervalSince(t0), privacy: .public)s"); if roteiro != nil { print("   [dados] \(fim) | pop-up: \(visor.e.aberto)") }
         guardar(Registro(pedido: fala, resultado: fim, feito: true, app: appDaFrente, passos: [], inicio: t0))
-        visor.e.ouvi = fala; mostrar(l.titulo, dura: 9, fase: .pronto, acao: "De novo", lance: (total, l.dados.count > 1 || mao.soma != 0 ? conta : l.frase, l.faixa)); mesa.esconder(apos: 9)
-        aoConfirmar = { [weak self] in self?.comecar(Decisao(confianca: 100, acao: "dados", alvo: mao.nome), "Rola \(mao.nome) de novo", nil) }
+        visor.recolher(ouvindo: ouvindo); mesa.esconder(apos: 9)
         if let g = gatilhos.proximo() { iniciar(g) }
     }
     private func perguntar(_ c: Confirmacao) async -> Bool { await perguntar(c, acao: "Fazer") }
@@ -997,11 +996,11 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
 
     private var falaPendente = "", aoConfirmar: (() -> Void)?
-    private func mostrar(_ s: String, _ d: Decisao? = nil, _ fala: String = "", dura: Double? = nil, fase: EstadoVisor.Fase? = nil, acao: String? = nil, lance: (total: Int, conta: String, faixa: Int)? = nil) {
+    private func mostrar(_ s: String, _ d: Decisao? = nil, _ fala: String = "", dura: Double? = nil, fase: EstadoVisor.Fase? = nil, acao: String? = nil) {
         if roteiro != nil { print("   [aviso] \(s)") }
         pedindoPermissao = false; aoConfirmar = nil; pendente = d; falaPendente = fala; if !fala.isEmpty { visor.e.ouvi = fala }
         let f = fase ?? (d != nil ? .pergunta : .pronto)
-        visor.mostrar(s, fase: f, acao: acao ?? (d == nil ? nil : "Fazer"), lance: lance); sumir?.cancel()
+        visor.mostrar(s, fase: f, acao: acao ?? (d == nil ? nil : "Fazer")); sumir?.cancel()
         let tempo = dura ?? (d != nil ? 7 : f == .agindo ? 60 : 3)
         sumirEm(tempo)
     }

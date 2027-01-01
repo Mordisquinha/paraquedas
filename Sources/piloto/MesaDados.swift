@@ -35,6 +35,7 @@ struct ErroDados: LocalizedError { let errorDescription: String? }
         for _ in 0..<160 where !pronta { try await Task.sleep(for: .milliseconds(50)) }
         guard pronta else { soltar(); throw ErroDados(errorDescription: "Os dados não abriram. Peça de novo") }
         if let t = NSScreen.main?.frame, janela.frame != t { janela.setFrame(t, display: true) }
+        if ProcessInfo.processInfo.environment["PILOTO_MUDO"] != nil { janela.alphaValue = 0.01 } // ensaio sem aparecer na tela
         janela.orderFrontRegardless(); ultima = mao; ultimaVez = Date()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { k in

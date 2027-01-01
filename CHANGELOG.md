@@ -4,6 +4,9 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.38
+- **Só o dado na tela.** Rolar dados não abre mais a cápsula com frase, total e botão. Erro ainda aparece, e "quanto deu?" ou "de novo" valem por voz.
+
 ## 0.37
 - **O estalo responde na hora.** Uma onda sai da cápsula assim que ele ouve o estalo ou a palma.
 - **Gatilho simples não espera o Claude.** Dados, TV, volume, abrir e fechar app disparam direto; antes, "role um D20 na tela" levava de 7,5 a 35 s. O que precisa ler a tela, como mandar mensagem, continua passando por ele.

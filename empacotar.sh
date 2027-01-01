@@ -11,7 +11,7 @@ if [[ -f Modelos/voz/vocab_index.json ]]; then cp -Rc Modelos/voz $A/Resources/v
 cat > $A/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.piloto.macos</string><key>CFBundleName</key><string>Paraquedas</string><key>CFBundleDisplayName</key><string>Paraquedas</string><key>CFBundleIconFile</key><string>Paraquedas</string>
-<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>${VERSAO:-0.37}</string>
+<key>CFBundleExecutable</key><string>Piloto</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>${VERSAO:-0.38}</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string><key>LSUIElement</key><true/>
 <key>NSCameraUsageDescription</key><string>Quando você diz algo como “olha isso”, o Paraquedas abre a câmera, olha enquanto responde, fecha e guarda no Histórico as imagens que usou.</string><key>NSMicrophoneUsageDescription</key><string>O Paraquedas transcreve sua voz neste Mac para saber quando você fala com ele e guarda falas e áudio no Histórico, só neste Mac. Dá para desligar no menu.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Para trabalhar nos arquivos e projetos da Mesa quando você pedir.</string><key>NSDocumentsFolderUsageDescription</key><string>Para trabalhar nos arquivos e projetos de Documentos quando você pedir.</string><key>NSDownloadsFolderUsageDescription</key><string>Para usar os arquivos de Downloads quando você pedir.</string>
