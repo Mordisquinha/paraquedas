@@ -4,6 +4,17 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.49.2
+- **Fechar as mãos exclui mesmo quando uma fecha antes da outra.** A primeira que fechava virava "arrastar", e a segunda só valia se as duas tivessem sido vistas abertas menos de 1,5 segundo antes. Agora cada mão é acompanhada separadamente: com uma arrastando, feche a outra, e a lupa sai.
+- Punho apontado para a câmera também conta, pelo tamanho da mão, que encolhe ao fechar.
+- O registro do app anota, só em números, como as mãos foram lidas perto da lupa.
+
+## 0.49.1
+- **Feche as duas mãos para excluir a lupa.** Uma mão fechada continua só arrastando. A saída pela borda foi retirada: no uso de verdade, a mão teria de sair da imagem para chegar lá.
+- **Sem tamanho máximo.** A lupa cresce até cobrir a imagem inteira. Solte e afaste as mãos de novo para continuar aumentando.
+- **Zoom reto.** A borda não curva mais a imagem, e o aro tem a mesma grossura em qualquer tamanho.
+- "Exclui a lupa" e "apaga a bolha" também valem por voz.
+
 ## 0.49
 - **Lupa com as mãos nas ligações.** Encoste as pontas dos dedos das duas mãos, como uma moldura, e segure: nasce uma lupa que amplia a imagem duas vezes. Afaste ou junte as mãos para mudar o tamanho. Feche uma mão em cima dela para arrastar e abra para soltar. Na borda da imagem, ela sai.
 - Também por voz ("cria uma lupa", "tira a lupa") e no menu, em **Efeitos visuais**. Ela acompanha a chave dos corvos até você escolher, e funciona sem eles.

@@ -106,7 +106,7 @@ enum Extensao {
         p.aoMudar = { [weak self] v in fora.withLock { $0 = v }; Task { @MainActor in guard let self, self.palco != nil else { return }; self.sumida = v; diario.notice("corvos sumida=\(v, privacy: .public)"); self.aoMudar(v) } }
         p.aoLupa = { [weak self] v in Task { @MainActor in self?.lupa = v } }
         p.aoContar = { [weak self] s in
-            if s.hasPrefix("lupa: ") { let o = s.dropFirst(6), d = ["criada", "trazida", "segurada"].contains(o) ? "Afaste ou junte as mãos" : o == "pega" ? "Arraste. Abra a mão para soltar" : ""; Task { @MainActor in self?.dica = d } }
+            if s.hasPrefix("lupa: ") { let o = s.dropFirst(6), d = ["criada", "trazida", "segurada"].contains(o) ? "Afaste ou junte as mãos. Feche as duas para excluir" : o == "pega" ? "Arraste. Feche a outra mão para excluir" : ""; Task { @MainActor in self?.dica = d } }
             guard s.hasPrefix("mãos") else { if !s.contains("quadros, mediana") { diario.notice("corvos: \(s, privacy: .public)") }; return }; Task { @MainActor in self?.maos = s == "mãos: jutsu" ? "Jutsu! Segure" : s == "mãos: mao" ? "Vejo a sua mão" : "" } }
         p.aoEnsinar = { [weak self] q, l in Task { @MainActor in self?.aprendeu(q, l) } }
         p.aoVer = { [weak self] q in
@@ -143,13 +143,13 @@ struct VistaCorvos: View {
                     if let q = t.quanto { ProgressView(value: q).tint(Tinta.orquidea).frame(width: 220) } }.padding(.horizontal, 22).padding(.vertical, 16).background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).frame(maxHeight: .infinity, alignment: .top).padding(.top, 14) }
                 VStack { Spacer(); HStack(alignment: .bottom) {
                     if !aviso.isEmpty { Text(aviso).font(.system(size: 13)).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.65), in: Capsule()) }
-                    Spacer(); Button(e.lupa ? "Tirar a lupa" : "Pôr a lupa") { e.pedir(lupa: !e.lupa) }.disabled(e.imagem == nil || e.sumida || licao != nil); Button(e.sumida ? "Voltar" : "Sumir agora") { e.pedir(sumir: !e.sumida) }.disabled(e.imagem == nil || licao != nil).keyboardShortcut(.space, modifiers: [])
+                    Spacer(); Button(e.lupa ? "Excluir a lupa" : "Pôr a lupa") { e.pedir(lupa: !e.lupa) }.disabled(e.imagem == nil || e.sumida || licao != nil); Button(e.sumida ? "Voltar" : "Sumir agora") { e.pedir(sumir: !e.sumida) }.disabled(e.imagem == nil || licao != nil).keyboardShortcut(.space, modifiers: [])
                 } }.padding(12)
             }.frame(width: 504, height: 283.5).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(spacing: 0) {
                 chave(.corvos, "Trance os dedos, levante só os dois indicadores e segure. Repita para voltar.")
                 Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 14)
-                chave(.lupa, "Encoste as pontas dos dedos das duas mãos e segure. Afaste ou junte as mãos para mudar o tamanho. Feche uma mão em cima dela para arrastar; na borda da imagem, ela sai.")
+                chave(.lupa, "Encoste as pontas dos dedos das duas mãos e segure. Afaste ou junte as mãos para mudar o tamanho. Feche uma mão em cima dela para arrastar. Feche as duas para excluir.")
                 Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 14)
                 HStack(spacing: 8) { textos("O seu jutsu", gesto); if e.ensinado, licao == nil { Button("Usar o padrão") { e.esquecerGesto() } }; Button(e.ensinado ? "Ensinar de novo" : "Ensinar") { e.ensinar() }.disabled(e.imagem == nil || e.sumida || licao != nil) }.padding(.horizontal, 14).padding(.vertical, 9)
                 if e.extensao { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 14)

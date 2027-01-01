@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.49 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.49.2 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -72,9 +72,9 @@ A extensão leva os recursos do Paraquedas ao navegador. O primeiro é a câmera
 
 | Para | Faça |
 |---|---|
-| Mudar o tamanho | Afaste ou junte as mãos. Baixe as duas para deixar como está. Para mexer de novo, ponha as mãos em volta da borda |
+| Mudar o tamanho | Afaste ou junte as mãos, sem limite: ela pode cobrir a imagem inteira. Baixe as duas para deixar como está. Para mexer de novo, ponha as mãos em volta da borda |
 | Mudar de lugar | Mostre a mão aberta em cima da lupa, feche e arraste. Abra para soltar |
-| Tirar | Arraste até a borda da imagem, ou diga "tira a lupa" |
+| Excluir | Feche as duas mãos em volta dela, ou diga "tira a lupa" |
 
 Mostre a palma ou o lado do punho: um soco apontado para a câmera não é reconhecido como mão fechada.
 

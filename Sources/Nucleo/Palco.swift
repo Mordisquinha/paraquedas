@@ -15,7 +15,7 @@ public final class Palco: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     /// Sumiu (true) ou voltou (false).
     public var aoMudar: ((Bool) -> Void)?
     private let fila = DispatchQueue(label: "palco", qos: .userInteractive), corvos: Corvos, ci = CIContext()
-    private var lupa = Lupa(), vidro: Vidro?, ultLupa = 0.0, ultLuz = 0.0, usaCorvos = true, usaLupa = false
+    private var lupa = Lupa(), vidro: Vidro?, ultLupa = 0.0, ultLuz = 0.0, ultDito = 0.0, usaCorvos = true, usaLupa = false
     /// Cada efeito se liga à parte. Com os corvos desligados, o fundo nem é aprendido.
     public func usar(corvos c: Bool, lupa l: Bool) { fila.async { self.usaCorvos = c; if l, self.vidro == nil { self.vidro = Vidro() }; self.usaLupa = l && self.vidro != nil; if !l { self.lupa.fechar() } } }
     /// Por voz ou pelo menu: põe a lupa no meio da imagem, ou tira.
@@ -31,8 +31,10 @@ public final class Palco: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if !usaCorvos, s - ultLuz > 1 { ultLuz = s; luz = Double(Camera.medir(q)?.1 ?? 0) } // com os corvos, quem mede é o fundo
         var m = luz > 0 && luz < 0.2 ? nil : Lupa.ler(q)
         if m == nil { let l = CIImage(cvPixelBuffer: q), k = 640 / l.extent.width, i = l.transformed(by: .init(scaleX: k, y: k)).applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: min(3, log2(0.4 / max(0.03, luz)))]); m = ci.createCGImage(i, from: i.extent.integral).map { Lupa.ler($0) } }
-        if let p = lupa.sumiu(m ?? [], s) { m = (m ?? []) + Lupa.ler(q, em: p.onde, lado: p.lado) }
+        for p in lupa.sumiu(m ?? [], s) { m = Lupa.juntar(m ?? [], Lupa.ler(q, em: p.onde, lado: p.lado)) }
         if let o = lupa.entrar(m ?? [], s) { mudouLupa(o) }
+        // Sem isto, "não excluiu" na ligação não deixa pista. Só números, quatro vezes por segundo.
+        if let l = lupa.leitura, s - ultDito > 0.25 { ultDito = s; aoContar?("mão na lupa: \(l)") }
     }
     private var busca = MaosJuntas.Busca(), placar = (nada: 0, mao: 0, jutsu: 0, perto: 9.0), recusas: [String: Int] = [:]
     private var sessao: AVCaptureSession?, maos = MaosJuntas(), rosto: CGRect?, ultRosto = 0.0, ultMao = 0.0, ultFundo = 0.0, pedido = false, tempos: [Double] = [], ultConta = 0.0, comeco = 0.0, luz = 0.0, vistoRosto = -9.0, ultLeitura = MaosJuntas.Leitura.nada, esperar: Double?, aprendidos = 0
