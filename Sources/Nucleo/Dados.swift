@@ -35,6 +35,7 @@ public struct Mao: Equatable, Sendable {
         for x in [normal(Nome.atual), "paraquedas"] where !x.isEmpty && t.hasPrefix(" \(x) ") { t = String(t.dropFirst(x.count + 1)) }
         for _ in 0..<3 { if let m = t.prefixMatch(of: #/ (?:por favor|agora|entao|ok|ta|ai|pode|me|vai|beleza) /#) { t = " " + t[m.range.upperBound...] } }
         for _ in 0..<3 { if let m = t.firstMatch(of: #/ (?:por favor|pra mim|para mim|pra gente|ai|agora|entao) $/#) { t = String(t[..<m.range.lowerBound]) + " " } }
+        if let m = t.firstMatch(of: #/ (?:soltos? )?(?:aqui )?(?:n[ao]|(?:em|por) cima d[ao]) (?:minha |meu )?(?:tela|mesa|mac|computador)(?: tod[ao]| inteir[ao])? $/#) { t = String(t[..<m.range.lowerBound]) + " " } // "na tela" é onde eles já caem
         t = t.trimmingCharacters(in: .whitespaces)
         if recente, t.wholeMatch(of: #/(?:(?:rol|jog|lanc)\w+ )?(?:de novo|outra vez|novamente|mais 1 vez)/#) != nil { return .deNovo }
         guard let m = t.prefixMatch(of: #/(?:rol(?:a|e|ar)|jog(?:a|ue|ar)|lan(?:ca|ce|car)|arremess(?:a|e|ar)|sortei(?:a|e)) /#) else { return nil }

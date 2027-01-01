@@ -76,7 +76,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         agente.aoMemoria = { [weak self] p, dito in guard let self else { return "" }
             if p.operacao == "ver" { abrirMemoria(); return fatos.itens.isEmpty ? "Ainda não guardei nada sobre você" : "Está aqui o que eu sei sobre você" }
             return try fatos.aplicar(p, dito: dito, falas: memoria.registros.suffix(3).filter { Date().timeIntervalSince($0.em) < 300 }.map(\.pedido).joined(separator: " ")) }
-        agente.gatilhos = gatilhos; gatilhos.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu(); self?.ouvirSons() } }
+        agente.gatilhos = gatilhos; gatilhos.aoMudar = { [weak self] in if self?.roteiro == nil { self?.menu(); self?.ouvirSons() }; self?.planejar() }
         agente.fundo = fundo; agente.vez = { [weak self] em in try await self?.darVez(em) ?? false }; agente.folga = passoAPasso ? 0.8 : 0
         fundo.aoMudar = { [weak self] in guard let self else { return }; cartoes.atualizar(fundo.itens) }
         fundo.aoTerminar = { [weak self] i, t, bem in self?.chegouDoFundo(i, t, bem) }
@@ -155,6 +155,10 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
                 do { try await ouvido.ouvir(arquivo: URL(fileURLWithPath: String(f.dropFirst(6)))) { [weak self] t in Task { @MainActor in self?.chegou(t) } } } catch { print("   ERRO", error) }
                 try? await Task.sleep(for: .seconds(2)); await ouvido.parar(); ensaioComSom = false; continue
             }
+            if f == "plano" { // entende os gatilhos uma vez e mostra o que guardou
+                planejar(); for _ in 0..<300 where planejando { try? await Task.sleep(for: .milliseconds(100)) }
+                print("» plano em", String(format: "%.1f s:", Date().timeIntervalSince(t0)), gatilhos.itens.map { "\($0.faca) → \(Gatilhos.direto($0, tv: comTV)?.acao ?? "Claude (\($0.plano?.acao ?? "sem plano"))")" }); continue
+            }
             if f.hasPrefix("som:") { // som:<vezes>: estalos seguidos, com 1,1 s entre eles
                 for _ in 0..<(Int(f.dropFirst(4)) ?? 1) { ouviuSom("finger_snapping", 0.55); try? await Task.sleep(for: .milliseconds(1100)) }
                 for _ in 0..<600 where tarefa != nil { try? await Task.sleep(for: .milliseconds(100)) }
@@ -200,7 +204,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
         diario.notice("tela de preparo aberta=\(self.janelaPreparo.aberta)")
     }
     private func comecarAOuvir() {
-        escutar(true, som: false); agente.aquecer(); if !avisarFalta() { Task { await conferirClaude() } }
+        escutar(true, som: false); agente.aquecer(); planejar(); if !avisarFalta() { Task { await conferirClaude() } }
     }
     private var avisouClaude = Date.distantPast
     /// Sem o Claude ele ouviria e não faria nada, calado. Avisa ao abrir e quando uma decisão se perde, no máximo a cada 5 min.
@@ -403,7 +407,19 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     }
     private func iniciar(_ g: Gatilho) {
         espera?.cancel(); geracao += 1; duvida = nil; ultimoDito = nil; pendente = nil; diario.notice("gatilho \(g.evento, privacy: .public)")
-        comecar(Decisao(confianca: 100, acao: "outra", texto: g.faca), g.faca, nil); visor.e.ouvi = g.quando
+        let d = Gatilhos.direto(g, tv: comTV); diario.notice("gatilho direto=\(d != nil, privacy: .public)")
+        comecar(d ?? { var o = Decisao(confianca: 100, acao: "outra", texto: g.faca); o.dificil = g.plano?.dificil; o.conector = g.plano?.conector; return o }(), g.faca, nil); visor.e.ouvi = g.quando
+    }
+    /// Entende cada gatilho uma vez, com calma, para o disparo não esperar pelo Claude.
+    private var planejando = false
+    private func planejar() {
+        guard !planejando, gatilhos.semPlano(tv: comTV) != nil else { return }; planejando = true
+        Task { defer { planejando = false }
+            for _ in 0..<10 { guard let g = gatilhos.semPlano(tv: comTV) else { return }
+                while tarefa != nil || Reuniao.emCurso() { try? await Task.sleep(for: .seconds(2)) }
+                var c = Contexto(reuniao: false, app: "", historico: [], fala: g.faca, desde_acao_s: nil); c.chamado = true; c.nome = Nome.atual; if comTV { c.tv = Televisao.uma.conexao == nil ? "não conectada" : "conectada" }
+                guard let d = try? await cerebro.decidir(c) else { return } // sem Claude agora: tenta na próxima vez
+                gatilhos.planejar(g, d); diario.notice("gatilho entendido acao=\(d.acao, privacy: .public) rapida=\(Politica.rapida(d), privacy: .public)") } }
     }
     private var relogio: Task<Void, Never>?
     private func vigiarHora() {
@@ -411,12 +427,22 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
             self.revisarMemoria()
             if gatilhos.tem("hora") { let c = Calendar.current.dateComponents([.hour, .minute], from: Date()); disparar("hora", String(format: "%02d:%02d", c.hour!, c.minute!)) } } }
     }
+    private let onda = Onda()
     private func ouviuSom(_ nome: String, _ k: Double) {
         let evento = nome == "clapping" ? "palma" : "estalo"; diario.notice("som \(nome, privacy: .public) confianca=\(k, privacy: .public)")
         guard ouvindo, gatilhos.tem(evento) else { return }
-        // Estalo num vídeo ou aplauso numa música não é o dono.
-        if let u = outros.ultimoSom, Date().timeIntervalSince(u) < 0.7 { diario.notice("som ignorado: o Mac estava tocando"); return }
-        disparar(evento)
+        // Estalo num vídeo ou aplauso numa música não é o dono: com o Mac tocando, procura o mesmo som na cópia do que ele tocou.
+        if let u = outros.ultimoSom, Date().timeIntervalSince(u) < 0.7 {
+            Task { let m = Reuniao.deFone() ? 0 : await Task.detached(priority: .userInitiated) { Sons.noMac() }.value
+                guard m < 0.2, k >= 0.6 else { diario.notice("som ignorado: no Mac=\(m, privacy: .public)"); return }; valeu(evento) }
+            return
+        }
+        valeu(evento)
+    }
+    /// A onda sai antes de qualquer outra coisa: quem estala precisa ver na hora que foi ouvido.
+    private func valeu(_ evento: String) {
+        guard ouvindo, gatilhos.tem(evento) else { return }
+        if roteiro == nil { onda.soltar(em: visor.quadro) }; disparar(evento)
     }
     /// O Mac é do dono: se ele pegou o mouse ou o teclado depois da última olhada, espera e olha de novo.
     private func darVez(_ visto: Date) async throws -> Bool {

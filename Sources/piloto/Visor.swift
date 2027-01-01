@@ -146,6 +146,7 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
     func mostrar(_ s: String, fase: EstadoVisor.Fase, acao: String? = nil, lance: (total: Int, conta: String, faixa: Int)? = nil) {
         e.lance = lance; e.titulo = s; e.fase = fase; e.acao = acao; ajustar()
     }
+    var quadro: NSRect { janela.frame }
     /// O ponteiro está em cima: alguém está lendo.
     var lendo: Bool { e.aberto && janela.isVisible && janela.frame.contains(NSEvent.mouseLocation) }
     /// Trabalhando sem dizer nada: só as barras se mexem.
@@ -172,6 +173,10 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
             guard let i = r.cgImage, let d = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) else { continue }
             try d.write(to: URL(fileURLWithPath: pasta).appendingPathComponent(nome + ".png"))
         }
+        let quadros = HStack(spacing: 0) { ForEach([0.08, 0.3, 0.55, 0.8], id: \.self) { t in let e = EstadoVisor(); let _ = (e.fase = .ouvindo)
+            ZStack { VistaOnda(base: CGSize(width: 42, height: 20), parada: t); VistaVisor(e: e) }.frame(width: 390, height: 370) } }
+        let r = ImageRenderer(content: quadros.background(Color(white: 0.92))); r.scale = 1
+        if let i = r.cgImage { try NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: pasta).appendingPathComponent("12-estalo.png")) }
     }
 }
 
@@ -203,6 +208,35 @@ final class PainelFlutuante: NSPanel { override var canBecomeKey: Bool { false }
         sumir = Task { try? await Task.sleep(for: .seconds(fica ? 45 : 0.6)); if !Task.isCancelled { apagar() } }
     }
     func apagar() { sumir?.cancel(); fixo = false; janelas.forEach { $0.orderOut(nil) } }
+}
+/// Dois anéis que saem da cápsula: "ouvi o seu estalo". Deixa o clique passar e some em meio segundo.
+@MainActor final class Onda {
+    static let lado: CGFloat = 340, dura = 0.6
+    private var janela: NSPanel?, sumir: Task<Void, Never>?
+    func soltar(em q: NSRect) {
+        let j = janela ?? { let j = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+            j.level = .statusBar; j.isOpaque = false; j.backgroundColor = .clear; j.ignoresMouseEvents = true; j.hidesOnDeactivate = false; j.hasShadow = false; j.sharingType = .readOnly
+            j.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]; j.setAccessibilityElement(false); return j }(); janela = j
+        let w = q.width + Self.lado, h = q.height + Self.lado
+        j.contentView = NSHostingView(rootView: VistaOnda(base: q.size)); j.setFrame(.init(x: q.midX - w / 2, y: q.midY - h / 2, width: w, height: h), display: true); j.orderFrontRegardless()
+        sumir?.cancel(); sumir = Task { try? await Task.sleep(for: .seconds(Self.dura + 0.1)); if !Task.isCancelled { j.orderOut(nil); j.contentView = nil } }
+    }
+}
+struct VistaOnda: View {
+    let base: CGSize; var parada: Double?
+    @Environment(\.accessibilityReduceMotion) private var calmo
+    @State private var inicio = Date()
+    private func anel(_ atraso: Double, _ t: Double) -> some View {
+        let p = max(0, min(1, (t - atraso) / (1 - atraso))), abre = calmo ? 10 : 10 + (Onda.lado - 30) * (1 - pow(1 - p, 3))
+        return RoundedRectangle(cornerRadius: (base.height + abre) / 2, style: .continuous).strokeBorder(LinearGradient(colors: [Tinta.orquidea, Tinta.lilas], startPoint: .leading, endPoint: .trailing), lineWidth: 5 - 3.5 * p)
+            .shadow(color: Tinta.lilas.opacity(0.9), radius: 10).frame(width: base.width + abre, height: base.height + abre).opacity(p <= 0 ? 0 : (1 - p) * 1.4)
+    }
+    var body: some View {
+        TimelineView(.animation(paused: parada != nil)) { q in
+            let t = parada ?? max(0.01, q.date.timeIntervalSince(inicio) / Onda.dura)
+            ZStack { anel(0, t); anel(0.22, t) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
 }
 struct VistaMarca: View {
     let texto: String?, forma: String, tamanho: CGSize

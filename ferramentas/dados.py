@@ -58,6 +58,11 @@ troca("dist=mix(Math.max(16.5*Math.min(est,1.75),e.dist*1.3),e.dist)", "dist=AFA
 troca('"use strict";\n/* ============================================================\n   2. CENA', '"use strict";const AFASTA=1.7,NITIDEZ=1.5; // 1,5 em vez de 2: metade dos pontos a pintar numa camada do tamanho da tela\n\n/* ============================================================\n   2. CENA')
 troca("  function medir(){\n", "  function medir(){return [.16,.90];\n")
 
+# o 3 da Fraunces tem o topo reto e, girado, passa por 5: nos dados vai a mesma letra da cápsula, de 3 redondo
+troca("x.font=`800 ${s}px Fraunces`;", "x.font=`800 ${s*(n>9?.98:1)}px ui-serif`;")
+# primeiro o dado para e mostra o número; só depois vêm o som do veredito e a cápsula
+troca("if(t>=lance.total)concluir(", "if(t>=lance.total+(lance.calmo?.3:.8))concluir(")
+
 # ---- som: em ligação os dados rolam calados
 troca("    alternar(){mudo=!mudo;", "    calar(v){mudo=v;if(m)m.saida.gain.value=v?0:VOLUME},\n    alternar(){mudo=!mudo;")
 

@@ -2,6 +2,14 @@
 
 Tudo em 28/12/2026, num MacBook com M1 e 8 GB. As falas de teste foram escritas por IA e parte delas já era conhecida quando o detector foi ajustado: leia os números como otimistas.
 
+## 0.37: estalo na hora e dado legível (31/12/2026)
+| O quê | Resultado |
+|---|---|
+| Tempo de um gatilho "role um D20 na tela" | 7,5 a 35 s antes, em 5 disparos reais, porque passava pelo Claude. Direto, o lance leva de 2,6 a 3,9 s |
+| Reconhecer o estalo | 71 a 96 ms depois do som, num estalo gravado |
+| Estalo falso vindo do som do Mac | 0 em 17 min de 51 gravações, passadas por uma sala simulada. **Falta medir ao vivo, com música** |
+| Número do dado e número da cápsula | Iguais em 32 lances e em 720 poses. O resultado sai 0,7 a 0,9 s depois de o dado parar; antes, 16 a 23 ms |
+
 ## 0.36: outras marcas de TV, Wi-Fi novo e respostas longas (31/12/2026)
 | Prova | Resultado |
 |---|---|

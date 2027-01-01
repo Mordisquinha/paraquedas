@@ -26,7 +26,7 @@ public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
         aoChamar = f; let mic = motor.inputNode, formato = mic.outputFormat(forBus: 0)
         guard formato.sampleRate > 0, formato.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
         let a = SNAudioStreamAnalyzer(format: formato); try a.add(Self.pedido(), withObserver: self); analise = a
-        mic.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] b, _ in
+        mic.installTap(onBus: 0, bufferSize: 2048, format: nil) { [weak self] b, _ in
             guard let self, b.format == formato, let de = b.floatChannelData, let c = AVAudioPCMBuffer(pcmFormat: b.format, frameCapacity: b.frameLength), let para = c.floatChannelData else { return }
             c.frameLength = b.frameLength; for i in 0..<Int(b.format.channelCount) { memcpy(para[i], de[i], Int(b.frameLength) * MemoryLayout<Float>.size) } // o original é reaproveitado pelo sistema
             var pico: Float = 0; vDSP_maxmgv(de[0], 1, &pico, vDSP_Length(b.frameLength)); self.blocos += 1
@@ -41,6 +41,18 @@ public final class Sons: NSObject, SNResultsObserving, @unchecked Sendable {
         anteriores.append(b)
         if restam > 0 { restam -= 1; for x in anteriores { analise?.analyze(x, atAudioFramePosition: posicao); posicao += AVAudioFramePosition(x.frameLength) }; anteriores = [] }
         else if anteriores.count > n { anteriores.removeFirst() }
+    }
+    /// Há um estalo (ou palma) na cópia do que o Mac tocou há pouco? Então não foi o dono. Sem isso, qualquer vídeo aberto calava os gatilhos.
+    public static func noMac() -> Double {
+        let n = Int(1.3 * Eco.taxa), fita = SomDoMac.um.fita, ate = Fita.posicao(mach_absolute_time())
+        return forca(fita.ler(ate - n, n))
+    }
+    static func forca(_ v: [Float]) -> Double {
+        final class O: NSObject, SNResultsObserving { var k = 0.0; func request(_ r: SNRequest, didProduce res: SNResult) { if let c = res as? SNClassificationResult { for n in Sons.minimos.keys { k = max(k, c.classification(forIdentifier: n)?.confidence ?? 0) } } } }
+        guard let b = AVAudioPCMBuffer(pcmFormat: SomDoMac.alvo, frameCapacity: AVAudioFrameCount(v.count)), let r = try? pedido() else { return 1 }
+        b.frameLength = AVAudioFrameCount(v.count); v.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress!, count: v.count) }
+        let o = O(), a = SNAudioStreamAnalyzer(format: b.format); guard (try? a.add(r, withObserver: o)) != nil else { return 1 }
+        a.analyze(b, atAudioFramePosition: 0); a.completeAnalysis(); return o.k
     }
     public var vivo: Bool { motor.isRunning }
     /// O mesmo motor de volta, sem fechar o microfone.

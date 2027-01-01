@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.36 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.37 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -142,7 +142,7 @@ O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participa
 - **Voz real em reunião não foi medida.** As provas usam frases escritas.
 - **Com o Mac tocando som alto, ele pode errar palavras suas.** Ele subtrai do microfone o som do próprio Mac, mas sobra um resto, e leva alguns segundos para aprender cada sala.
 - **Trabalho em projeto altera arquivos sem perguntar.** Antes de mexer, ele guarda o estado num ponto do git; diga "desfaz" para voltar. Projeto sem git ou recém-criado não tem esse ponto. Commit e publicação, só se você pedir.
-- **Gatilho por estalo pode disparar com um barulho parecido.** Quantas vezes isso acontece ainda não foi medido, e ele age sem perguntar: evite para mensagens delicadas. Esc interrompe.
+- **Gatilho por estalo pode disparar com um barulho parecido.** Com som saindo do Mac, ele confere se o estalo veio de lá, mas quantos disparos errados isso deixa passar na vida real ainda não foi medido. Ele age sem perguntar: evite para mensagens delicadas. Esc interrompe.
 - **A voz pode errar a pronúncia** de nomes próprios e palavras estrangeiras. A pronúncia do português foi escrita para este projeto.
 - **Grava quem estiver por perto.** O microfone não separa pessoas: avise em reuniões ou desligue a gravação.
 - **Alguns apps não descrevem seus botões**; neles, ele depende só da imagem e erra mais.

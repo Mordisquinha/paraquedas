@@ -4,6 +4,12 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.37
+- **O estalo responde na hora.** Uma onda sai da cápsula assim que ele ouve o estalo ou a palma.
+- **Gatilho simples não espera o Claude.** Dados, TV, volume, abrir e fechar app disparam direto; antes, "role um D20 na tela" levava de 7,5 a 35 s. O que precisa ler a tela, como mandar mensagem, continua passando por ele.
+- **Estalo vale com som tocando.** Só é ignorado se o próprio Mac tocou um estalo.
+- **O 3 dos dados não parece mais 5.** E o resultado só aparece 0,8 s depois de o dado parar.
+
 ## 0.36
 - **Mais oito famílias de TV.** Google TV e Android TV, Samsung, LG, Roku, Sony, Philips, Panasonic e Vizio, com as mesmas frases da Fire TV. **Testadas só com TVs simuladas, sem aparelho real.** O README diz o que cada uma não deixa fazer.
 - **Wi-Fi novo, TV nova: ele avisa.** Ao trocar de rede, procura uma TV e pergunta se você quer conectar. A que já conhece volta a obedecer sozinha. Se você recusar, não insiste naquela rede.

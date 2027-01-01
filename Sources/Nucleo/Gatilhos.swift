@@ -3,6 +3,8 @@ import Foundation
 /// "Toda vez que eu estalar o dedo, manda um 👍 para a Ana." O que dispara e o que fazer.
 public struct Gatilho: Codable, Sendable, Identifiable, Equatable {
     public var id: UUID, nome: String, evento: String, valor: String, faca: String, ligado: Bool, criado: Date, vezes: Int, ultima: Date?
+    /// O que o Claude entendeu desta ordem, guardado uma vez para o disparo não esperar por ele de novo.
+    public var plano: Decisao?
     init(nome: String, evento: String, valor: String, faca: String) { id = UUID(); self.nome = nome; self.evento = evento; self.valor = valor; self.faca = faca; ligado = true; criado = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded()); vezes = 0 }
     public var quando: String {
         switch evento { case "estalo": "Estalo de dedos"; case "palma": "Palma"; case "frase": "Ao ouvir “\(valor)”"; default: "Todo dia às \(valor)" }
@@ -56,10 +58,19 @@ public struct Gatilho: Codable, Sendable, Identifiable, Equatable {
         case "ligar": itens[n - 1].ligado = true; try gravar(); return "Gatilho ligado: \(g.nome)"
         case "alterar":
             if let e = p.evento { g.evento = e }; if let v = p.valor { g.valor = v }; if let t = p.texto { g.faca = t; g.nome = p.alvo ?? "" } else if let a = p.alvo { g.nome = a }
-            try Self.conferir(&g); itens[n - 1] = g; try gravar(); return "Gatilho alterado. \(g.quando): \(g.faca)"
+            try Self.conferir(&g); if g.faca != itens[n - 1].faca { g.plano = nil }; itens[n - 1] = g; try gravar(); return "Gatilho alterado. \(g.quando): \(g.faca)"
         default: throw Erro(t: "operacao inválida")
         }
     }
+    /// O que dá para fazer sem perguntar ao Claude: dados, TV, abrir e fechar app, e o que ele já entendeu antes.
+    public static func direto(_ g: Gatilho, tv: Bool) -> Decisao? {
+        if Mao.ouvir(g.faca) != nil { return Decisao(confianca: 100, acao: "dados") }
+        if let d = (tv ? Televisao.atalho(g.faca) : nil) ?? Maos.atalho(g.faca) { return d }
+        return g.plano.flatMap { Politica.rapida($0) || $0.acao == "tv" && tv ? $0 : nil }
+    }
+    /// O próximo que ainda não tem atalho nem foi entendido.
+    public func semPlano(tv: Bool) -> Gatilho? { itens.first { $0.ligado && $0.plano == nil && Self.direto($0, tv: tv) == nil } }
+    public func planejar(_ g: Gatilho, _ d: Decisao) { if let i = itens.firstIndex(where: { $0.id == g.id && $0.faca == g.faca }) { itens[i].plano = d; try? gravar() } }
     public func alternar(_ id: UUID) { if let i = itens.firstIndex(where: { $0.id == id }) { itens[i].ligado.toggle(); try? gravar() } }
     public func apagar(_ id: UUID) { itens.removeAll { $0.id == id }; try? gravar() }
     /// O que acompanha cada pedido, para ele saber o que já existe.

@@ -561,7 +561,7 @@ const Cena = (() => {
   function numeros(){ // 5 x 4 ladrilhos
     const t=384,c=document.createElement("canvas");c.width=t*5;c.height=t*4;const x=c.getContext("2d");x.fillStyle="#fff";x.textAlign="center";x.textBaseline="alphabetic";
     for(let n=1;n<=20;n++){const a=((n-1)%5+.5)*t,b=(Math.floor((n-1)/5)+.5)*t,s=n>9?122:142;
-      x.font=`800 ${s}px Fraunces`;x.fontVariantCaps="normal";const m=x.measureText(n),h=m.actualBoundingBoxAscent;
+      x.font=`800 ${s*(n>9?.98:1)}px ui-serif`;x.fontVariantCaps="normal";const m=x.measureText(n),h=m.actualBoundingBoxAscent;
       x.fillText(n,a-(m.actualBoundingBoxRight-m.actualBoundingBoxLeft)/2,b+h/2+4);
       if(n===6||n===9)x.fillRect(a-34,b+h/2+16,68,10)} // traço que separa o 6 do 9
     return c;
@@ -1008,7 +1008,7 @@ const Jogo = (() => {
         zoom=t>lance.perto?1:0;if(!zoom)foco=[est.dados.reduce((s,d)=>s+d.p[0],0)/n*.2,est.dados.reduce((s,d)=>s+d.p[2],0)/n*.2];arc=t<T?1.1*suave(t/.5):.1+1*(1-suave((t-T)/.8));
         const k=t/(T+.9);if(k<1)est.voo=[-17+34*k,7-13*k,1.21,suave(k*5)*suave((1-k)*5)];
       }
-      if(t>=lance.total)concluir(est.dados.map(d=>d.D.lerTopo(d.q).numero));
+      if(t>=lance.total+(lance.calmo?.3:.8))concluir(est.dados.map(d=>d.D.lerTopo(d.q).numero));
     }
     const a=1-Math.exp(-dt*3.6);
     est.zoom+=(zoom-est.zoom)*a;est.foco=est.foco.map((v,i)=>v+(foco[i]-v)*a);est.arc+=(arc-est.arc)*(1-Math.exp(-dt*9));
