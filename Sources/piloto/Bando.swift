@@ -97,7 +97,7 @@ enum Extensao {
         let ci = CIContext()
         let fora = OSAllocatedUnfairLock(initialState: false), ponte = ponte
         p.aoMudar = { [weak self] v in fora.withLock { $0 = v }; Task { @MainActor in guard let self, self.palco != nil else { return }; self.sumida = v; diario.notice("corvos sumida=\(v, privacy: .public)"); self.aoMudar(v) } }
-        p.aoContar = { [weak self] s in guard s.hasPrefix("mãos") else { return }; Task { @MainActor in self?.maos = s == "mãos: jutsu" ? "Jutsu! Segure" : s == "mãos: mao" ? "Vejo a mão, mas não é o jutsu" : "" } }
+        p.aoContar = { [weak self] s in guard s.hasPrefix("mãos") else { if !s.contains("quadros, mediana") { diario.notice("corvos: \(s, privacy: .public)") }; return }; Task { @MainActor in self?.maos = s == "mãos: jutsu" ? "Jutsu! Segure" : s == "mãos: mao" ? "Vejo a mão, mas não é o jutsu" : "" } }
         p.aoEnsinar = { [weak self] q, l in Task { @MainActor in self?.aprendeu(q, l) } }
         p.aoVer = { [weak self] q in
             ponte.mandar(q, sumida: fora.withLock { $0 })

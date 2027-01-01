@@ -306,6 +306,7 @@ import Nucleo
         ver(disparos(vezes(sim, 4) + vezes(nao, 5) + vezes(sim, 3)).isEmpty, "corvos: passar pelo gesto sem segurar não dispara")
         ver(disparos((0..<40).map { $0 % 3 == 0 ? sim : mao }).isEmpty && disparos((0..<40).map { $0 % 2 == 0 ? sim : nao }).isEmpty, "corvos: leitura que pisca não dispara")
         ver(disparos([sim, sim, sim, nao, sim, sim, sim, sim, sim]).count == 1, "corvos: uma falha de leitura não atrapalha")
+        ver(disparos([sim, sim, nao, sim, sim, nao, sim, sim, sim]).count == 1 && disparos([sim, mao, sim, sim, mao, sim, sim, mao, sim, sim, mao]).isEmpty, "corvos: quadro sem mão é tolerado, mão em outra forma não")
         ver(disparos((0..<30).map { V(.jutsu, onde: .init(x: 0.5 + 0.03 * Double($0), y: 0.3), palma: 0.1) }).isEmpty, "corvos: mão andando não dispara")
         ver(disparos(vezes(sim, 50)).count == 1, "corvos: segurar não fica sumindo e voltando")
         ver(disparos(vezes(sim, 8) + vezes(nao, 8) + vezes(sim, 8)).count == 2, "corvos: soltar e repetir volta")

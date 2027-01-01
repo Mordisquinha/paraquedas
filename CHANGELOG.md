@@ -4,6 +4,11 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.48.3
+- **O jutsu é reconhecido de mais longe.** Com a pessoa à distância normal de uma ligação, as mãos ficavam pequenas demais no recorte analisado e o gesto não era visto. Agora o app procura em mais de um tamanho. Em cenas montadas para o teste, acertou 47 de 60, contra 29 antes.
+- Coração com as mãos e "ok" deixam de ser confundidos com o jutsu: os indicadores precisam estar em pé.
+- O registro do app passa a dizer, só em números, por que o gesto não disparou.
+
 ## 0.48.2
 - **Volume da TV.** O controle acompanha o volume e o mudo do aparelho Google Cast enquanto a janela está visível. Se o aparelho demorar ou falhar, o controle avisa e tenta de novo. Só mostra zero quando o aparelho confirma esse valor ou você arrasta o controle até zero.
 
