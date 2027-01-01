@@ -4,6 +4,22 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.48.2
+- **Volume da TV.** O controle acompanha o volume e o mudo do aparelho Google Cast enquanto a janela está visível. Se o aparelho demorar ou falhar, o controle avisa e tenta de novo. Só mostra zero quando o aparelho confirma esse valor ou você arrasta o controle até zero.
+
+## 0.48.1
+- **Controle da Fire TV.** O painel mostra o título, o estado e o tempo estimado quando disponíveis. Após pausar, continuar, avançar ou voltar, consulta a TV de novo. O botão de reprodução indica a ação disponível.
+
+## 0.48
+- **Transmissão da Fire TV no controle.** A janela visível recebe até 10 quadros por segundo, sem áudio. A transmissão pausa quando a janela fica oculta e retoma quando ela reaparece.
+- Quando a TV envia apenas uma legenda sobre preto, o controle mantém a última captura parcial com o horário entre falas. A proteção de vídeo dos aplicativos continua valendo.
+
+## 0.47.3
+- **Prévia da Fire TV.** O controle agora mostra detalhes pequenos sobre fundo preto e busca a imagem de novo enquanto a captura estiver escura e a janela em primeiro plano. O vídeo protegido continua fora da captura.
+
+## 0.47.2
+- **Controle da TV.** A CPU do Mac agora redimensiona a prévia da Fire TV para telas comuns e Retina. O macOS continua responsável pela composição da janela. A captura na TV e as restrições dos apps permanecem iguais.
+
 ## 0.47.1
 - **O controle da TV diz por que não há imagem.** Com um filme tocando, o Prime Video entrega a tela preta, e a janela voltava ao desenho sem explicar. Agora mostra "Prime Video esconde o vídeo", ou o motivo do erro. Os menus continuam aparecendo.
 

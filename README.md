@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.47.1 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.48.2 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -110,7 +110,11 @@ Clique em **Conectar uma TV…** no menu. Ele acha as TVs do seu Wi-Fi e mostra,
 
 Depois, é falar. Ele faz calado e só aparece quando você pergunta algo, quando dá erro ou antes de uma compra. Cada tecla leva cerca de **0,02 s**; pelo caminho comum, levava 1,1 s.
 
-**Ele também vê a tela da TV, na Fire TV.** Peça "mostra um print da TV" ou pergunte o que está escrito nela. A imagem chega em cerca de **2 s**, e a janela do controle mostra a tela e se atualiza depois de cada tecla. As outras marcas não entregam a imagem. O Prime Video esconde o filme enquanto toca, e outros apps podem fazer o mesmo: aí só os menus aparecem, e ele avisa.
+**A telinha transmite a Fire TV enquanto o controle está visível.** A prévia recebe até 10 quadros por segundo, sem áudio. Funciona também com o controle físico. Se você minimizar, cobrir por completo ou fechar a janela, a transmissão para. Selecione a prévia para reconectar. Em modelos sem suporte ao fluxo contínuo, o Paraquedas tenta mostrar fotos periódicas.
+
+**Para acompanhar o filme**, o controle mostra o título, a reprodução ou pausa e a posição quando a Fire TV informa esses dados. Durante a reprodução, o tempo é uma estimativa calculada a partir da última posição e da velocidade informadas pelo aplicativo. O controle consulta a TV a cada quatro segundos e depois dos comandos de reprodução.
+
+**O vídeo protegido pode ficar preto.** O Prime Video às vezes só envia a legenda. Entre as falas, a prévia mantém a última captura parcial com o horário. Esses quadros ficam na memória do controle, fora do histórico. Para salvar um print separado, peça “mostra um print da TV”. As outras marcas não entregam a imagem da tela.
 
 | TV | Para conectar | O que ela não deixa |
 |---|---|---|
@@ -126,7 +130,7 @@ Depois, é falar. Ele faz calado e só aparece quando você pergunta algo, quand
 
 - **Ficam de fora:** Apple TV, Hisense com VIDAA, Panasonic de 2019 em diante e Fire TV com Vega OS, como o Stick 4K Select.
 - **A Fire TV exige a Depuração ADB.** Quem você autorizar ganha controle amplo dela: use só na rede de casa.
-- **Na Fire TV, o volume é do televisor**, então ele precisa aceitar Google Cast.
+- **Na Fire TV, o volume é do televisor**, então ele precisa aceitar Google Cast. Com o controle visível, o Paraquedas consulta o nível e o mudo a cada dois segundos. Se a leitura falhar, ele avisa e tenta novamente.
 - **Desligar põe a Fire TV em repouso.** O televisor apaga junto só se estiver configurado para isso.
 
 ## O seu Muse, dentro do Paraquedas

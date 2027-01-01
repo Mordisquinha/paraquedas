@@ -66,6 +66,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `piloto/JanelaTV.swift` | Tela de conexão, que segue sozinha, e o controle na tela |
 | `piloto/Atalhos.swift` | O menu principal do app. Ele não aparece, mas sem ele o macOS não entrega ⌘C, ⌘V, ⌘W e os outros a nenhuma janela |
 | `ferramentas/{dex,foto}.py` | Gera o ajudante (1 KB) que pede a tela da Fire TV já reduzida e em JPEG. Sem ele, usa o `screencap` do Android |
+| `ferramentas/fluxo_tv.py` | Gera o ajudante da transmissão no controle da TV: 480×270, um quadro por pedido do Mac, até 10 por segundo. Se falhar, a janela volta às fotos |
 | `ferramentas/teclado.py` | Gera o ajudante de teclas (1 KB) que roda na TV enquanto a conexão está aberta |
 | `Nucleo/Recorte.swift` | Print de um trecho: fotografa a janela em resolução cheia e encaixa o corte nas linhas de texto |
 | `Nucleo/Participantes.swift` | Transcreve no Mac o que sai do computador e diz se uma frase do microfone veio dele |

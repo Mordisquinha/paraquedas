@@ -168,6 +168,57 @@ actor Adb {
     }
 }
 
+/// Um canal ADB exclusivo para a prévia, independente das teclas e dos prints.
+extension Adb {
+    func transmitir(_ entregar: (Data, Bool) async throws -> Void) async throws {
+        let dex = "/data/local/tmp/paraquedas-fluxo1.dex"
+        defer { fechar() }
+        _ = try await ja("test -s \(dex) || { echo \(Self.fluxoTV) | base64 -d > \(dex); chmod 600 \(dex); }", 6)
+        guard let f = fio else { throw ErroTV.naoAchei }
+        canal += 1
+        let meu = canal
+        let remoto = try await f.prazo(6) {
+            let comando = "exec:CLASSPATH=\(dex) exec app_process /system/bin FluxoTV 2>/dev/null\0"
+            try await f.mandar(Self.pacote(Self.open, meu, 0, Data(comando.utf8)))
+            let m = try await receber(f)
+            guard m.b == meu, m.c == Self.okay else { throw ErroTV.recusou("A TV não abriu a transmissão") }
+            return m.a
+        }
+        while true {
+            try Task.checkCancellation()
+            let inicio = ContinuousClock.now
+            let jpeg = try await f.prazo(6) {
+                try await f.mandar(Self.pacote(Self.wrte, meu, remoto, Data([1])))
+                var bytes = Data(), tamanho: Int?
+                while true {
+                    let m = try await receber(f)
+                    guard m.b == meu, m.a == remoto else { throw ErroTV.recusou("Canal de imagem inválido") }
+                    if m.c == Self.okay { continue }
+                    guard m.c == Self.wrte else { throw ErroTV.recusou("A TV encerrou a transmissão") }
+                    try await f.mandar(Self.pacote(Self.okay, meu, remoto))
+                    bytes.append(m.d)
+                    if tamanho == nil, bytes.count >= 4 {
+                        let n = bytes.prefix(4).reduce(0) { $0 * 256 + Int($1) }
+                        guard (4...1_048_576).contains(n) else { throw ErroTV.recusou("Tamanho de quadro inválido") }
+                        tamanho = n
+                    }
+                    if let tamanho, bytes.count >= tamanho + 4 {
+                        guard bytes.count == tamanho + 4 else { throw ErroTV.recusou("Quadro de TV inválido") }
+                        return Data(bytes.dropFirst(4))
+                    }
+                }
+            }
+            guard let quadro = Televisao.revelar(jpeg) else { throw ErroTV.recusou("Não consegui ler a imagem da TV") }
+            try await entregar(quadro.jpeg, quadro.preta)
+            // Até dez quadros por segundo. Não acumula imagens quando o Wi-Fi demora.
+            try await Task.sleep(until: inicio.advanced(by: .milliseconds(100)), clock: .continuous)
+        }
+    }
+
+    /// Gerado por ferramentas/fluxo_tv.py.
+    private static let fluxoTV = "ZGV4CjAzNQDs2gjJbHw+ITCV8Io19BJ++2q9NAmIAyFYBQAAcAAAAHhWNBIAAAAAAAAAAMQEAAAiAAAAcAAAABAAAAD4AAAABwAAADgBAAADAAAAjAEAAA0AAACkAQAAAQAAAAwCAAAsAwAALAIAAOoCAADyAgAA9QIAAPsCAAAGAwAADQMAADcDAABSAwAAawMAAIoDAACrAwAAxwMAAN4DAAD2AwAADQQAACEEAAA1BAAAOAQAADwEAABABAAAQwQAAEkEAABeBAAAaAQAAG8EAABzBAAAeQQAAH4EAACEBAAAjQQAAJQEAACgBAAApgQAALAEAAABAAAAAwAAAAUAAAAGAAAABwAAAAgAAAAJAAAACgAAAAsAAAAMAAAADQAAAA4AAAAPAAAAEAAAABMAAAAVAAAAAQAAAAAAAAAAAAAABAAAAAMAAAC8AgAAEAAAAA0AAAAAAAAAEQAAAA0AAADIAgAAEgAAAA0AAADQAgAAEgAAAA0AAADYAgAAFAAAAA4AAADgAgAAAgACAAIAAAAMAAgAGAAAAAwACgAaAAAAAQAFABkAAAADAAYAFgAAAAMAAgAcAAAABAACAAAAAAAFAAEAHgAAAAYAAgAAAAAABgACAB0AAAAGAAAAHwAAAAYABAAhAAAABwAEAAAAAAAHAAIAFwAAAAcAAwAgAAAACAAAABsAAAABAAAAAQAAAAsAAAAAAAAA/////wAAAAC5BAAAAAAAAAwAAQAEAAAAAAAAAD8AAAAiAAQAcBADAAAAEwHgARMCDgESAyIEBgBwEAUABABiCAIAIgUHAHAgCQCFAGIGAQASF24QDAAGAAoIM3ghAHFABAAQMgwIbhAGAAQAYgkAABMKSwBuQAEAmEpuEAIACABuEAcABAAKCG4gCwCFAG4gCABUAG4QCgAFACjcDgAAAAQAAAAEAAAAAAAAAAEAAAAAAAAAAQAAAAkAAAABAAAADwAAAAMAAAACAAAACQAGPGluaXQ+AAFJAARKUEVHAAlMRmx1eG9UVjsABUxMSUlJAChMYW5kcm9pZC9ncmFwaGljcy9CaXRtYXAkQ29tcHJlc3NGb3JtYXQ7ABlMYW5kcm9pZC9ncmFwaGljcy9CaXRtYXA7ABdMYW5kcm9pZC9ncmFwaGljcy9SZWN0OwAdTGFuZHJvaWQvdmlldy9TdXJmYWNlQ29udHJvbDsAH0xqYXZhL2lvL0J5dGVBcnJheU91dHB1dFN0cmVhbTsAGkxqYXZhL2lvL0RhdGFPdXRwdXRTdHJlYW07ABVMamF2YS9pby9JbnB1dFN0cmVhbTsAFkxqYXZhL2lvL091dHB1dFN0cmVhbTsAFUxqYXZhL2lvL1ByaW50U3RyZWFtOwASTGphdmEvbGFuZy9PYmplY3Q7ABJMamF2YS9sYW5nL1N5c3RlbTsAAVYAAlZJAAJWTAABWgAEWkxJTAATW0xqYXZhL2xhbmcvU3RyaW5nOwAIY29tcHJlc3MABWZsdXNoAAJpbgAEbWFpbgADb3V0AARyZWFkAAdyZWN5Y2xlAAVyZXNldAAKc2NyZWVuc2hvdAAEc2l6ZQAId3JpdGVJbnQAB3dyaXRlVG8AAAABAAAJrAQAAAAMAAAAAAAAAAEAAAAAAAAAAQAAACIAAABwAAAAAgAAABAAAAD4AAAAAwAAAAcAAAA4AQAABAAAAAMAAACMAQAABQAAAA0AAACkAQAABgAAAAEAAAAMAgAAASAAAAEAAAAsAgAAARAAAAUAAAC8AgAAAiAAACIAAADqAgAAACAAAAEAAAC5BAAAABAAAAEAAADEBAAA"
+}
+
 /// O ajudante que fica aberto na TV recebendo teclas: 0,02 s cada, contra 1,1 s de um `input keyevent`. Tem uma conexão só dele.
 extension Adb {
     /// "keyevent 22" ou "text ola". Volta quando a TV terminou de tratar a tecla.

@@ -116,6 +116,23 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
     }
 
     // MARK: a imagem
+    /// Enquanto o controle estiver visível. Não grava nem repassa os quadros ao histórico.
+    public func transmitir(_ exibir: @MainActor (Foto) async throws -> Void) async throws {
+        guard let tv = conexao?.tv, !daMarca else { throw ErroTV.semConexao }
+        let canal = Adb(tv.ip, porta: porta, chave: try ChaveTV.daqui(pasta))
+        var proximaConsulta = ContinuousClock.now, nome: String?
+        try await canal.transmitir { jpeg, preta in
+            try Task.checkCancellation()
+            guard conexao?.tv.id == tv.id else { throw ErroTV.semConexao }
+            if preta && ContinuousClock.now >= proximaConsulta {
+                let pacote = try await naFrente()
+                nome = Self.apps.first { $0.pacotes.contains(pacote) }?.nome
+                proximaConsulta = .now.advanced(by: .seconds(4))
+            } else if !preta { proximaConsulta = .now; nome = nil }
+            try await exibir(Foto(jpeg: jpeg, app: nome, preta: preta))
+        }
+    }
+
     /// A tela da TV neste instante. `preta`: o app esconde o vídeo de quem captura, ou a TV está apagada.
     public struct Foto: Sendable { public let jpeg: Data, app: String?, preta: Bool }
     /// `nitida`: em resolução cheia, para virar print. Sem ela vem menor e meio segundo antes, o bastante para ler a tela.
@@ -170,15 +187,55 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
         let t = Self.tocando(d); var app = t?.pacote ?? ""; if app.isEmpty { app = (try? await naFrente()) ?? "" }; let nome = Self.apps.first { $0.pacotes.contains(app) }?.nome
         return [nome, t.map { ($0.parado ? "pausado" : "tocando") + ($0.titulo.isEmpty ? "" : ": “\($0.titulo)”") }].compactMap { $0 }.joined(separator: ", ")
     }
-    /// Lê a sessão de mídia ativa do Android. Prefere a que está tocando à pausada.
-    static func tocando(_ d: String) -> (pacote: String, titulo: String, parado: Bool)? {
-        var v: [(pacote: String, titulo: String, parado: Bool)] = []
+    public struct Reproducao: Sendable {
+        public let pacote: String, titulo: String, parado: Bool
+        public let segundos: Double?
+        let velocidade: Double
+        public let medida = Date()
+
+        /// Entre leituras só o relógio avança. Sem informação de posição, omite o contador.
+        public func tempo(em data: Date) -> String? {
+            guard let segundos else { return nil }
+            let total = segundos + max(0, data.timeIntervalSince(medida)) * velocidade
+            guard total.isFinite, total < 1e10 else { return nil }
+            let n = Int(max(0, total))
+            return n < 3600 ? String(format: "%02d:%02d", n / 60, n % 60)
+                            : String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60)
+        }
+    }
+
+    /// O Android informa a posição no instante de "updated", no relógio da TV.
+    public func reproducao() async throws -> Reproducao? {
+        guard conexao != nil, !daMarca else { return nil }
+        let dados = try await rodar("cat /proc/uptime; dumpsys media_session", limite: 2)
+        return Self.tocando(dados)
+    }
+
+    public static func tocando(_ d: String) -> Reproducao? {
+        let agora = Double(d.prefix { !$0.isWhitespace })
+        var pausada: Reproducao?
         for b in d.components(separatedBy: "package=").dropFirst() {
             guard let e = b.firstMatch(of: #/state=PlaybackState \{state=(?:[A-Z_]+\()?(\d+)/#), ["2", "3"].contains(String(e.1)), !b.contains("active=false") else { continue }
             let t = b.firstMatch(of: #/description=([^\n]*)/#).map { String($0.1).components(separatedBy: ", ").filter { !$0.isEmpty && $0 != "null" }.joined(separator: ", ") } ?? ""
-            v.append((String(b.prefix { !$0.isWhitespace }), Memoria.uma(t, 200), e.1 == "2"))
+            let estado = b[e.range.upperBound...].prefix { $0 != "}" && $0 != "\n" }
+            let pausado = e.1 == "2"
+            let ms = estado.firstMatch(of: #/,\s*position=(-?\d+)/#).flatMap { Double($0.1) }
+            let velocidade = estado.firstMatch(of: #/,\s*speed=(-?[\d.]+)/#).flatMap { Double($0.1) }
+            let atualizado = estado.firstMatch(of: #/,\s*updated=(\d+)/#).flatMap { Double($0.1) }
+            var segundos: Double?
+            if let ms, ms >= 0, ms.isFinite {
+                if pausado { segundos = ms / 1000 }
+                else if let agora, let atualizado, atualizado > 0, atualizado <= agora * 1000 + 1000,
+                        let velocidade, velocidade.isFinite {
+                    segundos = ms / 1000 + max(0, agora - atualizado / 1000) * velocidade
+                }
+            }
+            let item = Reproducao(pacote: String(b.prefix { !$0.isWhitespace }), titulo: Memoria.uma(t, 200),
+                                   parado: pausado, segundos: segundos, velocidade: pausado ? 0 : velocidade ?? 0)
+            if !pausado { return item }
+            if pausada == nil { pausada = item }
         }
-        return v.first { !$0.parado } ?? v.first
+        return pausada
     }
     /// "Voltar 10 segundos" são 10 segundos, não 10 toques, mesmo que a ordem tenha vindo sem o "s".
     public static func comTempo(_ ordem: String, _ fala: String) -> String {

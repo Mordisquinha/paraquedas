@@ -223,8 +223,15 @@ import Nucleo
             if n == "roku" { e.conexao = .init(tv: Aparelho(id: "1", nome: "TV da sala", ip: "", marca: .roku), som: nil) }
             if n == "samsung" { e.conexao = .init(tv: Aparelho(id: "1", nome: "TV da sala", ip: "", marca: .samsung), som: nil); e.temVolume = true; e.nivel = 12 }
             if n == "som" { e.caixas = [Aparelho(id: "1", nome: "TV da sala", ip: "", modelo: "Android TV"), Aparelho(id: "2", nome: "Caixa da cozinha", ip: "", modelo: "Nest Mini", imagem: false)] }
-            if let f = ProcessInfo.processInfo.environment["PILOTO_CAMERA"] { e.tela = NSImage(contentsOfFile: f) }
-            if n == "escondida" { e.etapa = .pronta; e.conexao = .init(tv: Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), som: Aparelho(id: "2", nome: "TV da sala", ip: "")); e.temVolume = true; e.nivel = 24; e.escondida = "Prime Video" }
+            if let f = ProcessInfo.processInfo.environment["PILOTO_CAMERA"] { e.tela = await PreviaTV.preparar(try Data(contentsOf: URL(fileURLWithPath: f))) }
+            if n == "escondida" { e.etapa = .pronta; e.conexao = .init(tv: Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), som: Aparelho(id: "2", nome: "TV da sala", ip: "")); e.temVolume = true; e.nivel = 24; e.apresentar(e.tela, preta: true, app: "Prime Video") }
+            if n == "filme" || n == "pausa" {
+                e.etapa = .pronta
+                e.conexao = .init(tv: Aparelho(id: "1", nome: "Fire TV", ip: ""), som: nil)
+                e.apresentar(nil, preta: true, app: "Prime Video")
+                let estado = n == "filme" ? 3 : 2
+                e.reproducao = Televisao.tocando("120.00 100\npackage=com.amazon.firebat\n active=true\n state=PlaybackState {state=\(estado), position=2760000, speed=1.0, updated=80000}\n metadata: description=O caminho das marés, null")
+            }
             if n == "pronta" { e.conexao = .init(tv: Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), som: Aparelho(id: "2", nome: "TV da sala", ip: "")); e.temVolume = true; e.nivel = 24; e.acesa = a.count > 3 ? a[3] : nil }
             let v = NSHostingView(rootView: VistaTV(e: e)); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.6))
@@ -417,8 +424,27 @@ import Nucleo
             ver(quer.allSatisfy { Televisao.querFoto($0) && Televisao.atalho($0)?.alvo == "foto" } && !nega.contains(where: Televisao.querFoto), "TV: sabe quando é para mostrar a tela dela")
             ver(["o que está escrito na TV?", "quem é esse cara na TV?", "leia a sinopse que está na TV"].allSatisfy(Televisao.querVer) && !["volume da TV em 10", "o que está escrito aqui?"].contains(where: Televisao.querVer), "TV: sabe quando a resposta está na tela dela")
             ver(Televisao.separar("abrir netflix; foto") == ("abrir netflix", true) && Televisao.separar("foto") == ("", true) && Televisao.separar("volume 8") == ("volume 8", false) && Televisao.entende("foto"), "TV: separa a foto das ordens")
-            func png(_ claro: CGFloat) -> Data { let c = CGContext(data: nil, width: 640, height: 360, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; c.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 640, height: 360)); c.setFillColor(CGColor(red: claro, green: claro, blue: claro, alpha: 1)); c.fill(CGRect(x: 200, y: 20, width: 240, height: 120)); return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])! }
+            func png(_ claro: CGFloat, altura: Int = 120) -> Data { let c = CGContext(data: nil, width: 640, height: 360, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; c.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 640, height: 360)); c.setFillColor(CGColor(red: claro, green: claro, blue: claro, alpha: 1)); c.fill(CGRect(x: 200, y: 20, width: 240, height: altura)); return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])! }
             ver(Televisao.revelar(png(0))?.preta == true && Televisao.revelar(png(0.8))?.preta == false && Televisao.revelar(Data("erro".utf8)) == nil, "TV: percebe quando o app esconde o vídeo")
+            let previa = await PreviaTV.preparar(Televisao.revelar(png(0.8))?.jpeg ?? Data())
+            ver(previa?.normal.width == 240 && previa?.normal.height == 135 && previa?.retina.width == 480 && previa?.retina.height == 270, "TV: prévia em bitmap pronta para telas comuns e Retina")
+            ver(await PreviaTV.preparar(Data("erro".utf8)) == nil, "TV: rejeita uma prévia inválida")
+            let barra = Televisao.revelar(png(1, altura: 8))?.jpeg ?? Data()
+            ver(await PreviaTV.preparar(barra) != nil, "TV: mostra uma barra que ocupa menos de 1% da tela")
+            ver(await PreviaTV.preparar(Televisao.revelar(png(0))?.jpeg ?? Data()) == nil, "TV: não apresenta uma captura totalmente preta como prévia")
+            let controle = EstadoTV(.uma)
+            let detalhe = await PreviaTV.preparar(barra)
+            controle.apresentar(detalhe, preta: true, app: "Prime Video")
+            let horario = controle.parcial?.hora
+            controle.apresentar(nil, preta: true, app: "Prime Video")
+            ver(horario != nil && controle.parcial?.hora == horario && controle.tela != nil, "TV: mantém a última legenda com a hora original entre falas")
+            controle.apresentar(nil, preta: true, app: "Netflix")
+            ver(controle.tela == nil && controle.parcial == nil, "TV: troca de app limpa a legenda anterior")
+            controle.apresentar(detalhe, preta: true, app: "Prime Video")
+            controle.apresentar(previa, preta: false, app: "Prime Video")
+            ver(controle.parcial == nil && controle.tela != nil, "TV: imagem completa substitui a captura parcial")
+            controle.apresentar(nil, preta: true, app: "Prime Video")
+            ver(controle.tela == nil && controle.escondida != nil, "TV: não congela o menu sobre vídeo indisponível")
             func at(_ s: String) -> String? { Televisao.atalho(s)?.alvo }
             let certos = ["abrir a Netflix na minha TV": "abrir Netflix", "Volume da TV em 10": "volume 10", "mude o volume da minha TV para 10": "volume 10", "aumenta o volume da TV": "volume mais 2", "Abre o YouTube na TV, por favor": "abrir YouTube", "pausa a TV": "pause", "desliga a televisão": "desligar", "liga a Fire TV": "ligar", "abre a disney plus na tv": "abrir Disney+"], tortos = certos.filter { at($0.key) != $0.value }
             ver(tortos.isEmpty, "TV: pedido claro vai direto, sem ir ao Claude\(tortos.map { " | \($0.key) → \(at($0.key) ?? "nada")" }.joined())")
@@ -428,6 +454,15 @@ import Nucleo
             ver(Televisao.comTempo("retroceder 10", "voltar 10 segundos") == "retroceder 10s" && Televisao.comTempo("retroceder 2; play", "volta 2 minutos e dá play") == "retroceder 120s; play" && Televisao.comTempo("retroceder 10s", "volta 10 segundos") == "retroceder 10s" && Televisao.comTempo("baixo 2", "desce duas vezes") == "baixo 2", "TV: segundos são tempo, não toques")
             ver(Televisao.okSolto("ok", "abre no perfil de casal") && !Televisao.okSolto("ok", "aperta ok") && !Televisao.okSolto("abrir netflix", "abre a Netflix na TV"), "TV: não aperta OK sem ele pedir")
             for (b, s) in Televisao.provaDasMarcas() { ver(b, s) }
+            func sessao(_ estado: Int, _ posicao: Int, _ velocidade: Double, _ atualizado: Int) -> String {
+                "120.00 100.00\npackage=com.amazon.firebat\n active=true\n state=PlaybackState {state=\(estado), position=\(posicao), buffered position=9999, speed=\(velocidade), updated=\(atualizado)}"
+            }
+            let rodando = Televisao.tocando(sessao(3, 1000, 1, 60000))
+            ver(rodando.map { $0.tempo(em: $0.medida.addingTimeInterval(3)) == "01:04" } == true, "TV: calcula a posição a partir do relógio da Fire TV")
+            let pausa = Televisao.tocando(sessao(2, 3661000, 1, 60000))
+            ver(pausa.map { $0.tempo(em: $0.medida.addingTimeInterval(8)) == "1:01:01" } == true, "TV: o tempo não anda na pausa")
+            ver(Televisao.tocando(sessao(3, -1, 1, 60000))?.segundos == nil && Televisao.tocando(sessao(3, 0, 1, 0))?.segundos == nil, "TV: omite posição desconhecida e relógio ausente")
+            ver(Televisao.tocando(sessao(3, 10000, 1.5, 100000))?.segundos == 40, "TV: considera a velocidade informada pelo player")
             ver(Televisao.provaDaMidia(), "TV: lê o título de quem está tocando")
             ver(Televisao.provaDaChave(), "TV: a chave no formato do Android confere e a assinatura vale"); ver(Televisao.compras("Comprar por R$ 14,90") && Televisao.compras("Alugar filme") && !Televisao.compras("Assistir agora") && !Televisao.compras("Compartilhar"), "TV: reconhece botão que gasta dinheiro")
             let casa = UserDefaults(suiteName: "paraquedas.autoteste.tv")!; casa.removePersistentDomain(forName: "paraquedas.autoteste.tv"); let t = Televisao(guardar: casa, pasta: FileManager.default.temporaryDirectory)
