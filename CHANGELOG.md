@@ -4,6 +4,12 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.46
+- **O Muse também recebe imagens e áudios.** Em **Ajustes**, abaixo de "Mandar o meu histórico ao Muse", duas chaves novas: as telas, a câmera e a sua voz nos pedidos; e, à parte, as ligações e as conversas à volta. As duas vêm desligadas. Até quatro imagens vão soltas, e tudo vai num zip com a hora e a descrição de cada arquivo. Testado com uma conta real: o Muse abriu os arquivos, e oito remessas seguidas saíram sem falha.
+- **O que mostra ou diz senha, documento ou cartão fica fora.** O filtro lê o texto das imagens e a transcrição dos áudios. Ele erra: pode barrar um número comprido qualquer e pode deixar passar o que não reconheceu.
+- **Corrigido: o histórico parava de ir sozinho.** Na 0.45, com o painel do Muse fechado, a página não mostrava o campo de mensagem e o envio falhava em silêncio, tentando de novo sem sucesso.
+- **Ajustes cabe em telas baixas.** A janela passava da altura de um MacBook Air e cortava as últimas linhas; agora rola.
+
 ## 0.45
 - **O Muse agora fica dentro do Paraquedas.** A página oficial abre num painel ao lado. Entre uma vez na sua conta e peça por voz: "pede pro Muse reservar uma mesa". Testado com uma conta real: o pedido foi enviado em 0,6 s.
 - **O Muse pode acompanhar o seu histórico.** Ligue em **Ajustes › Mandar o meu histórico ao Muse**: de 3 em 3 horas vai só o que é novo, em silêncio. Na primeira vez vão os últimos 7 dias, em partes. Vem desligado. É só o texto dos pedidos e dos resultados; o que tem senha, documento ou cartão fica fora.

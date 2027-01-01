@@ -22,7 +22,9 @@
 | Conversa de cada tarefa, guardada no claude.ai | Sim, até você desligar | Com **Mostrar o chat das tarefas no Claude** ligado, como vem em instalações novas desde a 0.24: pedido, comandos, trechos de arquivos e respostas |
 | Ordens para a TV | O pedido, sim; a TV, não | A ordem vai do Mac direto à TV, pela sua rede. O Claude recebe o que você falou e se há uma TV conectada; ele não recebe o nome nem o endereço dela |
 | Pedido ao Muse | **Sim, à Meta, pela sua conta** | Só quando você pede. Vai o texto do pedido. Com senha, documento ou cartão, não sai |
-| Histórico, ao Muse | **Sim, à Meta, pela sua conta** | Só se você ligar em Ajustes, ou quando pedir. De 3 em 3 horas, os pedidos novos e os resultados, em texto; na primeira vez, os últimos 7 dias. Um resultado pode citar o que outra pessoa escreveu. Áudio, telas, câmera e conversas gravadas não vão. Desligar para os envios; o que já foi se apaga no Muse |
+| Histórico, ao Muse | **Sim, à Meta, pela sua conta** | Só se você ligar em Ajustes, ou quando pedir. De 3 em 3 horas, os pedidos novos e os resultados, em texto; na primeira vez, os últimos 7 dias. Um resultado pode citar o que outra pessoa escreveu. Áudio, telas e câmera só vão com as duas chaves seguintes. Desligar para os envios; o que já foi se apaga no Muse |
+| Imagens e áudios dos pedidos, ao Muse | **Sim, à Meta, pela sua conta** | Só se você ligar em Ajustes. Telas, câmera, vídeo e a sua voz, dos pedidos. O que mostra ou diz senha, documento ou cartão é barrado por um filtro, que pode errar |
+| Ligações e conversas à volta, ao Muse | **Sim, à Meta, pela sua conta** | Só se você ligar outra chave. Leva a voz e a tela de outras pessoas, que não têm como saber. Combine com elas antes |
 | Consulta de versão nova | Nada sobre você | Ao abrir e a cada 6 horas ele pergunta ao GitHub qual é a última versão. O GitHub vê o endereço de rede, como em qualquer página |
 
 Tirando essa consulta e o que vai ao Muse, o destino é a Anthropic, pelo Claude Code instalado no Mac e com o login do dono. As regras de retenção são as da conta dele.

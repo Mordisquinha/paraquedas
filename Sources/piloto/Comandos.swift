@@ -14,6 +14,10 @@ import Nucleo
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
         case "museaqui": // [quieto]: o painel do Muse à parte, com a conta da pessoa e sem microfone. Fica aberto até ela esconder
             let h = Memoria(arquivoHistorico).registros, m = MuseAqui(historico: { h }); m.ensaio = true; m.mostrar(chave: a.count == 1); if let w = NSApp.windows.first(where: { $0.title == "Muse" }) { print("janela", w.windowNumber) }; while m.aberto { try await Task.sleep(for: .seconds(1)) }
+        case "musepacotes": // quantas partes o histórico guardado daria; só conta, nada sai do Mac
+            let r = Memoria(arquivoHistorico).registros; for tudo in a.count > 1 ? [true] : [false] { let i0 = Date(); var de = i0.addingTimeInterval(-7 * 86400), n = 0, i = 0, o = 0, v = 0, b = 0, mb = 0.0, maior = 0.0, t = 0.0
+                while let p = try PacoteMuse.montar(pastaDiario, desde: de, tudo: tudo, pedidos: r) { let x = Double(p.zip.count) / 1e6; n += 1; i += p.imagens; o += p.audios; v += p.videos; b += p.barrados; mb += x; maior = max(maior, x + p.soltas.reduce(0) { $0 + Double($1.dados.count) / 1e6 }); de = p.ate; if !p.resta { break } }
+                t = -i0.timeIntervalSinceNow; print(tudo ? "com ligações e conversas:" : "só os pedidos:", n, "partes,", i, "imagens,", o, "áudios,", v, "vídeos,", b, "barrados,", Int(mb), "MB, maior envio", String(format: "%.1f MB, %.1f s por parte", maior, t / Double(max(1, n)))) }
         case "museaparprova": try await museAParProva(a[1])
         case "museaquiprova": try await museAquiProva(a[1], a[2])
         case "arquivos":
@@ -87,6 +91,11 @@ import Nucleo
             if a[2] != "sozinho" { await o.parar() }; try "\(a[2]): \(r)".write(toFile: a[1], atomically: true, encoding: .utf8)
         case "pesquisar": let t = Date(); print(try await Fundo(prompt: promptPesquisa, modelo: modeloAgente).buscar(a[1]), String(format: "| %.1fs", Date().timeIntervalSince(t)))
         case "historico": try await JanelaHistorico.retrato(Memoria(arquivoHistorico), Diario(pastaDiario), a[1])
+        case "ajustesjanela": // <png> <altura da tela>: a janela de verdade numa tela baixa, e se as últimas linhas aparecem rolando
+            let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false); w.appearance = NSAppearance(named: .darkAqua); w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
+            JanelaAjustes.encher(w, Ajustes(versao: Painel.versao, voz: true, gravar: true, passo: false, eco: true, erros: 2, falta: nil, fazer: { _ in nil }), teto: Double(a[2])! - 24); w.orderBack(nil); try await Task.sleep(for: .seconds(0.5)); let c = w.contentView!; c.layoutSubtreeIfNeeded()
+            func rolo(_ v: NSView) -> NSScrollView? { v as? NSScrollView ?? v.subviews.lazy.compactMap(rolo).first }; let r = rolo(c)!, d = r.documentView!; print("janela", c.bounds.size, "conteúdo", d.frame.size); r.contentView.scroll(to: .init(x: 0, y: d.isFlipped ? d.frame.height - r.contentView.bounds.height : 0)); r.reflectScrolledClipView(r.contentView); try await Task.sleep(for: .seconds(0.3))
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(w.windowNumber)", a[1]]; try p.run(); while p.isRunning { try await Task.sleep(for: .milliseconds(50)) }
         case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, voz: true, gravar: true, passo: false, eco: true, erros: 2, falta: a.contains("falta") ? "Gravação de Tela" : nil, extensao: a.contains("extensao") ? "1.1" : nil, cadastrando: a.contains("cadastrando"), fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))

@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.45 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.46 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -129,7 +129,7 @@ Depois, é falar. Ele faz calado e só aparece quando você pergunta algo, quand
 ## O seu Muse, dentro do Paraquedas
 Diga "pede pro Muse reservar uma mesa no sábado". A página oficial do [Muse](https://muse.ai/) abre num painel ao lado, e o Paraquedas escreve e envia o pedido. A resposta aparece ali mesmo. Você entra na sua conta uma vez; não há chave, servidor nem outro app para instalar.
 
-Para o Muse saber o que você faz no Mac, ligue **Ajustes › Mandar o meu histórico ao Muse**: de 3 em 3 horas vão os seus pedidos e os resultados, só em texto, sem abrir nada na tela. Vem desligado, porque isso fica com a Meta. Ou peça quando quiser: "manda meu histórico de hoje pro Muse".
+Para o Muse saber o que você faz no Mac, ligue **Ajustes › Mandar o meu histórico ao Muse**: de 3 em 3 horas vão os seus pedidos e os resultados, sem abrir nada na tela. Duas chaves ampliam o envio: **Incluir imagens e áudios dos pedidos** e **Incluir ligações e conversas à volta**. Tudo vem desligado, porque isso fica com a Meta, e a segunda leva a voz e a tela de outras pessoas: combine com elas antes. Ou peça quando quiser: "manda meu histórico de hoje pro Muse".
 
 **Ao atualizar**, uma tela mostra só os recursos novos que precisam de configuração, cada um com o seu botão.
 
@@ -149,6 +149,7 @@ O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participa
 
 ## O que ele ainda não faz bem
 - **O controle da TV foi provado em uma só Fire TV**: volume, o que está aberto e velocidade das teclas; abrir apps e buscar títulos ainda não. As outras marcas só foram testadas com TVs simuladas.
+- **O Muse recebe os arquivos, mas não sabemos o quanto ele aproveita.** As imagens vão soltas, até quatro por vez, e o resto num zip com índice.
 - **O Muse foi testado com uma conta só.** Se a Meta mudar a página, escrever o pedido pode parar de funcionar.
 - **Não é vídeo.** O Mac acompanha a tela ao vivo, mas o Claude recebe imagens.
 - **Voz real em reunião não foi medida.** As provas usam frases escritas.

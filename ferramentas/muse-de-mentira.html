@@ -4,7 +4,13 @@
 /* Como num site feito em React: o que vale é o estado, atualizado só pelo evento `input`. */
 const l=document.getElementById('l');let campo=null,estado='',mensagens=[],travado=false;
 const texto=()=>'value' in campo?campo.value:campo.innerText.trim(),por=t=>{if('value' in campo)campo.value=t;else campo.textContent=t;estado=t},rascunho=por;
-function entrar(tipo){document.getElementById('e').hidden=true;campo=document.createElement(tipo==='textarea'?'textarea':'div');campo.className='c';if(tipo==='textarea'){campo.rows=1;campo.placeholder='Mensagem'}else campo.contentEditable='true';document.body.append(campo);
-campo.addEventListener('input',()=>estado=texto());campo.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.shiftKey)return;e.preventDefault();if(travado||!estado.trim())return;mensagens.push(estado);const d=document.createElement('div');d.className='m';d.textContent=estado;l.append(d);por('');l.scrollTop=9e9})}
-function sair(){campo.remove();campo=null;document.getElementById('e').hidden=false}
+/* Anexos como no Muse: uma ficha por arquivo, com o botão de remover; enquanto sobe, não envia. */
+let anexos=[],chegaram=[],recusa=false;const barra=document.createElement('div'),fi=document.createElement('input');fi.type='file';fi.multiple=true;fi.hidden=true;
+fi.onchange=async()=>{if(recusa)return;for(const f of fi.files){const a={nome:f.name,tipo:f.type,bytes:f.size,pronto:false};anexos.push(a);const u=new Uint8Array(await f.slice(0,4).arrayBuffer());a.cabeca=[...u].map(x=>x.toString(16).padStart(2,'0')).join('');setTimeout(()=>{a.pronto=true;desenhar()},700)}desenhar()};
+function desenhar(){barra.replaceChildren(...anexos.map(a=>{const b=document.createElement('button');b.textContent=a.nome;b.setAttribute('aria-label','Remover anexo');b.onclick=()=>{anexos=anexos.filter(x=>x!==a);desenhar()};return b}));const e=document.createElement('button');e.textContent='Enviar';e.setAttribute('aria-label','Enviar');e.disabled=anexos.some(a=>!a.pronto);e.onclick=enviar;barra.append(e,fi)}
+function enviar(){if(travado||!estado.trim()||anexos.some(a=>!a.pronto))return;mensagens.push(estado);chegaram.push(anexos);anexos=[];desenhar();const d=document.createElement('div');d.className='m';d.textContent=estado;l.append(d);por('');l.scrollTop=9e9}
+function entrar(tipo){desenhar();document.getElementById('e').hidden=true;campo=document.createElement(tipo==='textarea'?'textarea':'div');campo.className='c';campo.style.display='none';requestAnimationFrame(()=>campo.style.display='block'); // como no Muse: escondida, a página não desenha o campo
+if(tipo==='textarea'){campo.rows=1;campo.placeholder='Mensagem'}else campo.contentEditable='true';document.body.append(barra,campo);
+campo.addEventListener('input',()=>estado=texto());campo.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.shiftKey)return;e.preventDefault();enviar()})}
+function sair(){barra.remove();campo.remove();campo=null;document.getElementById('e').hidden=false}
 </script>

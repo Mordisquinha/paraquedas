@@ -440,7 +440,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     private func ajustes() -> Ajustes {
         Ajustes(versao: Self.versao, voz: responderVoz, gravar: gravarTudo, passo: passoAPasso, eco: semEco, vivo: UserDefaults.standard.bool(forKey: "chatAoVivo"), erros: erros, falta: falta, nome: Nome.atual, tv: Televisao.uma.conexao?.tv.nome, sabe: fatos.itens.count, extensao: bando.extensao ? UserDefaults.standard.string(forKey: "extensaoVista") : nil, cadastrando: bando.instalando, atalho: teclaOuvir?.texto ?? "Nenhum", gravando: gravador != nil, recado: recado,
                 fazer: { [weak self] a in guard let self else { return nil }
-                    switch a { case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .tv: abrirTV(); case .memoria: abrirMemoria(); case .muse: abrirMuse(); case .aPar: MuseAqui.aPar.toggle(); if MuseAqui.aPar, !UserDefaults.standard.bool(forKey: "museEntrou") { abrirMuse() }; case .extensao: if bando.extensao { Extensao.abrirPagina() } else { bando.instalar() }; case .versao: Task { await self.procurarVersao(pedida: true) }; case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
+                    switch a { case .voz: trocarVoz(); case .gravar: trocarGravacao(); case .passo: trocarRitmo(); case .eco: trocarEco(); case .testar: testar(); case .errou: errou(); case .instrucoes: abrirInstrucoes(); case .permitir: abrirPermissao(); case .atalho: trocarAtalho(); case .tv: abrirTV(); case .memoria: abrirMemoria(); case .muse: abrirMuse(); case .aPar: MuseAqui.aPar.toggle(); if MuseAqui.aPar, !UserDefaults.standard.bool(forKey: "museEntrou") { abrirMuse() }; case .midia: MuseAqui.midia.toggle(); UserDefaults.standard.removeObject(forKey: "museProximo"); case .tudo: MuseAqui.tudo.toggle(); case .extensao: if bando.extensao { Extensao.abrirPagina() } else { bando.instalar() }; case .versao: Task { await self.procurarVersao(pedida: true) }; case .vivo: UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "chatAoVivo"), forKey: "chatAoVivo") }
                     return ajustes() },
                 nomear: { [weak self] t in do { try Nome.guardar(t); self?.novoNome(); return nil } catch { return error.localizedDescription } })
     }
@@ -535,7 +535,7 @@ private let diario = Logger(subsystem: "local.piloto.macos", category: "uso") //
     /// Nunca no meio de um pedido, de uma fala ou de uma reunião.
     private func porMuseAPar() {
         guard MuseAqui.aPar, UserDefaults.standard.bool(forKey: "museEntrou"), roteiro == nil, !pondoAPar, tarefa == nil, !Reuniao.emCurso(), Date().timeIntervalSince(ultimoSom) > 5 else { return }
-        pondoAPar = true; Task { await muse.porAPar(); pondoAPar = false }
+        pondoAPar = true; Task { await muse.porAPar(diario: pastaDiario); pondoAPar = false }
     }
     /// Escreve o pedido no Muse e conta o que aconteceu. A resposta fica no painel: o Paraquedas não lê a conversa.
     func levarAoMuse(_ texto: String, _ dito: String) async -> (texto: String, bem: Bool) {

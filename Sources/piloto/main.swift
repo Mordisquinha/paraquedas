@@ -51,7 +51,7 @@ if args.count > 1 {
     Task { @MainActor in
         do { try await Comandos.rodar(Array(args.dropFirst())); exit(0) } catch { print("ERRO", error); exit(1) }
     }
-    if args[1] == "dados" || args[1].hasPrefix("museaqui") { MainActor.assumeIsolated { NSApplication.shared.run() } } else { RunLoop.main.run() } // a animação só anda com o ciclo de janelas do app
+    if args[1] == "dados" || (args[1].hasPrefix("muse") || args[1] == "ajustesjanela") { MainActor.assumeIsolated { NSApplication.shared.run() } } else { RunLoop.main.run() } // a animação só anda com o ciclo de janelas do app
 } else {
     setbuf(stdout, nil)
     MainActor.assumeIsolated {

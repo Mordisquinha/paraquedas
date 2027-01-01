@@ -68,6 +68,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Recorte.swift` | Print de um trecho: fotografa a janela em resolução cheia e encaixa o corte nas linhas de texto |
 | `Nucleo/Participantes.swift` | Transcreve no Mac o que sai do computador e diz se uma frase do microfone veio dele |
 | `Nucleo/Chamada.swift` | Lê na janela do Google Meet o nome de quem está com o contorno azul |
+| `Nucleo/PacoteMuse.swift` | As imagens e os áudios do histórico, em remessas de até 15 MB: até quatro imagens soltas e um zip com `indice.txt`. Barra o que mostra ou diz senha ou documento |
 | `piloto/MuseAqui.swift`, `Nucleo/Muse.swift` | O Muse num painel: a página oficial, com a sessão da pessoa. O app só escreve no campo de mensagem e confere se ele esvaziou; nunca lê a conversa nem escreve por cima de um rascunho |
 | `piloto/Novidades.swift` | A tela depois de atualizar. **Recurso novo que pede configuração entra em `Novidade.todas`**, com a versão em que sai |
 | `piloto/Reabertura.swift` | Fecha por completo e só então abre a versão nova; volta à anterior se ela não ficar de pé |

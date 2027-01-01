@@ -23,7 +23,7 @@ import Nucleo
     private(set) var ultimoEnvio: Double?
     /// A página só é carregada quando alguém usa o Muse.
     var web: WKWebView { if let pagina { return pagina }; let w = carregar(); pagina = w; return w }
-    private var pagina: WKWebView?, calado = false, folga: Task<Void, Never>?
+    private var pagina: WKWebView?, calado = false, anexos: [Anexo] = [], folga: Task<Void, Never>?
     private func carregar() -> WKWebView {
         let c = WKWebViewConfiguration(); c.websiteDataStore = guardar ? .default() : .nonPersistent(); let w = WKWebView(frame: .init(x: 0, y: 0, width: 388, height: 590), configuration: c)
         w.navigationDelegate = self; w.uiDelegate = self; w.underPageBackgroundColor = NSColor(Tinta.fundo); w.load(URLRequest(url: casa)); return w
@@ -40,7 +40,12 @@ import Nucleo
     }
 
     func mostrar(chave: Bool = false) {
-        let w = janela ?? criar(); janela = w; w.orderFrontRegardless(); if chave { NSApp.activate(ignoringOtherApps: true); w.makeKey() }; folga?.cancel(); ligar()
+        let w = janela ?? criar(); janela = w; discreta = false; w.alphaValue = 1; w.ignoresMouseEvents = false; w.orderFrontRegardless(); if chave { NSApp.activate(ignoringOtherApps: true); w.makeKey() }; folga?.cancel(); ligar()
+    }
+    private var discreta = false
+    /// A página só desenha o campo de mensagem quando está à vista. Para enviar sem mostrar nada, a janela fica transparente e deixa o clique passar.
+    private func prepararDiscreta() {
+        guard !aberto else { return }; let w = janela ?? criar(); janela = w; discreta = true; w.alphaValue = 0.02; w.ignoresMouseEvents = true; w.orderFrontRegardless()
     }
     private func ligar() {
         guard vigia == nil else { return }
@@ -50,11 +55,12 @@ import Nucleo
     /// Escondida, a página ocupa memória à toa: depois de um tempo ela é descartada, se a pessoa não deixou um texto no campo.
     var carregada: Bool { pagina != nil }
     func soltar(_ s: Double) {
-        folga?.cancel(); folga = Task { try? await Task.sleep(for: .seconds(s)); guard !Task.isCancelled, !aberto, espera == nil, let p = pagina else { return }; if await js("return !!(t&&ler(t))") as? Bool == true { return }
+        // Com arquivos, a página fica ativa mais um pouco: o envio continua depois que o campo esvazia.
+        folga?.cancel(); folga = Task { try? await Task.sleep(for: .seconds(s)); if !Task.isCancelled, discreta { janela?.orderOut(nil); discreta = false }; guard !Task.isCancelled, !aberto, espera == nil, let p = pagina else { return }; if await js("return !!(t&&ler(t))") as? Bool == true { return }
             guard !Task.isCancelled, !aberto, espera == nil else { return }; janela?.contentView = nil; janela = nil; p.stopLoading(); pagina = nil; estado = .abrindo }
     }
     func windowWillClose(_ n: Notification) { if n.object as? NSWindow === janela { esconder() } else { popups.removeAll { $0 === n.object as? NSWindow } } }
-    var aberto: Bool { janela?.isVisible == true }
+    var aberto: Bool { janela?.isVisible == true && !discreta }
     /// Escreve e envia. Volta quando a página aceitou, ou com o que falta.
     func levar(_ t: String) async -> (texto: String, bem: Bool) {
         for _ in 0..<150 where calado { try? await Task.sleep(for: .milliseconds(100)) } // o envio silencioso termina antes
@@ -63,22 +69,33 @@ import Nucleo
         switch f { case .enviado: return ("Passei para o \(n)", true); case .entrar: return ("Entre na sua conta do Muse, no painel, e eu envio em seguida", true); case .rascunho: return ("Há um texto seu no campo do \(n). Envie ou apague, e eu continuo", true); case .falhou: return ("Não consegui enviar ao \(n). Veja o painel", false) }
     }
     /// O mesmo, sem mostrar nada. Se a pessoa não entrou na conta ou deixou um texto no campo, desiste e tenta outra hora.
-    func levarCalado(_ t: String) async -> Bool {
-        guard espera == nil, !calado else { return false }; calado = true; folga?.cancel(); _ = web; espera = t; desde = Date(); ligar()
-        let f = await withCheckedContinuation { c in depois = { c.resume(returning: $0) } }; if f != .enviado { espera = nil; estado = .abrindo }; calado = false
-        if !aberto { vigia?.cancel(); vigia = nil; soltar(60) }; return f == .enviado
+    func levarCalado(_ t: String, _ a: [Anexo] = []) async -> Bool {
+        guard espera == nil, !calado else { return false }; calado = true; anexos = a; folga?.cancel(); prepararDiscreta(); espera = t; desde = Date(); ligar()
+        let f = await withCheckedContinuation { c in depois = { c.resume(returning: $0) } }; anexos = []; if f != .enviado { espera = nil; estado = .abrindo }; calado = false
+        if !aberto { vigia?.cancel(); vigia = nil; if a.isEmpty || f != .enviado { janela?.orderOut(nil); discreta = false; soltar(60) } else { soltar(300) } }; return f == .enviado
     }
 
     // MARK: o histórico, sozinho
     static let intervalo = 3 * 3600.0
     static var aPar: Bool { get { UserDefaults.standard.bool(forKey: "museAPar") } set { UserDefaults.standard.set(newValue, forKey: "museAPar") } }
+    /// As imagens e os áudios dos pedidos; e, à parte, as ligações e o que se falou por perto.
+    static var midia: Bool { get { UserDefaults.standard.bool(forKey: "museMidia") } set { UserDefaults.standard.set(newValue, forKey: "museMidia") } }
+    static var tudo: Bool { get { UserDefaults.standard.bool(forKey: "museTudo") } set { UserDefaults.standard.set(newValue, forKey: "museTudo") } }
     private var tentou = Date.distantPast
+    static var telaPresa: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] != nil || CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
     /// De três em três horas, só o que é novo. Na primeira vez, os últimos sete dias, em partes, uma a cada dez minutos.
-    func porAPar(_ d: UserDefaults = .standard, agora: Date = Date()) async {
+    func porAPar(_ d: UserDefaults = .standard, agora: Date = Date(), diario pasta: URL? = nil) async {
         guard agora.timeIntervalSince(tentou) > 600, agora >= (d.object(forKey: "museProximo") as? Date ?? .distantPast) else { return }
-        guard let h = Muse.novidades(historico(), desde: d.object(forKey: "museAte") as? Date ?? agora.addingTimeInterval(-7 * 86400)) else { return }
-        tentou = agora; let bem = await levarCalado(h.texto); Logger(subsystem: "local.piloto.macos", category: "muse").notice("histórico: \(h.quantos, privacy: .public) pedidos, foi=\(bem, privacy: .public), resta=\(h.resta, privacy: .public)")
-        guard bem else { return }; d.set(h.ate, forKey: "museAte"); d.set(agora.addingTimeInterval(h.resta ? 600 : Self.intervalo), forKey: "museProximo")
+        let inicio = agora.addingTimeInterval(-7 * 86400), r = historico(), h = Muse.novidades(r, desde: d.object(forKey: "museAte") as? Date ?? inicio); var p: PacoteMuse?
+        if let pasta, d.bool(forKey: "museMidia") { let de = d.object(forKey: "museMidiaAte") as? Date ?? inicio, tudo = d.bool(forKey: "museTudo"); p = await Task.detached(priority: .utility) { try? PacoteMuse.montar(pasta, desde: de, agora: agora, tudo: tudo, pedidos: r) }.value }
+        guard h != nil || p != nil, !Self.telaPresa else { return }; tentou = agora; // bloqueada, a página não funciona: espera
+        var t = h?.texto ?? Muse.semTexto, a: [Anexo] = []
+        if let p { t += "\n\nAnexos: \(p.resumo). O zip traz tudo, com a hora e a descrição de cada arquivo em indice.txt."; a = p.soltas.map { Anexo(nome: $0.nome, tipo: "image/jpeg", dados: $0.dados) } + [Anexo(nome: "Paraquedas \(Diario.chave(p.ate)).zip", tipo: "application/zip", dados: p.zip)] }
+        let bem = await levarCalado(t, a); Logger(subsystem: "local.piloto.macos", category: "muse").notice("histórico: \(h?.quantos ?? 0, privacy: .public) pedidos, \(p?.imagens ?? 0, privacy: .public) imagens, \(p?.audios ?? 0, privacy: .public) áudios, \(p?.barrados ?? 0, privacy: .public) barrados, \((p?.zip.count ?? 0) / 1_000_000, privacy: .public) MB, foi=\(bem, privacy: .public), resta=\(h?.resta == true || p?.resta == true, privacy: .public)")
+        if !bem, p != nil { // o anexo não passou: o texto não espera por ele, e os arquivos tentam de novo em uma hora
+            if let h, await levarCalado(h.texto) { d.set(h.ate, forKey: "museAte") }; d.set(agora.addingTimeInterval(3600), forKey: "museProximo"); return
+        }
+        guard bem else { return }; if let h { d.set(h.ate, forKey: "museAte") }; if let p { d.set(p.ate, forKey: "museMidiaAte") }; d.set(agora.addingTimeInterval(h?.resta == true || p?.resta == true ? 600 : Self.intervalo), forKey: "museProximo")
     }
 
     func mandarHistorico() { guard let h = Muse.historico(historico()) else { return }; Task { if await levar(h.texto).bem { historicoFoi = true } } }
@@ -94,8 +111,14 @@ import Nucleo
     }
 
     /// Só olha se existe um campo de mensagem e o que há nele; o texto das conversas nunca é pedido.
-    private static let procurar = "const c=[...document.querySelectorAll('textarea,[contenteditable=true],[contenteditable=plaintext-only]')].filter(e=>e.getClientRects().length&&!e.disabled&&!e.readOnly);const t=c[c.length-1];const ler=e=>('value' in e?e.value:e.innerText).trim();"
+    private static let procurar = "const fichas=()=>[...document.querySelectorAll('button')].filter(e=>e.getClientRects().length&&/^(remover|remove|quitar|eliminar)\\b.*(anexo|attachment|file|adjunto)/i.test(e.getAttribute('aria-label')||''));const c=[...document.querySelectorAll('textarea,[contenteditable=true],[contenteditable=plaintext-only]')].filter(e=>e.getClientRects().length&&!e.disabled&&!e.readOnly);const t=c[c.length-1];const ler=e=>('value' in e?e.value:e.innerText).trim();"
     private func js(_ s: String, _ a: [String: Any] = [:]) async -> Any? { (try? await web.callAsyncJavaScript(Self.procurar + s, arguments: a, contentWorld: .defaultClient)) ?? nil }
+    struct Anexo: Sendable { var nome: String, tipo: String, dados: Data }
+    /// Entrega os arquivos ao campo de anexo da página, como se a pessoa os tivesse escolhido.
+    private func anexar(_ v: [Anexo]) async -> Bool {
+        await js("const i=[...document.querySelectorAll('input[type=file]')].filter(e=>!e.disabled).pop();if(!i)return false;const d=new DataTransfer();for(const a of arquivos){const b=atob(a.dados),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);d.items.add(new File([u],a.nome,{type:a.tipo}))}i.files=d.files;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));return true", ["arquivos": v.map { ["nome": $0.nome, "tipo": $0.tipo, "dados": $0.dados.base64EncodedString()] }]) as? Bool == true
+    }
+    private func limparAnexos() async { _ = await js("for(let k=0;k<20&&fichas().length;k++){fichas()[0].click();await new Promise(r=>setTimeout(r,60))}") }
     private func passo() async {
         guard !ocupado else { return }; ocupado = true; defer { ocupado = false }; let passou = Date().timeIntervalSince(desde)
         if espera != nil, passou > 600 { espera = nil; mudar(.aviso("O pedido esperou demais e eu desisti dele")); return }
@@ -103,13 +126,20 @@ import Nucleo
         if guardar, !UserDefaults.standard.bool(forKey: "museEntrou") { UserDefaults.standard.set(true, forKey: "museEntrou") }
         guard let p = espera else { if case .aviso = estado { return }; mudar(.pronto); return }
         // Com um rascunho da pessoa no campo, espera: nunca escreve por cima.
-        let r = await js("if(ler(t))return 'rascunho';t.focus();document.execCommand('insertText',false,texto);return ler(t)?'escrito':'nada'", ["texto": p]) as? String
+        let r = await js("return ler(t)||fichas().length?'rascunho':'livre'") as? String
         if r == "rascunho" { mudar(.aviso("Envie ou apague o seu texto, e eu continuo")); acabou(.rascunho); return }
-        espera = nil; guard r == "escrito" else { mudar(.aviso("Não consegui escrever no campo")); acabou(.falhou); return }
+        espera = nil; let va = anexos; anexos = []; var pronto = r == "livre"
+        if pronto, !va.isEmpty { // só segue quando todos os arquivos aparecem no campo
+            pronto = await anexar(va); var k = 0; while pronto, k < 60, await js("return fichas().length") as? Int != va.count { k += 1; try? await Task.sleep(for: .milliseconds(250)) }; if k == 60 { pronto = false; await limparAnexos() }
+        }
+        if pronto { pronto = await js("t.focus();document.execCommand('insertText',false,texto);return !!ler(t)", ["texto": p]) as? Bool == true }
+        guard pronto else { mudar(.aviso("Não consegui escrever no campo")); acabou(.falhou); return }
         mudar(.escrevendo); try? await Task.sleep(for: .milliseconds(200))
         _ = await js("t.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}))")
-        for _ in 0..<20 { try? await Task.sleep(for: .milliseconds(100)); if await js("return !t||!ler(t)") as? Bool == true { ultimoEnvio = Date().timeIntervalSince(desde); Logger(subsystem: "local.piloto.macos", category: "muse").notice("enviado em \(self.ultimoEnvio!, privacy: .public) s"); mudar(.pronto); acabou(.enviado); return } }
-        if calado { _ = await js("if(t){t.focus();document.execCommand('selectAll');document.execCommand('delete')}") } // o campo estava vazio: só sai o que eu escrevi
+        for i in 0..<(va.isEmpty ? 20 : 300) { try? await Task.sleep(for: .milliseconds(100))
+            if i % 12 == 11 { _ = await js("const b=[...document.querySelectorAll('button')].filter(e=>e.getClientRects().length&&!e.disabled&&/^(enviar|send)\\b/i.test(e.getAttribute('aria-label')||'')).pop();if(b&&ler(t))b.click()") } // se o Enter não bastou
+            if await js("return !t||!ler(t)&&!fichas().length") as? Bool == true { ultimoEnvio = Date().timeIntervalSince(desde); Logger(subsystem: "local.piloto.macos", category: "muse").notice("enviado em \(self.ultimoEnvio!, privacy: .public) s"); mudar(.pronto); acabou(.enviado); return } }
+        if calado { await limparAnexos(); _ = await js("if(t){t.focus();document.execCommand('selectAll');document.execCommand('delete')}") } // o campo estava vazio: só sai o que eu escrevi
         mudar(.aviso("Escrevi o pedido. Aperte Enter para enviar")); acabou(.falhou)
     }
     private func mudar(_ e: Estado) { if estado != e { estado = e } }
@@ -186,6 +216,15 @@ private struct BarraDeEnsaio: View {
     let v = (0..<50).map { Registro(em: h.addingTimeInterval(Double($0) * 3600), pedido: "pedido \($0)", resultado: "ok", feito: true) } + [Registro(em: h, pedido: "pede pro Muse pão", resultado: "Passei para o Muse", feito: true)]
     var ate = h.addingTimeInterval(-1), vistos: [String] = [], partes = 0; while let x = Muse.novidades(v, desde: ate, limite: 600), partes < 50 { vistos += x.texto.split(separator: "\n").filter { $0.hasPrefix("- ") }.map(String.init); ate = x.ate; partes += 1; if !x.resta { break } }
     ver(vistos.count == 50 && Set(vistos.map { $0.components(separatedBy: "Pedi: ")[1] }).count == 50 && partes > 3 && Muse.novidades(v, desde: ate) == nil, "Muse: histórico em \(partes) partes, sem repetir nem perder, e sem o que já foi dito a ele")
+    let pd = FileManager.default.temporaryDirectory.appendingPathComponent("muse-teste-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: pd) }; try? diarioDeMentira(pd, h)
+    func dentro(_ p: PacoteMuse?) -> Set<String> { guard let p else { return [] }; let z = pd.appendingPathComponent("z.zip"); try? p.zip.write(to: z); let q = Process(), o = Pipe(); q.executableURL = URL(fileURLWithPath: "/usr/bin/zipinfo"); q.arguments = ["-1", z.path]; q.standardOutput = o; try? q.run(); let d = o.fileHandleForReading.readDataToEndOfFile(); q.waitUntilExit(); return Set(String(decoding: d, as: UTF8.self).split(separator: "\n").filter { !$0.hasSuffix("/") }.map { String($0.split(separator: "/").last ?? "") }) }
+    let pr = [Registro(em: h.addingTimeInterval(3), pedido: "abre a planilha", resultado: "Abri", feito: true)], antes = h.addingTimeInterval(-10), cedo = h.addingTimeInterval(600), tarde = h.addingTimeInterval(8000)
+    let so = try? PacoteMuse.montar(pd, desde: antes, agora: tarde, tudo: false, pedidos: pr), tudo = try? PacoteMuse.montar(pd, desde: antes, agora: tarde, tudo: true, pedidos: pr), ja = try? PacoteMuse.montar(pd, desde: antes, agora: cedo, tudo: true, pedidos: pr)
+    ver(dentro(so) == ["indice.txt", "pedido.jpg", "foto.jpg", "video.mp4", "pedido.m4a"], "Muse: sem ligar o resto, só vão os arquivos dos pedidos: \(dentro(so).sorted())")
+    ver(dentro(tudo) == ["indice.txt", "pedido.jpg", "foto.jpg", "video.mp4", "pedido.m4a", "solta.jpg", "ligacao.m4a", "perto.m4a", "depois.jpg"], "Muse: senha, documento e imagem que ninguém leu não vão: \(dentro(tudo).sorted())")
+    ver(ja.map { !dentro($0).contains("depois.jpg") && $0.ate < h.addingTimeInterval(120) } == true, "Muse: imagem ainda não lida espera, e nada passa na frente dela")
+    var de = antes, juntos: [String] = [], np = 0; while let x = try? PacoteMuse.montar(pd, desde: de, agora: tarde, tudo: true, pedidos: pr, limite: 4500), np < 20 { juntos += dentro(x).filter { $0 != "indice.txt" }; de = x.ate; np += 1; if !x.resta { break } }
+    ver(juntos.count == 8 && Set(juntos).count == 8 && np > 2, "Muse: em \(np) partes, cada arquivo vai uma vez só")
     let n = "local.piloto.ensaio.muse", d = UserDefaults(suiteName: n)!; defer { d.removePersistentDomain(forName: n) }; d.set(true, forKey: "museLigado"); d.set("Aurora", forKey: "museNome"); MuseAqui.limparPonte(d)
     ver(d.object(forKey: "museLigado") == nil && d.string(forKey: "museNome") == "Aurora", "Muse: a configuração antiga sai, e o nome fica")
 }

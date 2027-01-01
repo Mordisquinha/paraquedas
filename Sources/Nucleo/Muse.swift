@@ -33,6 +33,7 @@ public enum Muse {
         for x in v.reversed() { let s = linha(x); if t + s.count > 9000 { break }; t += s.count; l.insert(s, at: 0) }
         return ("Histórico do Paraquedas, o assistente do meu Mac, de \(data(dia)). " + guarde + l.joined(separator: "\n"), l.count)
     }
+    public static let semTexto = "Mais do histórico do Paraquedas, o assistente do meu Mac. " + guarde.trimmingCharacters(in: .newlines)
     /// O que entrou depois de `desde`, do mais antigo ao mais novo. O que não couber (`resta`) vai na próxima vez, a partir de `ate`.
     public static func novidades(_ r: [Registro], desde: Date, limite: Int = 9000) -> (texto: String, quantos: Int, ate: Date, resta: Bool)? {
         let v = r.filter { $0.em > desde && serve($0) }.sorted { $0.em < $1.em }; guard let p = v.first else { return nil }; var l: [String] = [], t = 0, n = 0, dia = "", ate = p.em
