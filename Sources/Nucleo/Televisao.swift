@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Network
 import Security
 
@@ -105,7 +106,7 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
     // MARK: teclas
     static let codigos: [String: Int] = ["home": 3, "voltar": 4, "menu": 82, "cima": 19, "baixo": 20, "esquerda": 21, "direita": 22, "ok": 23, "apagar": 89, "play": 126, "pause": 127, "playpause": 85, "avancar": 90, "retroceder": 89, "proximo": 87, "anterior": 88]
     static let sinonimos = ["liga": "ligar", "acordar": "ligar", "desliga": "desligar", "dormir": "desligar", "inicio": "home", "volta": "voltar", "sobe": "cima", "subir": "cima", "desce": "baixo", "descer": "baixo", "enter": "ok", "selecionar": "ok", "confirmar": "ok",
-                            "tocar": "play", "continuar": "play", "pausa": "pause", "pausar": "pause", "parar": "pause", "proxima": "proximo", "abre": "abrir", "buscar": "buscar", "procurar": "buscar", "pesquisar": "buscar", "escrever": "digitar", "silenciar": "mudo", "estado": "status"]
+                            "tocar": "play", "continuar": "play", "pausa": "pause", "pausar": "pause", "parar": "pause", "proxima": "proximo", "abre": "abrir", "buscar": "buscar", "procurar": "buscar", "pesquisar": "buscar", "escrever": "digitar", "silenciar": "mudo", "estado": "status", "print": "foto", "captura": "foto"]
     /// Uma tecla do controle na tela: vai na hora.
     public func apertar(_ nome: String, vezes: Int = 1) async throws {
         if daMarca { for i in 0..<max(1, min(20, vezes)) { if i > 0 { try await Task.sleep(for: .milliseconds(220)) }; try await comMarca { try await $0.tecla(nome) } }; return }
@@ -114,6 +115,47 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
             try await comTV { try await $0.teclado().tecla("keyevent \(c)") } }
     }
 
+    // MARK: a imagem
+    /// A tela da TV neste instante. `preta`: o app esconde o vídeo de quem captura, ou a TV está apagada.
+    public struct Foto: Sendable { public let jpeg: Data, app: String?, preta: Bool }
+    /// `nitida`: em resolução cheia, para virar print. Sem ela vem menor e meio segundo antes, o bastante para ler a tela.
+    public func foto(nitida: Bool = false) async throws -> Foto {
+        guard let c = conexao else { throw ErroTV.semConexao }; if daMarca { throw ErroTV.recusou("A \(c.tv.marca?.nome ?? "TV") não entrega a imagem da tela pela rede. Hoje só consigo ver a tela da Fire TV") }
+        let rapido = "test -s \(Self.fotografo) || { echo \(Self.lente) | base64 -d > \(Self.fotografo); chmod 600 \(Self.fotografo); }; CLASSPATH=\(Self.fotografo) exec app_process /system/bin Foto \(nitida ? "1920 1080" : "1280 720") 2>/dev/null"
+        var r = Self.revelar(try await comTV { try await $0.ligada().baixar(rapido, limite: 8) })
+        if r == nil { r = Self.revelar(try await comTV { try await $0.ligada().baixar("screencap -p", limite: 14) }) } // Android mais novo: caminho lento, que existe em todos
+        guard let (j, preta) = r else { throw ErroTV.recusou("A TV não entregou a imagem da tela") }
+        if preta, try await !acesa() { throw ErroTV.recusou("A TV está em repouso, sem imagem na tela") }
+        let p = (try? await naFrente()) ?? ""; return Foto(jpeg: j, app: Self.apps.first { $0.pacotes.contains(p) }?.nome, preta: preta)
+    }
+    static let fotografo = "/data/local/tmp/paraquedas-foto1.dex"
+    /// Tira a "foto" do meio das ordens: ela é vista pelo Mac, não feita pela TV.
+    public nonisolated static func separar(_ s: String) -> (ordens: String, foto: Bool) {
+        let v = s.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }, o = v.filter { !["foto", "print", "captura"].contains(normal($0)) }; return (o.joined(separator: "; "), o.count < v.count)
+    }
+    /// Citou a televisão dele.
+    public nonisolated static func citada(_ s: String) -> Bool { (" " + normal(s) + " ").contains(#/ (tv|televisao|fire ?tv|firestick|fire stick) /#) }
+    /// "Mostra um print do que está aparecendo na TV": ele quer a imagem, não uma explicação.
+    public nonisolated static func querFoto(_ s: String) -> Bool {
+        let t = " " + normal(s) + " "; guard citada(s), t.count < 120, !t.contains(#/ (envi\w*|mand\w*|encaminh\w*|compartilh\w*|coloc\w*|abr[aei]r?|bot\w*|apag\w*) /#) else { return false }
+        if t.contains(#/ (print|printscreen|screenshot|captura\w*) /#) { return !t.contains(#/ (ontem|ultim[ao]s?|aquel[ae]s?|ficou|de novo o print) /#) }
+        return t.contains(#/ (mostr\w*|quero ver|deixa eu ver|me ve|exib\w*) /#) && t.contains(#/ (tela|imagem|foto|passando|aparec\w*|rolando) /#) && !t.contains(#/ (ontem|antes|mostrei) /#)
+    }
+    /// Pergunta que só se responde olhando a tela da TV.
+    public nonisolated static func querVer(_ s: String) -> Bool {
+        let t = " " + normal(s) + " "; guard citada(s) else { return false }
+        return t.contains(#/ (aparec\w*|escrit[oa]|sinopse|legenda|na tela|esta vendo|ta vendo|voce ve|olh[ae]|leia|ler|le o|le a|descrev\w*|quem (?:e|sao)|que (?:cena|tela|imagem)) /#)
+    }
+    /// A imagem da TV em JPEG, e se veio tudo preta. Legenda ou barra por cima de um vídeo escondido também conta como preto.
+    public nonisolated static func revelar(_ d: Data) -> (jpeg: Data, preta: Bool)? {
+        guard let s = CGImageSourceCreateWithData(d as CFData, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, nil) else { return nil }
+        let l = 64, a = 36; var b = [UInt8](repeating: 0, count: l * a); guard let m = CGContext(data: &b, width: l, height: a, bitsPerComponent: 8, bytesPerRow: l, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        m.interpolationQuality = .medium; m.draw(i, in: CGRect(x: 0, y: 0, width: l, height: a))
+        let preta = b.filter { $0 < 6 }.count * 100 >= b.count * 96; if d.starts(with: [0xFF, 0xD8]) { return (d, preta) }
+        let o = NSMutableData(); guard let e = CGImageDestinationCreateWithData(o, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(e, i, [kCGImageDestinationLossyCompressionQuality: 0.85, kCGImageDestinationImageMaxPixelSize: 1920] as CFDictionary); guard CGImageDestinationFinalize(e) else { return nil }
+        return (o as Data, preta)
+    }
     /// O título do que está tocando, quando o app da TV conta. Muitos não contam: aí volta só o app.
     /// TV desligada ou lenta não segura a resposta.
     public func passando(limite: Double = 1.8) async -> String? {
@@ -204,7 +246,7 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
     /// Todas as ordens são das que ele conhece: "abrir youtube; volume 8".
     public static func entende(_ s: String) -> Bool {
         let v = s.split(separator: ";").map { normal($0.split(separator: " ").first.map(String.init) ?? "") }
-        return !v.isEmpty && v.allSatisfy { let x = sinonimos[$0] ?? $0; return codigos[x] != nil || ["volume", "mudo", "ligar", "desligar", "abrir", "buscar", "digitar", "apps", "status"].contains(x) }
+        return !v.isEmpty && v.allSatisfy { let x = sinonimos[$0] ?? $0; return codigos[x] != nil || ["volume", "mudo", "ligar", "desligar", "abrir", "buscar", "digitar", "apps", "status", "foto"].contains(x) }
     }
     static func compra(_ s: String) -> Bool { s.contains("R$") || normal(s).split(separator: " ").contains { p in ["compr", "alug", "assin", "pagar", "buy", "rent", "subscri", "purchase"].contains { p.hasPrefix($0) } } }
 
@@ -298,6 +340,7 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
     // MARK: a frase inteira, sem ir ao Claude
     /// Pedido que termina ou começa citando a TV e não deixa dúvida: "abre a Netflix na TV", "volume da TV em 10". O resto o Claude decide.
     public static func atalho(_ fala: String) -> Decisao? {
+        if querFoto(fala) { return Decisao(confianca: 100, acao: "tv", alvo: "foto") }
         var t = " " + normal(fala) + " "; guard !fala.contains("?"), t.count < 90, let m = t.firstMatch(of: #/ (?:(?:n?d?[ao]|em|pra|pela) )?(?:minha )?(?:fire ?tv|televisao|tv) /#) else { return nil }
         t.replaceSubrange(m.range, with: " "); guard !t.contains(" tv "), !t.contains(" apple ") else { return nil }
         t = t.trimmingCharacters(in: .whitespaces); for x in ["por favor", "ai", "agora", "pra mim"] where t.hasSuffix(" " + x) { t = String(t.dropLast(x.count + 1)) }
@@ -310,6 +353,8 @@ public struct Aparelho: Codable, Equatable, Identifiable, Sendable { public var 
         if let m = t.wholeMatch(of: #/(paus\w*|desliga\w*|liga\w*|volt\w*|continu\w*|silenci\w*)/#) { let v = String(m.1); for (p, c) in [("paus", "pause"), ("desliga", "desligar"), ("liga", "ligar"), ("volt", "voltar"), ("continu", "play"), ("silenci", "mudo sim")] where v.hasPrefix(p) { return d(c) } }
         return nil
     }
+    /// Gerado por ferramentas/foto.py.
+    static let lente = "ZGV4CjAzNQAOrMn2Rqf7Udf4LLjuDZg9YF+IYXiKp7NMBAAAcAAAAHhWNBIAAAAAAAAAALgDAAAbAAAAcAAAAA8AAADcAAAABQAAABgBAAACAAAAVAEAAAYAAABkAQAAAQAAAJQBAACYAgAAtAEAADYCAAA+AgAAQQIAAEUCAABLAgAAUwIAAFoCAACEAgAAnwIAALgCAADXAgAA7wIAAAYDAAAbAwAALwMAAEMDAABXAwAAWgMAAF4DAABhAwAAZwMAAHwDAACGAwAAjQMAAJMDAACYAwAAogMAAAEAAAAEAAAABgAAAAcAAAAIAAAACQAAAAoAAAALAAAADAAAAA0AAAAOAAAADwAAABAAAAASAAAAFAAAAAIAAAAAAAAAEAIAAAUAAAADAAAAGAIAABAAAAAMAAAAAAAAABEAAAAMAAAAJAIAABMAAAANAAAALAIAAAIAAgADAAAACwAHABgAAAABAAMAFwAAAAMABAAVAAAABAACAAAAAAAFAAEAGgAAAAcAAgAWAAAACAAAABkAAAABAAAAAQAAAAkAAAAAAAAA/////wAAAACuAwAAAAAAAAYAAQAEAAAAAAAAACUAAAAiAAQAcBACAAAAEgRGAQUEcRAFAAEACgESFEYCBQRxEAUAAgAKAhIDcUADABAyDABiAQAAEwJQAGIDAQBuQAEAEDJuEAQAAwAOAAAAAQAAAAoAAAAEAAAABAAAAAAAAAABAAAADgAAAAMAAAACAAAABgAGPGluaXQ+AAFJAAJJTAAESlBFRwAGTEZvdG87AAVMTElJSQAoTGFuZHJvaWQvZ3JhcGhpY3MvQml0bWFwJENvbXByZXNzRm9ybWF0OwAZTGFuZHJvaWQvZ3JhcGhpY3MvQml0bWFwOwAXTGFuZHJvaWQvZ3JhcGhpY3MvUmVjdDsAHUxhbmRyb2lkL3ZpZXcvU3VyZmFjZUNvbnRyb2w7ABZMamF2YS9pby9PdXRwdXRTdHJlYW07ABVMamF2YS9pby9QcmludFN0cmVhbTsAE0xqYXZhL2xhbmcvSW50ZWdlcjsAEkxqYXZhL2xhbmcvT2JqZWN0OwASTGphdmEvbGFuZy9TdHJpbmc7ABJMamF2YS9sYW5nL1N5c3RlbTsAAVYAAlZMAAFaAARaTElMABNbTGphdmEvbGFuZy9TdHJpbmc7AAhjb21wcmVzcwAFZmx1c2gABG1haW4AA291dAAIcGFyc2VJbnQACnNjcmVlbnNob3QAAAABAAAJtAMAAAwAAAAAAAAAAQAAAAAAAAABAAAAGwAAAHAAAAACAAAADwAAANwAAAADAAAABQAAABgBAAAEAAAAAgAAAFQBAAAFAAAABgAAAGQBAAAGAAAAAQAAAJQBAAABIAAAAQAAALQBAAABEAAABAAAABACAAACIAAAGwAAADYCAAAAIAAAAQAAAK4DAAAAEAAAAQAAALgDAAA="
     /// Gerado por ferramentas/teclado.py, onde está o que ele faz.
     static let teclado = "ZGV4CjAzNQC0ko22dXrOpmY8x2C90aV5Py/Vqh9UIk/4AwAAcAAAAHhWNBIAAAAAAAAAAGQDAAAXAAAAcAAAAAwAAADMAAAABgAAAPwAAAACAAAARAEAAAcAAABUAQAAAQAAAIwBAABMAgAArAEAAB4CAAAhAgAAKQIAACwCAAAwAgAAPgIAAGICAAB8AgAAkwIAALACAADHAgAA2QIAAO0CAAABAwAAFQMAABgDAAAcAwAAMQMAADUDAAA7AwAAQAMAAEkDAABTAwAABAAAAAUAAAAGAAAABwAAAAgAAAAJAAAACgAAAAsAAAAMAAAADQAAAA4AAAAQAAAAAgAAAAgAAAAAAAAADwAAAAoAAAAAAgAADwAAAAoAAAAIAgAADwAAAAoAAAAQAgAADwAAAAoAAAAYAgAAAwAAAAsAAAAQAgAACQADABEAAAAJAAUAEwAAAAAABAASAAAAAQAEABIAAAACAAIAAQAAAAIAAAAVAAAABAABAAEAAAAFAAMAFAAAAAgABQAWAAAAAAAAAAEAAAAHAAAAAAAAAP////8AAAAAWgMAAAAAAAAFAAEAAgAAAAAAAAAiAAAAYgEAACICBABwIAQAEgAiAAIAcCACACAAGgMAAG4QAwAAAAwBOAEPAG4gBgAxAAwCcRABAAIAYgIBAG4gBQASACjuDgABAAAAAwAAAAEAAAAGAAAAAQAAAAgAAAABAAAACwABIAAGPGluaXQ+AAFMAAJMTAAMTFBhcmFxdWVkYXM7ACJMY29tL2FuZHJvaWQvY29tbWFuZHMvaW5wdXQvSW5wdXQ7ABhMamF2YS9pby9CdWZmZXJlZFJlYWRlcjsAFUxqYXZhL2lvL0lucHV0U3RyZWFtOwAbTGphdmEvaW8vSW5wdXRTdHJlYW1SZWFkZXI7ABVMamF2YS9pby9QcmludFN0cmVhbTsAEExqYXZhL2lvL1JlYWRlcjsAEkxqYXZhL2xhbmcvT2JqZWN0OwASTGphdmEvbGFuZy9TdHJpbmc7ABJMamF2YS9sYW5nL1N5c3RlbTsAAVYAAlZMABNbTGphdmEvbGFuZy9TdHJpbmc7AAJpbgAEbWFpbgADb3V0AAdwcmludGxuAAhyZWFkTGluZQAFc3BsaXQAAAABAAAJrAMAAAwAAAAAAAAAAQAAAAAAAAABAAAAFwAAAHAAAAACAAAADAAAAMwAAAADAAAABgAAAPwAAAAEAAAAAgAAAEQBAAAFAAAABwAAAFQBAAAGAAAAAQAAAIwBAAABIAAAAQAAAKwBAAABEAAABAAAAAACAAACIAAAFwAAAB4CAAAAIAAAAQAAAFoDAAAAEAAAAQAAAGQDAAA="
 }

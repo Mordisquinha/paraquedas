@@ -4,6 +4,13 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.47
+- **Ele vê a tela da TV.** "Mostra um print do que está na TV" traz a imagem, salva e copia; "o que está escrito na TV?" é respondido olhando para ela. A janela do controle mostra a tela e se atualiza depois de cada tecla. Só na Fire TV. Pelo caminho comum levava 6 s; com um ajudante de 1 KB na TV, 1,7 s, ou 2,1 s em resolução cheia.
+- **Os atalhos de teclado funcionam.** ⌘C, ⌘V, ⌘X, ⌘A, ⌘Z, ⇧⌘Z, ⌘W, ⌘M, ⌘Q, ⌘H, ⌘, e, no painel do Muse, ⌘R, ⌘[, ⌘], ⌘+, ⌘- e ⌘0. No Histórico, ⌘F busca. Um app que só vive na barra de menus não ganha esses atalhos do macOS sozinho, e ele não os tinha.
+- **Os corvos só saem com o jutsu.** Dedos trançados, só os dois indicadores para cima, por meio segundo. Antes, mãos em posições comuns disparavam: em 53 cenas sem o gesto, 20 faziam sumir e 35 faziam voltar. Agora, em 1.200 cenas sorteadas, 2 quadros isolados, que não bastam para disparar. O gesto certo foi reconhecido em 141 de 144.
+- **Ensine o seu gesto.** Em **Experimentar os corvos…**, seis segundos ajustam o reconhecimento à sua mão e à sua luz.
+- **O envio ao Muse se recupera mais rápido.** Um tropeço segurava os arquivos por uma hora; agora ele tenta de novo em dez minutos.
+
 ## 0.46
 - **O Muse também recebe imagens e áudios.** Em **Ajustes**, abaixo de "Mandar o meu histórico ao Muse", duas chaves novas: as telas, a câmera e a sua voz nos pedidos; e, à parte, as ligações e as conversas à volta. As duas vêm desligadas. Até quatro imagens vão soltas, e tudo vai num zip com a hora e a descrição de cada arquivo. Testado com uma conta real: o Muse abriu os arquivos, e oito remessas seguidas saíram sem falha.
 - **O que mostra ou diz senha, documento ou cartão fica fora.** O filtro lê o texto das imagens e a transcrição dos áudios. Ele erra: pode barrar um número comprido qualquer e pode deixar passar o que não reconheceu.

@@ -36,6 +36,8 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     /// Rola os dados e devolve quanto deu.
     public var aoDados: ((_ mao: String, _ dito: String) async throws -> String)?
     public var aoTV: ((_ ordens: String, _ confirmar: @escaping (Confirmacao) async -> Bool) async throws -> String)?
+    /// A tela da TV agora, e uma linha sobre ela.
+    public var aoFotoTV: (() async throws -> (jpeg: Data, nota: String))?
     public var aoConector: ((_ pergunta: String, _ dito: String, _ confirmar: @escaping (Confirmacao) async -> Bool) async throws -> String?)?
     /// O que ele acabou de pôr na tela do dono: "manda essa foto" fala disto.
     private var mostradas: (itens: [Lembrado], em: Date)?
@@ -57,15 +59,19 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
     public func ajustar(_ novo: String, _ m: Modelo? = nil) { if novo != prompt || (m ?? modelo) != modelo { prompt = novo; modelo = m ?? modelo; pronta?.matar(); pronta = nil; aquecer() } }
     public func encerrar() { pronta?.matar(); pronta = nil }
 
+    /// Algo que o painel pôs na tela sem passar por aqui: "manda esse print" fala disto.
+    public func mostrou(_ u: URL, _ descricao: String) { mostradas = ([Lembrado(url: u, em: Date(), descricao: descricao)], Date()); aoMostrar([u]) }
+    /// Imagem que já foi para o Histórico por outro caminho, e que vai junto se outro modelo assumir.
+    private static func guardada(_ nome: String) -> Bool { ["Câmera", "Lembrança", "TV"].contains { nome.hasPrefix($0) } }
     /// `dito` é só a fala do dono, sem o contexto anterior: é ela que autoriza. `pidFixo` prende o agente a um app; sem ele, segue a janela em foco.
-    public func cumprir(_ pedido: String, dito: String? = nil, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 40, aviso: (String) -> Void = { _ in }, antesDeEnviar: () async -> Void = {}, dificil: Bool = false, aceito: Bool = false,
+    public func cumprir(_ pedido: String, dito: String? = nil, pidFixo: pid_t? = nil, telaPronta: Tela? = nil, maxTurnos: Int = 40, aviso: (String) -> Void = { _ in }, antesDeEnviar: () async -> Void = {}, dificil: Bool = false, aceito: Bool = false, imagensJunto: [(String, Data)] = [],
                         confirmar: @escaping (Confirmacao) async -> Bool) async throws -> Resultado {
         let t0 = Date(); if !dificil { esquentar() }
         // Pedido difícil já começa no Opus; o modelo rápido que estava aberto fica para o próximo.
         guard var s = dificil ? try Sessao(prompt: prompt, modelo: .forte) : pronta else { throw Cerebro.Erro.semClaude }
         if !dificil { pronta = nil }; var noOpus = dificil, falhas = 0
         defer { s.matar(); aquecer(); aoVivo.desligar(); if !Task.isCancelled { Camera.uma.desligar() } }
-        var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = [], extras: [(String, Data)] = [], fundo_ = false, reabrir = false, feitos: [String] = [], repetidos = 0, planoAnterior = ""
+        var primeira: Double?, nota = "", ditado: [String] = [], barra = false, painel: pid_t?, acionados: Set<String> = [], extras = imagensJunto, fundo_ = false, reabrir = false, feitos: [String] = [], repetidos = 0, planoAnterior = ""
         var lembrados: [Lembrado] = [], reviu = 0, soNavegou = true, imagens: [(String, Data)] = [] // `imagens`: o que já foi visto neste pedido, para quem assumir no meio
         func lembrar(_ b: Busca, _ l: Lembranca) async -> String {
             let r = await l.procurar(b, registros: registros()), de = lembrados.count; lembrados += r.achados
@@ -95,8 +101,8 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
             }
             var bloco: [[String: Any]] = []
             if let tela { Testemunho.aoVer(.tela, tela.jpeg, tela.app, tela.titulo); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": tela.jpeg.base64EncodedString()]]) }
-            for (nome, d) in extras { if !nome.hasPrefix("Câmera"), !nome.hasPrefix("Lembrança") { Testemunho.aoVer(.tela, d, "", "Tela inteira") }; bloco.append(["type": "text", "text": nome]); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]]) }
-            imagens = (imagens + extras.filter { $0.0.hasPrefix("Câmera") || $0.0.hasPrefix("Lembrança") }).suffix(10); extras = []
+            for (nome, d) in extras { if !Self.guardada(nome) { Testemunho.aoVer(.tela, d, "", "Tela inteira") }; bloco.append(["type": "text", "text": nome]); bloco.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]]) }
+            imagens = (imagens + extras.filter { Self.guardada($0.0) }).suffix(10); extras = []
             let abre = turno == 1 || reabrir; if reabrir, !feitos.isEmpty { nota = " (o que já foi feito antes) " + feitos.suffix(20).joined(separator: " ") }; reabrir = false
             bloco.append(["type": "text", "text": (abre ? "Pedido do dono: \(pedido)\n" : "") + (nota.isEmpty ? "" : "Resultado dos passos:\(nota)\n")
                 + (tela.map { "App: \($0.app) | Janela: \($0.titulo)\nElementos (id papel \"nome\" (x,y)):\n\($0.lista)" } ?? "") + (abre ? Alcance.resumo(pid) : "")])
@@ -178,7 +184,12 @@ public struct Confirmacao: Sendable { public let texto: String, envio: Bool, pag
                     continue
                 }
                 if p.acao == "tv", let aoTV {
-                    do { let r = try await aoTV(p.texto ?? p.alvo ?? "", confirmar); if primeira == nil { primeira = Date().timeIntervalSince(t0) }; nota += " \(n + 1): feito, \(r)." } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
+                    let (ordens, foto) = Televisao.separar(p.texto ?? p.alvo ?? ""); var olhou = false
+                    do {
+                        if !ordens.isEmpty || !foto { let r = try await aoTV(ordens, confirmar); if primeira == nil { primeira = Date().timeIntervalSince(t0) }; nota += " \(n + 1): feito, \(r)." }
+                        if foto, let aoFotoTV { if !ordens.isEmpty { try await Task.sleep(for: .milliseconds(1200)) }; let f = try await aoFotoTV(); extras.append(("TV, a tela dela agora:", f.jpeg)); nota += " \(n + 1): feito; veja a imagem da TV. \(f.nota)"; olhou = true }
+                        if olhou { break }
+                    } catch is CancellationError { throw CancellationError() } catch { nota += " \(n + 1): falhou, \(error.localizedDescription)."; break }
                     continue
                 }
                 if p.acao == "conector", let aoConector {

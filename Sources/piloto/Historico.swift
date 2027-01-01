@@ -67,6 +67,7 @@ struct VistaHistorico: View {
     @State private var dia: String?
     @State private var filtro = Filtro.tudo
     @State private var busca = ""
+    @FocusState private var buscando: Bool
     @State private var dias: [Resumo] = []
     @State private var cenas: [Cena] = []
     @State private var peso = ""
@@ -102,7 +103,8 @@ struct VistaHistorico: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
-                TextField("Buscar em todos os dias", text: $busca).textFieldStyle(.plain).font(.system(size: 13))
+                TextField("Buscar em todos os dias", text: $busca).textFieldStyle(.plain).font(.system(size: 13)).focused($buscando)
+                    .background { Button("") { buscando = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
             }.padding(.horizontal, 10).frame(height: 32).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous)).padding(.horizontal, 14).padding(.top, 46).padding(.bottom, 12)
             ScrollView {
                 VStack(spacing: 2) {

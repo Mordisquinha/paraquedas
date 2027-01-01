@@ -2,37 +2,69 @@ import CoreImage
 import Foundation
 import Vision
 
-/// Mãos unidas na frente do peito, dedos para cima. Segurar meio segundo dispara; só vale de novo depois de separar as mãos.
+/// O selo do jutsu: dedos trançados, os dois indicadores para cima, parado na frente do peito. Segurar dispara; só vale de novo depois de soltar.
 ///
-/// O macOS costuma ver mãos unidas como uma mão só. Uma mão sozinha não basta, porque seria igual a apoiar o queixo:
-/// por isso a mão vista é tapada e a outra precisa aparecer em parte das leituras.
+/// O macOS vê as duas mãos trançadas como uma só, com médio, anelar e mínimo atravessados de lado, sem subir. Mão aberta,
+/// tchau, joinha, punho e dedo apontado não fazem isso. É esse desenho que se compara, e não quantas mãos aparecem.
 public struct MaosJuntas {
-    public enum Leitura: Equatable { case nada, uma, duas }
-    public static let segurar = 0.5
-    private var desde: Double?, soltas: Double?, armado = true, provas: [Double] = [], leituras: [(s: Double, viu: Bool)] = []
+    public enum Leitura: Equatable, Sendable { case nada, mao, jutsu }
+    public static let segurar = 0.6
+    private var armado = true, soltas: Double?, leituras: [(s: Double, v: Vista)] = []
     public init() {}
+    /// `solto: false`: a mão já está no gesto, e só vale depois de soltar.
+    init(solto: Bool) { armado = solto }
 
-    /// Diz "agora" uma vez por gesto. Na volta basta ver uma mão em pé: voltar sem querer é bem menos grave que sumir sem querer.
-    public mutating func entrar(_ l: Leitura, _ s: Double, volta: Bool = false) -> Bool {
-        provas.removeAll { s - $0 > 1 }; leituras.removeAll { s - $0.s > 0.75 }; leituras.append((s, l != .nada))
-        if l != .nada {
-            soltas = nil; if desde == nil { desde = s }; if l == .duas { provas.append(s) }
-            if armado, s - desde! >= Self.segurar, volta ? firme : provas.count >= 2 { armado = false; return true }; return false
-        }
-        if soltas == nil { soltas = s }
-        // Uma ou duas falhas de leitura não zeram a contagem; 0,25 s sem mãos, sim. Um pouco mais libera o próximo gesto.
-        if s - soltas! >= 0.25 { desde = nil; provas = [] }; if s - soltas! >= 0.35 { armado = true }; return false
+    /// O que um quadro mostrou. `onde` e `palma` em alturas da imagem, para saber se a mão está parada.
+    public struct Vista: Sendable { public var leitura: Leitura, onde: CGPoint, palma: Double, desenho: Desenho?
+        public init(_ l: Leitura, onde: CGPoint = .zero, palma: Double = 0.1, desenho: Desenho? = nil) { leitura = l; self.onde = onde; self.palma = palma; self.desenho = desenho } }
+
+    /// Diz "agora" uma vez por gesto: o desenho certo, quase sem falhas e sem andar, durante todo o tempo de segurar.
+    public mutating func entrar(_ v: Vista, _ s: Double) -> Bool {
+        leituras.removeAll { s - $0.s > Self.segurar + 0.05 }; leituras.append((s, v))
+        if v.leitura == .jutsu { soltas = nil } else { if soltas == nil { soltas = s }; if s - soltas! >= 0.35 { armado = true } }
+        guard armado, v.leitura == .jutsu, s - leituras[0].s >= Self.segurar - 0.1 else { return false }
+        let b = leituras.filter { $0.v.leitura == .jutsu }.map(\.v); guard b.count >= 4, b.count * 4 >= leituras.count * 3, leituras[0].v.leitura == .jutsu || leituras.dropFirst().first?.v.leitura == .jutsu else { return false }
+        let x = b.map(\.onde.x), y = b.map(\.onde.y), anda = max(x.max()! - x.min()!, y.max()! - y.min()!); guard anda < 0.6 * b.map(\.palma).reduce(0, +) / Double(b.count) else { return false }
+        armado = false; return true
     }
 
-    /// Uma mão que aparece e some na leitura não é gesto: três em cada quatro leituras recentes precisam vê-la.
-    private var firme: Bool { let v = leituras.filter(\.viu).count; return v >= 4 && v * 4 >= leituras.count * 3 }
-
-    public struct Mao { public var pulso, base, ponta: CGPoint, clareza: Float
-        public init(pulso: CGPoint, base: CGPoint, ponta: CGPoint, clareza: Float = 1) { self.pulso = pulso; self.base = base; self.ponta = ponta; self.clareza = clareza }
-        var palma: Double { hypot(base.x - pulso.x, base.y - pulso.y) } }
-    /// Pontos em alturas do recorte, y para cima. `largura` é a do recorte na mesma medida.
-    static func emPe(_ m: Mao, largura: Double, centro: Double = 0.5) -> Bool { m.base.y - m.pulso.y > 0.6 * m.palma && m.palma > 0.07 && abs(m.base.x / largura - centro) < 0.2 }
-    public static func juntas(_ a: Mao, _ b: Mao, largura: Double, centro: Double = 0.5) -> Bool { let t = max(a.palma, b.palma); return emPe(a, largura: largura, centro: centro) && emPe(b, largura: largura, centro: centro) && hypot(a.base.x - b.base.x, a.base.y - b.base.y) < 0.9 * t && min(a.palma, b.palma) > 0.45 * t }
+    /// Nove juntas da mão em relação ao nó do dedo médio, em palmas, sempre com os dedos para o mesmo lado. Indicador e polegar ficam fora: com as mãos trançadas o macOS os troca de mão.
+    public struct Desenho: Codable, Equatable, Sendable {
+        public var pontos: [Double]
+        public init?(_ p: [Double]) { guard p.count == 18, p.allSatisfy(\.isFinite) else { return nil }; pontos = p }
+        /// Quanto médio, anelar e mínimo sobem e atravessam.
+        public var sobe: Double { media(1) }
+        public var lado: Double { media(0) }
+        /// Da base à ponta de cada dedo, no eixo pedido.
+        private func media(_ eixo: Int) -> Double { var t = 0.0; for dedo in 0..<3 { t += pontos[dedo * 6 + 4 + eixo] - pontos[dedo * 6 + eixo] }; return t / 3 }
+        public func longe(_ o: Desenho) -> Double { var t = 0.0; for i in stride(from: 0, to: 18, by: 2) { let x = pontos[i] - o.pontos[i], y = pontos[i + 1] - o.pontos[i + 1]; t += hypot(x, y) }; return t / 9 }
+        /// Quanto a junta do meio fica acima da linha entre a base e a ponta: dedo dobrado, e não só esticado de lado.
+        public var arco: Double { var t = 0.0; for dedo in 0..<3 { let i = dedo * 6; t += pontos[i + 3] - (pontos[i + 1] + pontos[i + 5]) / 2 }; return t / 3 }
+        /// Dedos atravessados e dobrados. Fora disso não é jutsu, nem se a pessoa ensinar.
+        public var trancado: Bool { sobe > -0.45 && sobe < 0.5 && lado > 0.65 && lado < 1.8 && arco > 0.09 }
+        public static func meio(_ d: [Desenho]) -> Desenho? { d.isEmpty ? nil : Desenho((0..<18).map { i in d.map { $0.pontos[i] }.sorted()[d.count / 2] }) }
+        /// Medido num vídeo do gesto: vale até a pessoa ensinar o dela.
+        public static let padrao = Desenho([0, 0, 0.48, 0.38, 1.23, -0.07, -0.03, -0.14, 0.44, 0.23, 1.21, -0.13, -0.02, -0.31, 0.40, 0, 1.06, -0.21])!
+    }
+    /// O gesto de quem usa. Guarda só as medidas, nunca imagem.
+    public struct Modelo: Codable, Equatable, Sendable {
+        public var desenho: Desenho, folga: Double
+        public static let padrao = Modelo(desenho: .padrao, folga: 0.42)
+        public init(desenho: Desenho, folga: Double) { self.desenho = desenho; self.folga = folga }
+        public func serve(_ d: Desenho) -> Bool { d.trancado && desenho.longe(d) < folga }
+        public static func guardado(_ d: UserDefaults = .standard) -> Modelo { d.data(forKey: "jutsu").flatMap { try? JSONDecoder().decode(Modelo.self, from: $0) } ?? .padrao }
+        public static func ensinado(_ d: UserDefaults = .standard) -> Bool { d.data(forKey: "jutsu") != nil }
+        public func guardar(_ d: UserDefaults = .standard) { d.set(try? JSONEncoder().encode(self), forKey: "jutsu") }
+        public static func esquecer(_ d: UserDefaults = .standard) { d.removeObject(forKey: "jutsu") }
+    }
+    public enum Licao: Equatable, Sendable { case aprendi(Modelo), semMao, aberta, tremida }
+    /// Aprende com a pessoa segurando o gesto. Mão aberta não serve: seria igual a acenar.
+    public static func aprender(_ v: [Vista]) -> Licao {
+        let d = v.compactMap(\.desenho); guard d.count >= 10, d.count * 2 >= v.count else { return .semMao }
+        let t = d.filter(\.trancado); guard t.count * 10 >= d.count * 6, let m = Desenho.meio(t), m.trancado else { return .aberta }
+        let e = t.map(m.longe).sorted(), p = e[e.count * 8 / 10]; guard p < 0.45 else { return .tremida }
+        return .aprendi(Modelo(desenho: m, folga: min(0.5, max(0.3, p * 1.6 + 0.08))))
+    }
 
     /// O peito, a partir do rosto: é onde as mãos se juntam.
     public static func peito(_ rosto: CGRect, proporcao p: Double) -> CGRect {
@@ -40,34 +72,34 @@ public struct MaosJuntas {
     }
     public static func rosto(_ q: CVPixelBuffer) -> CGRect? { let f = VNDetectFaceRectanglesRequest(); try? VNImageRequestHandler(cvPixelBuffer: q).perform([f]); return f.results?.map(\.boundingBox).max { $0.height < $1.height } }
 
-    private static func maos(_ c: CGImage) -> [Mao] {
+    private static let juntas: [VNHumanHandPoseObservation.JointName] = [.middleMCP, .middlePIP, .middleTip, .ringMCP, .ringPIP, .ringTip, .littleMCP, .littlePIP, .littleTip]
+    /// Uma mão em pé: o nó acima do pulso. Medidas em alturas do recorte.
+    static func medir(_ o: VNHumanHandPoseObservation, proporcao p: Double) -> (no: CGPoint, palma: Double, desenho: Desenho)? {
+        guard let t = try? o.recognizedPoints(.all), let w = t[.wrist], let b = t[.middleMCP], w.confidence > 0.1, b.confidence > 0.3 else { return nil }
+        let palma = hypot((b.x - w.x) * p, b.y - w.y); guard palma > 0.05, b.y - w.y > 0.6 * palma else { return nil }
+        let v = juntas.compactMap { t[$0] }; guard v.count == 9, v.filter({ $0.confidence > 0.25 }).count >= 7 else { return nil }
+        let x = v.map { ($0.x - b.x) * p / palma }, y = v.map { ($0.y - b.y) / palma }, k: Double = x[2] + x[5] + x[8] < x[0] + x[3] + x[6] ? -1 : 1
+        return Desenho((0..<9).flatMap { [x[$0] * k, y[$0]] }).map { (CGPoint(x: b.x * p, y: b.y), palma, $0) }
+    }
+    /// `queixo` e `centro` em alturas e larguras do recorte. Mão encostada no queixo também dobra os dedos de lado: no jutsu os indicadores ficam entre a mão e o queixo.
+    public static func ler(_ c: CGImage, modelo m: Modelo = .padrao, queixo: Double = 1, centro: Double = 0.5) -> Vista {
         let h = VNDetectHumanHandPoseRequest(), p = Double(c.width) / Double(c.height); h.maximumHandCount = 2; try? VNImageRequestHandler(cgImage: c).perform([h])
-        return (h.results ?? []).compactMap { o in
-            guard let t = try? o.recognizedPoints(.all), let w = t[.wrist], let b = t[.middleMCP], w.confidence > 0.1, b.confidence > 0.3 else { return nil }
-            func q(_ v: VNRecognizedPoint) -> CGPoint { CGPoint(x: v.x * p, y: v.y) }
-            let alta = [t[.middleTip], t[.indexTip]].compactMap { $0 }.max { $0.y < $1.y } ?? b; return Mao(pulso: q(w), base: q(b), ponta: q(alta), clareza: t.values.map(\.confidence).reduce(0, +) / Float(max(1, t.count)))
-        }
+        let v = (h.results ?? []).compactMap { medir($0, proporcao: p) }.filter { abs($0.no.x / p - centro) < 0.22 }; guard !v.isEmpty else { return Vista(.nada) }
+        let e = v.min { m.desenho.longe($0.desenho) < m.desenho.longe($1.desenho) }!, bom = m.serve(e.desenho) && queixo - e.no.y > 0.5 * e.palma
+        return Vista(bom ? .jutsu : .mao, onde: e.no, palma: e.palma, desenho: e.desenho)
     }
-    public static func ler(_ c: CGImage, centro: Double = 0.5) -> Leitura {
-        let l = Double(c.width) / Double(c.height), v = maos(c).filter { emPe($0, largura: l, centro: centro) }; guard let m = v.first else { return .nada }
-        if v.count > 1, juntas(v[0], v[1], largura: l, centro: centro) { return .duas }
-        // Tapa a mão vista, do nó do dedo médio para o lado do pulso dela, e procura a outra no que sobrou.
-        let w = Double(c.width), a = Double(c.height), dir = m.pulso.x > m.base.x
-        guard let x = CGContext(data: nil, width: c.width, height: c.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return .uma }
-        x.draw(c, in: CGRect(x: 0, y: 0, width: w, height: a)); x.setFillColor(CGColor(gray: 0.1, alpha: 1))
-        for folga in [0.0, 0.25] { let k = (m.base.x + (dir ? -folga : folga) * m.palma) * a; x.fill(dir ? CGRect(x: k, y: 0, width: w, height: a) : CGRect(x: 0, y: 0, width: k, height: a)); if let i = x.makeImage(), maos(i).contains(where: { $0.clareza > 0.42 }) { return .duas } }
-        return .uma
-    }
-    public static func ler(_ q: CVPixelBuffer, rosto: CGRect, luz: Double = 1, _ ci: CIContext) -> Leitura {
+    public static func ler(_ q: CVPixelBuffer, rosto: CGRect, luz: Double = 1, modelo: Modelo = .padrao, _ ci: CIContext) -> Vista {
         let l = CGFloat(CVPixelBufferGetWidth(q)), a = CGFloat(CVPixelBufferGetHeight(q)), r = peito(rosto, proporcao: l / a)
-        func olhar(_ r: CGRect, _ lado: CGFloat) -> Leitura {
-            guard r.width > 0.05, r.height > 0.05 else { return .nada }
+        func olhar(_ r: CGRect, _ lado: CGFloat) -> Vista {
+            guard r.width > 0.05, r.height > 0.05 else { return Vista(.nada) }
             let z = CGRect(x: r.minX * l, y: r.minY * a, width: r.width * l, height: r.height * a).integral, k = min(1, lado / z.width); var i = CIImage(cvPixelBuffer: q).cropped(to: z).transformed(by: .init(scaleX: k, y: k)); let onde = i.extent.integral
             // Sala escura: clareia só para o reconhecedor; a imagem da ligação não muda.
             if luz < 0.3 { i = i.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.05, "inputSharpness": 0.2]).applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: min(3, log2(0.4 / max(0.03, luz)))]) }
-            return ci.createCGImage(i, from: onde).map { ler($0, centro: (rosto.midX - r.minX) / r.width) } ?? .nada
+            guard let g = ci.createCGImage(i, from: onde) else { return Vista(.nada) }
+            var v = ler(g, modelo: modelo, queixo: (rosto.minY - r.minY) / r.height, centro: (rosto.midX - r.minX) / r.width)
+            v.onde = CGPoint(x: r.minX * l / a + v.onde.x * r.height, y: r.minY + v.onde.y * r.height); v.palma *= r.height; return v
         }
         // Perto da câmera, o peito sai do quadro: aí vale olhar a imagem toda.
-        let p = olhar(r, 420); return p == .nada ? olhar(CGRect(x: 0, y: 0, width: 1, height: 1), 640) : p
+        let p = olhar(r, 420); return p.leitura == .nada ? olhar(CGRect(x: 0, y: 0, width: 1, height: 1), 640) : p
     }
 }

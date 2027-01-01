@@ -175,8 +175,9 @@ import Nucleo
         case "janelaprova": await provarJanelas(antiga: a.count > 1 && a[1] == "antiga") { print($0 ? "ok  " : "FALHA", $1) } // [antiga]: a janela se mede sem entrar em laço
         case "guiaprova": try await provarGuia(a[1]) // <pasta>
         case "gestosprova": try await provarGestos(nil)
+        case "atalhosprova": try await provarAtalhos()
         case "corvostela": // <foto.png> <falta|instalando|pronta> [imagem]: a janela dos corvos, sem abrir a câmera
-            let b = Bando(); b.extensao = a[2] == "pronta"; b.instalando = a[2] == "instalando"; if a.count > 3 { b.imagem = NSImage(contentsOfFile: a[3])?.cgImage(forProposedRect: nil, context: nil, hints: nil); b.maos = "Vejo uma mão" }
+            let b = Bando(); b.extensao = a[2] == "pronta"; b.instalando = a[2] == "instalando"; if a.count > 3 { b.imagem = NSImage(contentsOfFile: a[3])?.cgImage(forProposedRect: nil, context: nil, hints: nil); b.maos = "Jutsu! Segure"; if a.count > 4 { b.aula = a[4] == "conta" ? .conta(2) : a[4] == "olha" ? .olhando(0.6) : a[4] == "aprendi" ? .aprendi : .falhou("Assim parece uma mão comum. Trance os dedos e levante só os dois indicadores."); b.ensinado = a[4] == "aprendi" } }
             let v = NSHostingView(rootView: VistaCorvos(e: b, ligado: true)); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); print("altura", v.bounds.height)
@@ -216,6 +217,7 @@ import Nucleo
             if n == "roku" { e.conexao = .init(tv: Aparelho(id: "1", nome: "TV da sala", ip: "", marca: .roku), som: nil) }
             if n == "samsung" { e.conexao = .init(tv: Aparelho(id: "1", nome: "TV da sala", ip: "", marca: .samsung), som: nil); e.temVolume = true; e.nivel = 12 }
             if n == "som" { e.caixas = [Aparelho(id: "1", nome: "TV da sala", ip: "", modelo: "Android TV"), Aparelho(id: "2", nome: "Caixa da cozinha", ip: "", modelo: "Nest Mini", imagem: false)] }
+            if let f = ProcessInfo.processInfo.environment["PILOTO_CAMERA"] { e.tela = NSImage(contentsOfFile: f) }
             if n == "pronta" { e.conexao = .init(tv: Aparelho(id: "1", nome: "Fire TV da sala", ip: ""), som: Aparelho(id: "2", nome: "TV da sala", ip: "")); e.temVolume = true; e.nivel = 24; e.acesa = a.count > 3 ? a[3] : nil }
             let v = NSHostingView(rootView: VistaTV(e: e)); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.6))
@@ -235,7 +237,7 @@ import Nucleo
             if let ip = ProcessInfo.processInfo.environment["PILOTO_TV_IP"] { alvo = Aparelho(id: "ensaio", nome: "Ensaio", ip: ip) } else { r.ligar(); c.ligar(); while r.achados.isEmpty || c.achados.isEmpty, Date().timeIntervalSince(t0) < 8 { try await Task.sleep(for: .milliseconds(50)) }; alvo = r.achados.first }
             print(String(format: "busca %.2f s: %d Fire TV, %d som, negado=%d", Date().timeIntervalSince(t0), r.achados.count, c.achados.count, r.negado ? 1 : 0)); guard let alvo else { break }; let t1 = Date()
             try await t.parear(alvo) { print("   precisa:", $0) }; t.som(de: c.achados.first { $0.imagem }); print(String(format: "conectou %.2f s", Date().timeIntervalSince(t1)), t.conexao?.tv.modelo ?? "")
-            for o in a.dropFirst() { let t2 = Date(); do { let x = o.hasPrefix("nula") ? "tecla nula" : try await t.fazer(o) { print("   perguntaria:", $0.texto); return false }.texto; if o == "nula" { try await t.nula() }; print(String(format: "%.3f s | %@ => %@", Date().timeIntervalSince(t2), o, x)) } catch { print(String(format: "%.3f s | %@ => ERRO %@", Date().timeIntervalSince(t2), o, error.localizedDescription)) } }
+            for o in a.dropFirst() { let t2 = Date(); do { if o.hasPrefix("foto:") { let f = try await t.foto(nitida: o.hasSuffix("cheia.jpg")); try f.jpeg.write(to: URL(fileURLWithPath: String(o.dropFirst(5)))); print(String(format: "%.3f s | foto, %d KB, app %@, preta=%d", Date().timeIntervalSince(t2), f.jpeg.count / 1000, f.app ?? "?", f.preta ? 1 : 0)); continue }; let x = o.hasPrefix("nula") ? "tecla nula" : try await t.fazer(o) { print("   perguntaria:", $0.texto); return false }.texto; if o == "nula" { try await t.nula() }; print(String(format: "%.3f s | %@ => %@", Date().timeIntervalSince(t2), o, x)) } catch { print(String(format: "%.3f s | %@ => ERRO %@", Date().timeIntervalSince(t2), o, error.localizedDescription)) } }
             t.esquecer(); casa.removePersistentDomain(forName: "paraquedas.ensaio.tv"); try await Task.sleep(for: .milliseconds(300))
         case "tvs": // <segundos>: que TVs a busca acha nesta rede, sem conectar em nenhuma
             let v = Varredura(), t0 = Date(); v.ligar(); try await Task.sleep(for: .seconds(Double(a[1])!)); print(String(format: "%.1f s:", Date().timeIntervalSince(t0)), v.achados.isEmpty ? "nenhuma" : v.achados.map { "\($0.marca?.nome ?? "?") | \($0.nome) | \($0.modelo)" }.joined(separator: "\n  ")); v.parar()
@@ -281,14 +283,27 @@ import Nucleo
     }
     /// Sumir em corvos: o gesto e a garantia de que nada da câmera passa com a pessoa sumida.
     private static func corvos(_ ver: (Bool, String) -> Void) {
-        func disparos(_ l: [MaosJuntas.Leitura]) -> [Int] { var m = MaosJuntas(); return l.enumerated().compactMap { m.entrar($1, Double($0) * 0.1) ? $0 : nil } }
-        let sim = MaosJuntas.Leitura.duas, uma = MaosJuntas.Leitura.uma, nao = MaosJuntas.Leitura.nada
-        ver(disparos([nao, uma, sim, uma, sim, uma, uma, uma, uma]).count == 1, "corvos: mãos juntas por meio segundo disparam uma vez")
-        ver(disparos(.init(repeating: uma, count: 40)).isEmpty, "corvos: uma mão no queixo não dispara")
-        do { var m = MaosJuntas(); ver((0..<12).contains { m.entrar(uma, Double($0) * 0.1, volta: true) }, "corvos: para voltar, uma mão em pé basta"); var b = MaosJuntas(); ver(![uma, uma, uma, nao, nao, uma, nao, uma].enumerated().contains { b.entrar($1, Double($0) * 0.1, volta: true) }, "corvos: mão que pisca não traz de volta") }
-        ver(disparos([sim, sim, sim, nao, nao, nao, nao, sim, sim]).isEmpty, "corvos: gesto rápido não dispara")
-        ver(disparos(.init(repeating: sim, count: 50)).count == 1, "corvos: segurar não fica sumindo e voltando")
-        ver(disparos([MaosJuntas.Leitura](repeating: sim, count: 8) + .init(repeating: nao, count: 8) + .init(repeating: sim, count: 8)).count == 2, "corvos: separar e juntar de novo volta")
+        typealias V = MaosJuntas.Vista
+        func disparos(_ l: [V]) -> [Int] { var m = MaosJuntas(); return l.enumerated().compactMap { m.entrar($1, Double($0) * 0.1) ? $0 : nil } }
+        func vezes(_ v: V, _ n: Int) -> [V] { .init(repeating: v, count: n) }
+        let sim = V(.jutsu), mao = V(.mao), nao = V(.nada)
+        ver(disparos([nao] + vezes(sim, 9)).count == 1, "corvos: o jutsu segurado dispara uma vez")
+        ver(disparos(vezes(mao, 40)).isEmpty, "corvos: mão que não é o jutsu nunca dispara")
+        ver(disparos(vezes(sim, 4) + vezes(nao, 5) + vezes(sim, 3)).isEmpty, "corvos: passar pelo gesto sem segurar não dispara")
+        ver(disparos((0..<40).map { $0 % 3 == 0 ? sim : mao }).isEmpty && disparos((0..<40).map { $0 % 2 == 0 ? sim : nao }).isEmpty, "corvos: leitura que pisca não dispara")
+        ver(disparos([sim, sim, sim, nao, sim, sim, sim, sim, sim]).count == 1, "corvos: uma falha de leitura não atrapalha")
+        ver(disparos((0..<30).map { V(.jutsu, onde: .init(x: 0.5 + 0.03 * Double($0), y: 0.3), palma: 0.1) }).isEmpty, "corvos: mão andando não dispara")
+        ver(disparos(vezes(sim, 50)).count == 1, "corvos: segurar não fica sumindo e voltando")
+        ver(disparos(vezes(sim, 8) + vezes(nao, 8) + vezes(sim, 8)).count == 2, "corvos: soltar e repetir volta")
+        do { typealias D = MaosJuntas.Desenho; let p = D.padrao, m = MaosJuntas.Modelo.padrao
+            // Dedos: base, junta do meio e ponta de médio, anelar e mínimo, em palmas.
+            let aberta = D([0, 0, 0, 0.55, 0, 1.05, -0.2, -0.05, -0.2, 0.5, -0.2, 0.95, -0.4, -0.15, -0.45, 0.25, -0.5, 0.6])!, punho = D([0, 0, 0.1, 0.1, 0.1, -0.4, 0.2, -0.05, 0.3, 0, 0.3, -0.45, 0.4, -0.15, 0.45, -0.1, 0.45, -0.45])!, esticada = D([0, 0, 0.6, 0.02, 1.2, 0, 0, -0.2, 0.6, -0.2, 1.15, -0.2, 0, -0.4, 0.5, -0.4, 1, -0.4])!
+            ver(m.serve(p) && ![aberta, punho, esticada].contains(where: m.serve), "corvos: só dedos trançados valem, não mão aberta, punho nem dedos esticados")
+            func aula(_ d: D, _ treme: Double, _ n: Int = 28) -> [V] { (0..<n).map { k in V(.mao, desenho: D(d.pontos.enumerated().map { $0.element + treme * sin(Double(k * 7 + $0.offset * 3)) })) } }
+            let meu = D(p.pontos.enumerated().map { $0.element + ($0.offset % 2 == 0 ? 0.1 : 0.05) })!
+            if case .aprendi(let a) = MaosJuntas.aprender(aula(meu, 0.05)) { ver(a.serve(meu) && !a.serve(aberta) && a.desenho.longe(meu) < 0.05, "corvos: aprende o gesto de quem usa") } else { ver(false, "corvos: aprende o gesto de quem usa") }
+            ver(MaosJuntas.aprender(aula(aberta, 0.03)) == .aberta && MaosJuntas.aprender(vezes(nao, 28)) == .semMao && MaosJuntas.aprender(aula(p, 0.05, 6)) == .semMao, "corvos: não aprende mão aberta nem mão que não viu")
+            let d = UserDefaults(suiteName: "paraquedas.autoteste.jutsu")!; MaosJuntas.Modelo(desenho: meu, folga: 0.33).guardar(d); ver(MaosJuntas.Modelo.guardado(d).folga == 0.33 && MaosJuntas.Modelo.ensinado(d), "corvos: o gesto ensinado fica guardado"); MaosJuntas.Modelo.esquecer(d); ver(MaosJuntas.Modelo.guardado(d) == .padrao, "corvos: dá para voltar ao gesto padrão") }
         func quadro(_ f: OSType, _ cor: (Int, Int) -> UInt32) -> CVPixelBuffer { var p: CVPixelBuffer?; CVPixelBufferCreate(nil, 1280, 720, f, [kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &p); CVPixelBufferLockBaseAddress(p!, []); let b = CVPixelBufferGetBaseAddress(p!)!, l = CVPixelBufferGetBytesPerRow(p!)
             for y in 0..<720 { for x in 0..<1280 { let c = cor(x, y); if f == kCVPixelFormatType_32BGRA { (b + y * l).assumingMemoryBound(to: UInt32.self)[x] = c } else { (b + y * l).assumingMemoryBound(to: UInt8.self)[x] = UInt8(c) } } }; CVPixelBufferUnlockBaseAddress(p!, []); return p! }
         func verdes(_ p: CVPixelBuffer) -> Int { CVPixelBufferLockBaseAddress(p, .readOnly); defer { CVPixelBufferUnlockBaseAddress(p, .readOnly) }; let b = CVPixelBufferGetBaseAddress(p)!, l = CVPixelBufferGetBytesPerRow(p); var n = 0; for y in 0..<720 { for x in 0..<1280 { let c = (b + y * l).assumingMemoryBound(to: UInt32.self)[x]; if (c >> 8) & 255 > 150, (c >> 16) & 255 < 90 { n += 1 } } }; return n }
@@ -391,6 +406,12 @@ import Nucleo
             ver(["Que filme é que eu tô assistindo agora?", "quem é esse ator?", "o que está passando na TV?"].allSatisfy(Arredores.sobreOQuePassa) && !["volume da TV em 10", "abre a Netflix na TV", "responde o e-mail do Bruno"].contains(where: Arredores.sobreOQuePassa), "Arredores: reconhece pergunta sobre o que está passando")
         }
         do { // televisão
+            let quer = ["mostre um print do que tá aparecendo na TV agora", "tira um print da TV", "Me mostra o que está passando na televisão", "quero ver a tela da TV"], nega = ["manda o print da TV para a Bia", "o que está passando na TV?", "abre a foto na TV", "me mostra o print de ontem da TV", "tira um print do primeiro parágrafo", "mostra a previsão do tempo"]
+            ver(quer.allSatisfy { Televisao.querFoto($0) && Televisao.atalho($0)?.alvo == "foto" } && !nega.contains(where: Televisao.querFoto), "TV: sabe quando é para mostrar a tela dela")
+            ver(["o que está escrito na TV?", "quem é esse cara na TV?", "leia a sinopse que está na TV"].allSatisfy(Televisao.querVer) && !["volume da TV em 10", "o que está escrito aqui?"].contains(where: Televisao.querVer), "TV: sabe quando a resposta está na tela dela")
+            ver(Televisao.separar("abrir netflix; foto") == ("abrir netflix", true) && Televisao.separar("foto") == ("", true) && Televisao.separar("volume 8") == ("volume 8", false) && Televisao.entende("foto"), "TV: separa a foto das ordens")
+            func png(_ claro: CGFloat) -> Data { let c = CGContext(data: nil, width: 640, height: 360, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; c.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 640, height: 360)); c.setFillColor(CGColor(red: claro, green: claro, blue: claro, alpha: 1)); c.fill(CGRect(x: 200, y: 20, width: 240, height: 120)); return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])! }
+            ver(Televisao.revelar(png(0))?.preta == true && Televisao.revelar(png(0.8))?.preta == false && Televisao.revelar(Data("erro".utf8)) == nil, "TV: percebe quando o app esconde o vídeo")
             func at(_ s: String) -> String? { Televisao.atalho(s)?.alvo }
             let certos = ["abrir a Netflix na minha TV": "abrir Netflix", "Volume da TV em 10": "volume 10", "mude o volume da minha TV para 10": "volume 10", "aumenta o volume da TV": "volume mais 2", "Abre o YouTube na TV, por favor": "abrir YouTube", "pausa a TV": "pause", "desliga a televisão": "desligar", "liga a Fire TV": "ligar", "abre a disney plus na tv": "abrir Disney+"], tortos = certos.filter { at($0.key) != $0.value }
             ver(tortos.isEmpty, "TV: pedido claro vai direto, sem ir ao Claude\(tortos.map { " | \($0.key) → \(at($0.key) ?? "nada")" }.joined())")

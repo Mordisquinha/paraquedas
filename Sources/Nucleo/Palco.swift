@@ -6,6 +6,12 @@ import Vision
 /// Câmera de verdade → corvos → quem quiser ver (o espelho, a extensão do navegador).
 public final class Palco: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     public var aoVer: ((CVPixelBuffer) -> Void)?, aoContar: ((String) -> Void)?
+    /// Aprendendo o gesto de quem usa: quanto falta (0 a 1) e, no fim, o que deu.
+    public var aoEnsinar: ((Double, MaosJuntas.Licao?) -> Void)?
+    private var aula: (desde: Double, vistas: [MaosJuntas.Vista])?, modelo = MaosJuntas.Modelo.guardado()
+    /// Três segundos olhando o gesto. Enquanto aprende, nada some.
+    public func ensinar() { fila.async { self.aula = (0, []) } }
+    public func trocar(_ m: MaosJuntas.Modelo) { fila.async { self.modelo = m; self.maos = MaosJuntas() } }
     /// Sumiu (true) ou voltou (false).
     public var aoMudar: ((Bool) -> Void)?
     private let fila = DispatchQueue(label: "palco", qos: .userInteractive), corvos: Corvos, ci = CIContext()
@@ -34,13 +40,17 @@ public final class Palco: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let antes = luz; luz = Double(Camera.medir(q)?.1 ?? 0); guard s - comeco > 1.5, antes > 0, abs(luz - antes) < 0.08 * antes + 0.004 else { return false }
         let c = Corvos.cobre(m, rosto: s - vistoRosto < 1.5 ? rosto : nil); return s - vistoRosto < 1.5 ? c.rosto : c.area > 0.05 || s - vistoRosto > 3
     }
+    private func aprender(_ a: (desde: Double, vistas: [MaosJuntas.Vista]), _ v: MaosJuntas.Vista, _ s: Double) {
+        let de = a.desde == 0 ? s : a.desde, t = a.vistas + [v]; guard s - de >= 3 else { aula = (de, t); aoEnsinar?((s - de) / 3, nil); return }
+        aula = nil; maos = MaosJuntas(solto: false); let l = MaosJuntas.aprender(t); if case .aprendi(let m) = l { modelo = m; m.guardar() }; aoEnsinar?(1, l)
+    }
     public private(set) var sabeFundo = false
     func receber(_ q: CVPixelBuffer, _ s: Double) {
         let t = Date(); if comeco == 0 { comeco = s }
         if s - ultMao > 0.1, !corvos.emTransicao { ultMao = s // no meio do efeito, o processador é todo dele
             if s - ultRosto > 0.5 || rosto == nil { ultRosto = s; if let r = MaosJuntas.rosto(q) { rosto = r; vistoRosto = s } } // mãos no rosto podem escondê-lo: vale o último
-            if let r = rosto { let l = MaosJuntas.ler(q, rosto: r, luz: luz, ci); if l != ultLeitura { ultLeitura = l; aoContar?("mãos: \(l)") }
-                if maos.entrar(l, s, volta: corvos.estado == .sumido) { pedido = true; aoContar?("gesto reconhecido") } } }
+            if let r = rosto { let v = MaosJuntas.ler(q, rosto: r, luz: luz, modelo: modelo, ci); if v.leitura != ultLeitura { ultLeitura = v.leitura; aoContar?("mãos: \(v.leitura)") }
+                if let x = aula { aprender(x, v, s) } else if maos.entrar(v, s) { pedido = true; aoContar?("gesto reconhecido") } } else if let x = aula { aprender(x, .init(.nada), s) } }
         var vai = pedido && !corvos.emTransicao; pedido = false
         // Gesto antes de conhecer a parede: espera um instante em vez de sumir pela metade.
         if vai, corvos.estado == .visivel, !sabeFundo { vai = false; esperar = s }; if let e = esperar { if sabeFundo { vai = true; esperar = nil } else if s - e > 4 { esperar = nil; aoContar?("ainda não conheço o fundo") } }

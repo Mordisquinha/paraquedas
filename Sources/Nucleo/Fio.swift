@@ -112,7 +112,7 @@ struct ChaveTV {
 actor Adb {
     private static let cnxn: UInt32 = 0x4e58_4e43, auth: UInt32 = 0x4854_5541, open: UInt32 = 0x4e45_504f, okay: UInt32 = 0x5941_4b4f, clse: UInt32 = 0x4553_4c43, wrte: UInt32 = 0x4554_5257
     let ip: String, porta: UInt16; private let chave: ChaveTV
-    private var fio: Fio?, usado = Date.distantPast, canal: UInt32 = 0, remoto: UInt32?, ultimo: Task<String, Error>?
+    private var fio: Fio?, usado = Date.distantPast, canal: UInt32 = 0, remoto: UInt32?, ultimo: Task<Data, Error>?
     init(_ ip: String, porta: UInt16 = 5555, chave: ChaveTV) { self.ip = ip; self.porta = porta; self.chave = chave }
 
     static func pacote(_ c: UInt32, _ a: UInt32, _ b: UInt32, _ d: Data = Data()) -> Data {
@@ -141,10 +141,14 @@ actor Adb {
 
     /// Um comando de cada vez, na ordem em que chegaram.
     func rodar(_ comando: String, limite: Double = 15) async throws -> String {
+        String(decoding: try await baixar(comando, limite: limite), as: UTF8.self).replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    /// O que o comando escreveu, byte a byte: serve para imagem.
+    func baixar(_ comando: String, limite: Double = 15) async throws -> Data {
         let antes = ultimo, t = Task { _ = await antes?.result; try Task.checkCancellation(); return try await self.ja(comando, limite) }; ultimo = t
         return try await withTaskCancellationHandler { try await t.value } onCancel: { t.cancel() }
     }
-    private func ja(_ comando: String, _ limite: Double) async throws -> String {
+    private func ja(_ comando: String, _ limite: Double) async throws -> Data {
         // Conexão parada pode ter caído sem avisar. Entrar de novo custa um décimo de segundo; repetir um OK pode confirmar algo.
         if fio == nil || Date().timeIntervalSince(usado) > 20 { try await entrar() }
         guard let f = fio else { throw ErroTV.naoAchei }; canal += 1; let meu = canal
@@ -155,8 +159,8 @@ actor Adb {
                     let m = try await receber(f); guard m.b == meu else { continue }
                     switch m.c {
                     case Self.okay: aberto = true
-                    case Self.wrte: saida += m.d; try await f.mandar(Self.pacote(Self.okay, meu, m.a))
-                    case Self.clse: usado = Date(); guard aberto else { throw ErroTV.recusou("A TV recusou o comando") }; return String(decoding: saida, as: UTF8.self).replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    case Self.wrte: saida += m.d; guard saida.count < 40_000_000 else { throw ErroTV.recusou("A TV mandou dados demais") }; try await f.mandar(Self.pacote(Self.okay, meu, m.a))
+                    case Self.clse: usado = Date(); guard aberto else { throw ErroTV.recusou("A TV recusou o comando") }; return saida
                     default: break }
                 }
             }
@@ -168,10 +172,10 @@ actor Adb {
 extension Adb {
     /// "keyevent 22" ou "text ola". Volta quando a TV terminou de tratar a tecla.
     func tecla(_ linha: String) async throws {
-        let antes = ultimo, t = Task { _ = await antes?.result; try Task.checkCancellation(); return try await self.teclar(linha) }; ultimo = t
+        let antes = ultimo, t = Task { _ = await antes?.result; try Task.checkCancellation(); try await self.teclar(linha); return Data() }; ultimo = t
         _ = try await withTaskCancellationHandler { try await t.value } onCancel: { t.cancel() }
     }
-    private func teclar(_ linha: String) async throws -> String {
+    private func teclar(_ linha: String) async throws {
         // Parado há um tempo: uma tecla nula prova que o canal está vivo, sem o risco de repetir uma de verdade.
         if remoto != nil, Date().timeIntervalSince(usado) > 15 { do { try await passar("keyevent 0", 0.8) } catch { fechar() } }
         if fio == nil || remoto == nil {
@@ -185,7 +189,6 @@ extension Adb {
             } catch { fechar(); throw error }
         }
         do { try await passar(linha, 8) } catch { fechar(); if error is NWError { throw ErroTV.naoAchei }; throw error }
-        return ""
     }
     private func passar(_ linha: String, _ limite: Double) async throws {
         guard let f = fio, let r = remoto else { throw ErroTV.naoAchei }; let meu = canal

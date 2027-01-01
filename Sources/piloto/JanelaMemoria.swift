@@ -93,7 +93,7 @@ struct VistaMemoria: View {
     func abrir(_ f: Fatos) {
         if let w = janela, w.isVisible { e?.olhar(); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); return }
         f.reler(); let e = EstadoMemoria(f); self.e = e
-        let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 620, height: f.itens.isEmpty ? 430 : 640), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 620, height: f.itens.isEmpty ? 430 : 640), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "O que ele sabe sobre você"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
         w.contentView = NSHostingView(rootView: VistaMemoria(e: e)); w.contentMinSize = NSSize(width: 600, height: 420); janela = w; w.center(); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); w.makeFirstResponder(nil)
     }

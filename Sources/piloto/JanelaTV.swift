@@ -37,13 +37,13 @@ import Nucleo
     func comecar(_ ja: Aparelho? = nil) {
         conexao = tv.conexao; radar.aoMudar = { [weak self] in self?.achou() }; som.aoMudar = { [weak self] in self?.ouviuCaixas() }
         if let ja, conexao?.tv.id != ja.id { som.ligar(); tvs = [ja]; escolher(ja); return }
-        if conexao != nil { etapa = .pronta; tv.aquecer(); lerVolume() } else { procurar() }
+        if conexao != nil { etapa = .pronta; tv.aquecer(); espiar(); lerVolume() } else { procurar() }
     }
     func procurar() {
         trabalho?.cancel(); erro = nil; alvo = nil; demora = false; etapa = .procurando; radar.ligar(); som.ligar(); vigia?.cancel()
         vigia = Task { try? await Task.sleep(for: .seconds(7)); if !Task.isCancelled, tvs.isEmpty { demora = true } }
     }
-    func parar() { trabalho?.cancel(); vigia?.cancel(); radar.parar(); som.parar() }
+    func parar() { trabalho?.cancel(); espia?.cancel(); vigia?.cancel(); radar.parar(); som.parar() }
     private func achou() { tvs = radar.achados; negado = radar.negado; if etapa == .procurando, alvo == nil, tvs.count == 1 { vigia?.cancel(); vigia = Task { try? await Task.sleep(for: .seconds(1.6)); if !Task.isCancelled, tvs.count == 1, alvo == nil { escolher(tvs[0]) } } } } // dá tempo de uma segunda aparecer
     private func ouviuCaixas() { caixas = som.achados }
     func escolher(_ a: Aparelho) {
@@ -54,21 +54,32 @@ import Nucleo
                 switch p { case .aceite: etapa = .aceite; case .depuracao: etapa = .depuracao; case .liberar: etapa = .liberar; case .codigo(let errado): codigoErrado = errado; etapa = .codigo; if antes != .codigo { NSApp?.activate(ignoringOtherApps: true) } }
             } } catch { if !Task.isCancelled { erro = error.localizedDescription; alvo = nil; etapa = .procurando }; return }
             guard !Task.isCancelled else { return }; conexao = tv.conexao; NSApp?.activate(ignoringOtherApps: true)
-            guard marca == .fireTV else { etapa = .pronta; lerVolume(); return } // nas outras, o volume é dela mesma
-            if conexao?.som == nil { if caixas.isEmpty { try? await Task.sleep(for: .seconds(1.5)) }; etapa = caixas.isEmpty ? .pronta : .som } else { etapa = .pronta; lerVolume() }
+            guard marca == .fireTV else { etapa = .pronta; espiar(); lerVolume(); return } // nas outras, o volume é dela mesma
+            if conexao?.som == nil { if caixas.isEmpty { try? await Task.sleep(for: .seconds(1.5)) }; etapa = caixas.isEmpty ? .pronta : .som } else { etapa = .pronta; espiar(); lerVolume() }
         }
     }
-    func deQuem(_ a: Aparelho?) { tv.som(de: a); conexao = tv.conexao; etapa = .pronta; lerVolume() }
+    func deQuem(_ a: Aparelho?) { tv.som(de: a); conexao = tv.conexao; etapa = .pronta; espiar(); lerVolume() }
     func trocarSom() { som.ligar(); etapa = .som }
-    func esquecer() { tv.esquecer(); conexao = nil; temVolume = false; radar.parar(); tvs = []; procurar() }
+    func esquecer() { espia?.cancel(); tela = nil; espiando = false; tv.esquecer(); conexao = nil; temVolume = false; radar.parar(); tvs = []; procurar() }
     private func lerVolume() { guard conexao?.som != nil || marca != .fireTV else { temVolume = false; return }; Task { if let v = try? await tv.volume() { nivel = Double(v.nivel); mudo = v.mudo; temVolume = true } } }
 
+    /// A tela da TV de verdade, atualizada ao abrir, depois de cada tecla e quando a pessoa clica nela.
+    @Published var tela: NSImage?
+    @Published var espiando = false
+    private var espia: Task<Void, Never>?
+    func espiar(_ daqui: Double = 0) {
+        guard marca == .fireTV, conexao != nil else { return }; espia?.cancel()
+        espia = Task {
+            try? await Task.sleep(for: .seconds(daqui)); guard !Task.isCancelled else { return }; espiando = true
+            let f = try? await tv.foto(); guard !Task.isCancelled else { return }; espiando = false; tela = f.flatMap { $0.preta ? nil : NSImage(data: $0.jpeg) }
+        }
+    }
     /// O controle na tela. Segurar a seta não pode deixar uma fila de teclas correndo depois de soltar.
     func apertar(_ t: String) {
         guard fila < 2 else { return }; fila += 1; acesa = t; apaga?.cancel(); apaga = Task { try? await Task.sleep(for: .milliseconds(160)); if !Task.isCancelled { acesa = nil } }
-        Task { defer { fila -= 1 }; do { try await tv.apertar(t); erro = nil } catch { erro = error.localizedDescription } }
+        Task { defer { fila -= 1 }; do { try await tv.apertar(t); erro = nil; espiar(0.7) } catch { erro = error.localizedDescription } }
     }
-    func mandar(_ s: String) { Task { do { _ = try await tv.fazer(s) { _ in false }; erro = nil } catch { erro = error.localizedDescription } } }
+    func mandar(_ s: String) { Task { do { _ = try await tv.fazer(s) { _ in false }; erro = nil; espiar(2) } catch { erro = error.localizedDescription } } }
     func volume(_ n: Double) { let v = max(0, min(100, n.rounded())); nivel = v; Task { do { let r = try await tv.volume(["level": v / 100]); nivel = Double(r.nivel); mudo = r.mudo; erro = nil } catch { erro = error.localizedDescription } } }
     func calar() { Task { if let r = try? await tv.volume(["muted": !mudo]) { mudo = r.mudo } } }
 }
@@ -197,7 +208,7 @@ struct VistaTV: View {
     private var pronta: some View {
         VStack(spacing: 16) {
             HStack(alignment: .center, spacing: 20) {
-                Televisor(etapa: .pronta).scaleEffect(0.52).frame(width: 178, height: 112)
+                aparelho
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Fale, e a TV obedece").font(.system(size: 26, weight: .semibold, design: .serif)).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) { Circle().fill(e.erro == nil ? Tinta.lilas : Tinta.coral).frame(width: 7, height: 7); Text(e.erro ?? "\(nomeTV) conectada").font(.system(size: 13)).foregroundStyle(.white.opacity(0.78)).fixedSize(horizontal: false, vertical: true) }
@@ -233,6 +244,17 @@ struct VistaTV: View {
             }
             HStack { botao("Trocar de TV", false) { e.esquecer() }; Spacer(); botao("Fechar", true, fechar) }
         }
+    }
+    /// A TV desenhada vira a TV de verdade quando a imagem chega.
+    @ViewBuilder private var aparelho: some View {
+        if let t = e.tela {
+            Button { e.espiar() } label: {
+                Image(nsImage: t).resizable().scaledToFit().frame(width: 240, height: 135).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.22)))
+                    .overlay(alignment: .bottomTrailing) { Group { if e.espiando { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .bold)) } }.frame(width: 24, height: 24).background(.black.opacity(0.6), in: Circle()).padding(6) }
+                    .shadow(color: Tinta.lilas.opacity(0.4), radius: 22, y: 4)
+            }.buttonStyle(.plain).help("Atualizar a imagem da TV").accessibilityLabel("Tela da TV agora. Atualizar")
+        } else { Televisor(etapa: .pronta).scaleEffect(0.52).frame(width: 178, height: 112) }
     }
     private var nomeTV: String { let n = e.conexao?.tv.nome ?? "TV"; return ["tv", "fire tv"].contains(n.lowercased()) ? e.marca.nome : n }
     private var direcional: some View {
@@ -272,7 +294,7 @@ private extension Array { var nilSeVazio: [Element]? { isEmpty ? nil : self } }
         if ja != nil { janela?.close() }
         if let w = janela, w.isVisible { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); return }
         let e = EstadoTV(.uma); self.e = e
-        let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 560, height: 560), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 560, height: 560), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Controle da TV"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
         encaixar(VistaTV(e: e, fechar: { [weak self] in self?.janela?.close() }), em: w) // a janela acompanha a altura de cada etapa
         janela = w; e.comecar(ja); w.center(); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)

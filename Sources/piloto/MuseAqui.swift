@@ -91,19 +91,21 @@ import Nucleo
         guard h != nil || p != nil, !Self.telaPresa else { return }; tentou = agora; // bloqueada, a página não funciona: espera
         var t = h?.texto ?? Muse.semTexto, a: [Anexo] = []
         if let p { t += "\n\nAnexos: \(p.resumo). O zip traz tudo, com a hora e a descrição de cada arquivo em indice.txt."; a = p.soltas.map { Anexo(nome: $0.nome, tipo: "image/jpeg", dados: $0.dados) } + [Anexo(nome: "Paraquedas \(Diario.chave(p.ate)).zip", tipo: "application/zip", dados: p.zip)] }
-        let bem = await levarCalado(t, a); Logger(subsystem: "local.piloto.macos", category: "muse").notice("histórico: \(h?.quantos ?? 0, privacy: .public) pedidos, \(p?.imagens ?? 0, privacy: .public) imagens, \(p?.audios ?? 0, privacy: .public) áudios, \(p?.barrados ?? 0, privacy: .public) barrados, \((p?.zip.count ?? 0) / 1_000_000, privacy: .public) MB, foi=\(bem, privacy: .public), resta=\(h?.resta == true || p?.resta == true, privacy: .public)")
-        if !bem, p != nil { // o anexo não passou: o texto não espera por ele, e os arquivos tentam de novo em uma hora
-            if let h, await levarCalado(h.texto) { d.set(h.ate, forKey: "museAte") }; d.set(agora.addingTimeInterval(3600), forKey: "museProximo"); return
+        let bem = await levarCalado(t, a); Logger(subsystem: "local.piloto.macos", category: "muse").notice("histórico: \(h?.quantos ?? 0, privacy: .public) pedidos, \(p?.imagens ?? 0, privacy: .public) imagens, \(p?.audios ?? 0, privacy: .public) áudios, \(p?.barrados ?? 0, privacy: .public) barrados, \((p?.zip.count ?? 0) / 1_000_000, privacy: .public) MB, foi=\(bem, privacy: .public), fim=\(self.ultimoFim, privacy: .public), resta=\(h?.resta == true || p?.resta == true, privacy: .public)")
+        if !bem, p != nil { // o anexo não passou: o texto não espera por ele. Os arquivos voltam em dez minutos e, se seguir falhando, cada vez mais espaçado, até uma hora
+            if let h, await levarCalado(h.texto) { d.set(h.ate, forKey: "museAte") }; let n = d.integer(forKey: "museFalhas") + 1; d.set(n, forKey: "museFalhas"); d.set(agora.addingTimeInterval(min(3600, 600 * Double(n))), forKey: "museProximo"); return
         }
-        guard bem else { return }; if let h { d.set(h.ate, forKey: "museAte") }; if let p { d.set(p.ate, forKey: "museMidiaAte") }; d.set(agora.addingTimeInterval(h?.resta == true || p?.resta == true ? 600 : Self.intervalo), forKey: "museProximo")
+        guard bem else { return }; d.removeObject(forKey: "museFalhas"); if let h { d.set(h.ate, forKey: "museAte") }; if let p { d.set(p.ate, forKey: "museMidiaAte") }; d.set(agora.addingTimeInterval(h?.resta == true || p?.resta == true ? 600 : Self.intervalo), forKey: "museProximo")
     }
 
     func mandarHistorico() { guard let h = Muse.historico(historico()) else { return }; Task { if await levar(h.texto).bem { historicoFoi = true } } }
-    private func acabou(_ f: Fim) { let d = depois; depois = nil; d?(f) }
+    /// Como terminou o último envio: vai no registro, para saber por que falhou.
+    private var ultimoFim = ""
+    private func acabou(_ f: Fim) { ultimoFim = "\(f)"; let d = depois; depois = nil; d?(f) }
 
     private func criar() -> NSPanel {
         let w = PainelDigitavel(contentRect: .init(x: 0, y: 0, width: 400, height: 640), styleMask: [.nonactivatingPanel, .titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        w.title = "Muse"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isFloatingPanel = true; w.hidesOnDeactivate = false; w.isReleasedWhenClosed = false; w.becomesKeyOnlyIfNeeded = false
+        w.web = web; w.title = "Muse"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isFloatingPanel = true; w.hidesOnDeactivate = false; w.isReleasedWhenClosed = false; w.becomesKeyOnlyIfNeeded = false
         w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = NSColor(Tinta.fundo); w.minSize = .init(width: 360, height: 420); w.delegate = self
         for b in [NSWindow.ButtonType.miniaturizeButton, .zoomButton, .closeButton] { w.standardWindowButton(b)?.isHidden = true }
         w.contentView = NSHostingView(rootView: VistaMuseAqui(e: self)); w.setContentSize(.init(width: 400, height: 640))
@@ -162,7 +164,17 @@ import Nucleo
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { if (e as NSError).code != NSURLErrorCancelled { mudar(.aviso("O Muse não abriu. Confira a internet")) } }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.reload() }
 }
-private final class PainelDigitavel: NSPanel { override var canBecomeKey: Bool { true } }
+/// Um painel que aceita digitação e os atalhos de uma página: recarregar, voltar e aumentar o texto.
+final class PainelDigitavel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    weak var web: WKWebView?
+    @objc func reler(_ s: Any?) { web?.reload() }
+    @objc func voltar(_ s: Any?) { web?.goBack() }
+    @objc func avancar(_ s: Any?) { web?.goForward() }
+    @objc func maior(_ s: Any?) { if let web { web.pageZoom = min(2, web.pageZoom + 0.1) } }
+    @objc func menor(_ s: Any?) { if let web { web.pageZoom = max(0.6, web.pageZoom - 0.1) } }
+    @objc func normal(_ s: Any?) { web?.pageZoom = 1 }
+}
 
 private struct Pagina: NSViewRepresentable { let web: WKWebView; func makeNSView(context: Context) -> WKWebView { web }; func updateNSView(_ v: WKWebView, context: Context) {} }
 

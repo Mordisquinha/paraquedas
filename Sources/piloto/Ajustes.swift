@@ -95,7 +95,7 @@ struct VistaAjustes: View {
     }
     func atualizar(_ a: Ajustes) { guard let w = janela, w.isVisible else { return }; Self.encher(w, a) }
     func abrir(_ a: Ajustes) {
-        let w = janela ?? NSWindow(contentRect: .init(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false), nova = janela == nil
+        let w = janela ?? NSWindow(contentRect: .init(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false), nova = janela == nil
         if nova { w.title = "Ajustes"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true; janela = w }
         Self.encher(w, a); if nova { w.center() }
         NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)

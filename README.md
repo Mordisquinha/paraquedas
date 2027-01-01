@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.46 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.47 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -32,7 +32,8 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | "Abre a Netflix na TV", "volume da TV em 10" | Controla a sua TV pelo Wi-Fi, sem abrir nada na tela |
 | "Rola um D20 com vantagem" | Dados 3D caem soltos na tela, com som, e mais nada: nem aviso, nem texto. Para somar, pergunte "quanto deu?" |
 | "Liga o controle por gestos" | A sua mão vira o mouse, pela câmera: move, clica, arrasta, rola e abre uma roda de atalhos. Também no menu. Os gestos estão [logo abaixo](#controle-por-gestos) |
-| Juntar as mãos numa ligação | Você some em corvos e volta com o mesmo gesto. Vale no Chrome: Meet, Zoom, Teams, Discord, WhatsApp e Slack. Precisa da [extensão do Paraquedas](#extensão-do-chrome). O microfone continua ligado |
+| "Mostra um print do que está na TV", "que filme é esse na TV?" | Vê a tela da sua Fire TV naquele instante: mostra a imagem aqui, salva e copia, ou responde olhando para ela |
+| Fazer o jutsu numa ligação | Trance os dedos, levante só os dois indicadores e segure: você some em corvos e volta com o mesmo gesto. Vale no Chrome: Meet, Zoom, Teams, Discord, WhatsApp e Slack. Precisa da [extensão do Paraquedas](#extensão-do-chrome). O microfone continua ligado |
 | "Para", no meio de uma resposta | Cala a voz e deixa o texto; "fecha o pop-up" ou outro "para" fecha |
 | "Lembra que a Bia é minha irmã" | Guarda para sempre e usa nos próximos pedidos. "Esquece isso" apaga |
 | "Que filme eu tô assistindo?" | Deduz pelas falas que ouviu por perto e pelo que você pediu antes, e diz qual foi a pista |
@@ -64,7 +65,7 @@ A extensão leva os recursos do Paraquedas ao navegador. O primeiro é a câmera
 2. Ligue **Modo do desenvolvedor** e arraste a pasta **Extensão do Chrome** para a página. Deixe o modo ligado: sem ele, o Chrome desativa a extensão.
 3. Na ligação, escolha a câmera **Paraquedas**.
 
-**Corvos:** fique uns segundos à vista e junte as mãos para sumir. Se o app fechar com você fora da imagem, a cena vazia continua até você decidir voltar.
+**Corvos:** fique uns segundos à vista, trance os dedos, levante só os dois indicadores e segure meio segundo. Mão aberta, palmas juntas, tchau e mão no rosto não disparam. Se ele não reconhecer a sua mão, ensine em **Experimentar os corvos… › O seu gesto**: leva 6 segundos. Se o app fechar com você fora da imagem, a cena vazia continua até você decidir voltar.
 
 Hoje ela age só no Meet, Zoom, Teams, Discord, WhatsApp e Slack abertos no navegador. Os apps de mesa, como o do Zoom, não usam extensões e ficam de fora.
 
@@ -109,6 +110,8 @@ Clique em **Conectar uma TV…** no menu. Ele acha as TVs do seu Wi-Fi e mostra,
 
 Depois, é falar. Ele faz calado e só aparece quando você pergunta algo, quando dá erro ou antes de uma compra. Cada tecla leva cerca de **0,02 s**; pelo caminho comum, levava 1,1 s.
 
+**Ele também vê a tela da TV, na Fire TV.** Peça "mostra um print da TV" ou pergunte o que está escrito nela. A imagem chega em cerca de **2 s**, e a janela do controle mostra a tela e se atualiza depois de cada tecla. As outras marcas não entregam a imagem. Alguns apps podem esconder o vídeo; nesse caso ela vem preta e ele avisa.
+
 | TV | Para conectar | O que ela não deixa |
 |---|---|---|
 | Fire TV | Ligar a Depuração ADB e escolher OK | |
@@ -148,7 +151,9 @@ O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participa
 ![Histórico separado por dia, com áudio, telas e botão de exportar](docs/imagens/historico.png)
 
 ## O que ele ainda não faz bem
-- **O controle da TV foi provado em uma só Fire TV**: volume, o que está aberto e velocidade das teclas; abrir apps e buscar títulos ainda não. As outras marcas só foram testadas com TVs simuladas.
+- **O gesto do jutsu não foi medido com muitas mãos.** O modelo saiu de uma pessoa em vídeo e de mãos desenhadas. Se falhar com você, ensine o seu.
+- **A imagem da TV não foi testada com um filme protegido tocando**, só nos menus do Prime Video.
+- **O controle da TV foi provado em uma só Fire TV**: volume, o que está aberto, velocidade das teclas e imagem da tela; abrir apps e buscar títulos ainda não. As outras marcas só foram testadas com TVs simuladas.
 - **O Muse recebe os arquivos, mas não sabemos o quanto ele aproveita.** As imagens vão soltas, até quatro por vez, e o resto num zip com índice.
 - **O Muse foi testado com uma conta só.** Se a Meta mudar a página, escrever o pedido pode parar de funcionar.
 - **Não é vídeo.** O Mac acompanha a tela ao vivo, mas o Claude recebe imagens.
