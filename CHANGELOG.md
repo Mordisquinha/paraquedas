@@ -4,6 +4,9 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.48.4
+- **O jutsu também vale perto da câmera.** Com o rosto grande na imagem, as mãos ficam na altura do queixo, e o app recusava o gesto ali. Agora aceita, desde que os indicadores estejam em pé. Em cenas montadas de perto, acertou 24 de 30, contra 6 antes; de longe, ficou igual.
+
 ## 0.48.3
 - **O jutsu é reconhecido de mais longe.** Com a pessoa à distância normal de uma ligação, as mãos ficavam pequenas demais no recorte analisado e o gesto não era visto. Agora o app procura em mais de um tamanho. Em cenas montadas para o teste, acertou 47 de 60, contra 29 antes.
 - Coração com as mãos e "ok" deixam de ser confundidos com o jutsu: os indicadores precisam estar em pé.

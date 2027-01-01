@@ -16,6 +16,8 @@ public struct MaosJuntas {
 
     /// O que um quadro mostrou. `onde` e `palma` em alturas da imagem, para saber se a mão está parada.
     public struct Vista: Sendable { public var leitura: Leitura, onde: CGPoint, palma: Double, desenho: Desenho?
+        /// Por que uma mão não valeu como jutsu: vai só para o registro.
+        public var motivo = ""
         public init(_ l: Leitura, onde: CGPoint = .zero, palma: Double = 0.1, desenho: Desenho? = nil) { leitura = l; self.onde = onde; self.palma = palma; self.desenho = desenho } }
 
     /// Diz "agora" uma vez por gesto: o desenho certo, quase sem falhas e sem andar, durante todo o tempo de segurar.
@@ -72,7 +74,7 @@ public struct MaosJuntas {
 
     private static let juntas: [VNHumanHandPoseObservation.JointName] = [.middleMCP, .middlePIP, .middleTip, .ringMCP, .ringPIP, .ringTip, .littleMCP, .littlePIP, .littleTip]
     /// Uma mão em pé: o nó acima do pulso. Medidas em alturas do recorte.
-    static func medir(_ o: VNHumanHandPoseObservation, proporcao p: Double) -> (no: CGPoint, palma: Double, desenho: Desenho, empe: Bool)? {
+    static func medir(_ o: VNHumanHandPoseObservation, proporcao p: Double) -> (no: CGPoint, palma: Double, desenho: Desenho, empe: Bool, firme: Bool)? {
         guard let t = try? o.recognizedPoints(.all), let w = t[.wrist], let b = t[.middleMCP], w.confidence > 0.1, b.confidence > 0.3 else { return nil }
         let palma = hypot((b.x - w.x) * p, b.y - w.y); guard palma > 0.05, b.y - w.y > 0.6 * palma else { return nil }
         let v = juntas.compactMap { t[$0] }; guard v.count == 9, v.filter({ $0.confidence > 0.25 }).count >= 7 else { return nil }
@@ -80,24 +82,29 @@ public struct MaosJuntas {
         // No jutsu os indicadores sobem e os polegares ficam perto deles. Coração com as mãos e "ok" também dobram os dedos de lado, mas com o polegar lá embaixo.
         func alto(_ n: VNHumanHandPoseObservation.JointName) -> Double? { t[n].flatMap { $0.confidence > 0.1 ? ($0.y - b.y) / palma : nil } }
         let empe = (alto(.thumbTip) ?? 0) > -0.5 && (alto(.indexPIP) ?? 1) > 0.1
-        return Desenho((0..<9).flatMap { [x[$0] * k, y[$0]] }).map { (CGPoint(x: b.x * p, y: b.y), palma, $0, empe) }
+        let firme = empe && (alto(.thumbTip) ?? -1) > -0.5 && (alto(.indexPIP) ?? 0) > 0.25
+        return Desenho((0..<9).flatMap { [x[$0] * k, y[$0]] }).map { (CGPoint(x: b.x * p, y: b.y), palma, $0, empe, firme) }
     }
-    /// `queixo` e `centro` em alturas e larguras do recorte. Mão encostada no queixo também dobra os dedos de lado: no jutsu os indicadores ficam entre a mão e o queixo.
+    /// `queixo` e `centro` em alturas e larguras do recorte. Mão encostada no queixo também dobra os dedos de lado, mas sem indicador em pé.
     public static func ler(_ c: CGImage, modelo m: Modelo = .padrao, queixo: Double = 1, centro: Double = 0.5, folga: Double = 0.22) -> Vista {
         let h = VNDetectHumanHandPoseRequest(), p = Double(c.width) / Double(c.height); h.maximumHandCount = 2; try? VNImageRequestHandler(cgImage: c).perform([h])
         let v = (h.results ?? []).compactMap { medir($0, proporcao: p) }.filter { abs($0.no.x / p - centro) < folga }; guard !v.isEmpty else { return Vista(.nada) }
-        let e = v.min { m.desenho.longe($0.desenho) < m.desenho.longe($1.desenho) }!, bom = m.serve(e.desenho) && e.empe && queixo - e.no.y > 0.5 * e.palma
-        return Vista(bom ? .jutsu : .mao, onde: e.no, palma: e.palma, desenho: e.desenho)
+        let e = v.min { m.desenho.longe($0.desenho) < m.desenho.longe($1.desenho) }!, baixa = queixo - e.no.y > 0.5 * e.palma
+        // Abaixo do queixo basta o gesto. Na altura do rosto, comum com a pessoa perto da câmera, os indicadores têm de ser vistos em pé.
+        let motivo = !e.desenho.trancado ? "dedos" : !m.serve(e.desenho) ? "forma" : !e.empe ? "indicador" : !baixa && !e.firme ? "rosto" : ""
+        var v2 = Vista(motivo.isEmpty ? .jutsu : .mao, onde: e.no, palma: e.palma, desenho: e.desenho); v2.motivo = motivo; return v2
     }
     /// Onde procurar, em alturas do rosto: quanto desce do queixo, altura da janela e largura em pontos.
     /// O macOS só enxerga mãos trançadas quando elas enchem boa parte da imagem, e longe da câmera são pequenas: uma janela só não basta.
-    private static let janelas: [(desce: Double, alta: Double, lado: Double)] = [(1.35, 1.5, 420), (1.73, 2.3, 420), (1.9, 1.5, 420), (1.15, 1.15, 300), (1.73, 2.3, 300), (1.7, 1.15, 300)]
+    private static let janelas: [(desce: Double, alta: Double, lado: Double)] = [(1.35, 1.5, 420), (1.73, 2.3, 420), (1.9, 1.5, 420), (1.15, 1.15, 300), (1.73, 2.3, 300), (1.7, 1.15, 300), (0.7, 1.5, 420), (0.5, 1.15, 300)]
     /// Procura o gesto em até três janelas por quadro e começa pela que funcionou no quadro anterior.
     public struct Busca {
         private var boa = 0, vez = 0
         public init() {}
         public mutating func ler(_ q: CVPixelBuffer, rosto: CGRect, luz: Double = 1, modelo: Modelo = .padrao, _ ci: CIContext) -> Vista {
-            let n = MaosJuntas.janelas.count; var melhor = Vista(.nada), ordem = [boa]; for k in 0..<n where ordem.count < 3 { let j = (vez + k) % n; if j != boa { ordem.append(j) } }; vez = (ordem.last! + 1) % n
+            // Perto da câmera as mãos sobem até o rosto, e o peito sai do quadro.
+            let uteis = rosto.height > 0.36 ? [0, 6, 1, 7, 3] : [0, 1, 2, 3, 4, 5], n = uteis.count; if !uteis.contains(boa) { boa = uteis[0] }
+            var melhor = Vista(.nada), ordem = [boa], k = 0; while ordem.count < 3 { let j = uteis[(vez + k) % n]; k += 1; if j != boa { ordem.append(j) } }; vez = (vez + k) % n
             for j in ordem { let v = MaosJuntas.ler(q, rosto: rosto, janela: j, luz: luz, modelo: modelo, ci)
                 if v.leitura == .jutsu { boa = j; return v }
                 if let d = v.desenho, melhor.desenho.map({ modelo.desenho.longe(d) < modelo.desenho.longe($0) }) ?? true { melhor = v } }

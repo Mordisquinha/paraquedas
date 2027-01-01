@@ -15,7 +15,7 @@ public final class Palco: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     /// Sumiu (true) ou voltou (false).
     public var aoMudar: ((Bool) -> Void)?
     private let fila = DispatchQueue(label: "palco", qos: .userInteractive), corvos: Corvos, ci = CIContext()
-    private var busca = MaosJuntas.Busca(), placar = (nada: 0, mao: 0, jutsu: 0, perto: 9.0)
+    private var busca = MaosJuntas.Busca(), placar = (nada: 0, mao: 0, jutsu: 0, perto: 9.0), recusas: [String: Int] = [:]
     private var sessao: AVCaptureSession?, maos = MaosJuntas(), rosto: CGRect?, ultRosto = 0.0, ultMao = 0.0, ultFundo = 0.0, pedido = false, tempos: [Double] = [], ultConta = 0.0, comeco = 0.0, luz = 0.0, vistoRosto = -9.0, ultLeitura = MaosJuntas.Leitura.nada, esperar: Double?, aprendidos = 0
     private let recorte: VNGeneratePersonSegmentationRequest = { let r = VNGeneratePersonSegmentationRequest(); r.qualityLevel = .balanced; r.outputPixelFormat = kCVPixelFormatType_OneComponent8; return r }(), seguida = VNSequenceRequestHandler()
     /// Compila o desenho dos corvos: leva um instante, chame fora da tela. Sem placa de vídeo compatível, devolve nil.
@@ -46,7 +46,7 @@ public final class Palco: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         aula = nil; maos = MaosJuntas(solto: false); let l = MaosJuntas.aprender(t); if case .aprendi(let m) = l { modelo = m; m.guardar() }; aoEnsinar?(1, l)
     }
     private func contar(_ v: MaosJuntas.Vista) {
-        switch v.leitura { case .nada: placar.nada += 1; case .mao: placar.mao += 1; case .jutsu: placar.jutsu += 1 }
+        switch v.leitura { case .nada: placar.nada += 1; case .mao: placar.mao += 1; recusas[v.motivo, default: 0] += 1; case .jutsu: placar.jutsu += 1 }
         if let d = v.desenho { placar.perto = min(placar.perto, modelo.desenho.longe(d)) }
     }
     public private(set) var sabeFundo = false
@@ -66,6 +66,6 @@ public final class Palco: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if let r = corvos.quadro(q, s) { aoVer?(r) }
         tempos.append(Date().timeIntervalSince(t) * 1000); if s - ultConta > 5 { ultConta = s
             // Só números: sem isto, "não funcionou" na ligação não deixa pista nenhuma.
-            if placar.mao + placar.jutsu > 0 || rosto == nil { aoContar?(String(format: "placar: jutsu %d, outra mão %d, sem mão %d, mais perto %.2f, rosto %.2f, luz %.2f, fundo %@", placar.jutsu, placar.mao, placar.nada, placar.perto, rosto?.height ?? 0, luz, sabeFundo ? "sim" : "não")) }; placar = (0, 0, 0, 9); let o = tempos.sorted(); aoContar?(String(format: "%d quadros, mediana %.0f ms, p95 %.0f ms", o.count, o[o.count / 2], o[o.count * 95 / 100])); tempos = [] }
+            if placar.mao + placar.jutsu > 0 || rosto == nil { aoContar?(String(format: "placar: jutsu %d, outra mão %d, sem mão %d, mais perto %.2f, recusas %@, rosto %.2f, luz %.2f, fundo %@", placar.jutsu, placar.mao, placar.nada, placar.perto, recusas.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: " "), rosto?.height ?? 0, luz, sabeFundo ? "sim" : "não")) }; placar = (0, 0, 0, 9); recusas = [:]; let o = tempos.sorted(); aoContar?(String(format: "%d quadros, mediana %.0f ms, p95 %.0f ms", o.count, o[o.count / 2], o[o.count * 95 / 100])); tempos = [] }
     }
 }
