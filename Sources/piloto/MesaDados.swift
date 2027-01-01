@@ -11,6 +11,8 @@ struct ErroDados: LocalizedError { let errorDescription: String? }
     private(set) var ultima: Mao?, ultimaVez = Date.distantPast
     private var janela: NSPanel?, pagina: WKWebView?, pronta = false, fim: CheckedContinuation<Lance, Error>?
     private var sumir: Task<Void, Never>?, largar: Task<Void, Never>?, vez = 0
+    /// Rolou sem desenho: "de novo" continua valendo.
+    func lembrar(_ m: Mao) { ultima = m; ultimaVez = Date() }
     var recente: Bool { Date().timeIntervalSince(ultimaVez) < 180 }
 
     /// Carrega a página enquanto a frase ainda está vindo. Parada, ela some da memória depois de cinco minutos.

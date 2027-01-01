@@ -4,6 +4,27 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.43
+- **A extensão do Chrome agora é do Paraquedas inteiro.** Os corvos são o primeiro recurso dela. A câmera passou a se chamar só Paraquedas, e o cadastro também fica em Ajustes.
+- **Recurso novo chega sem cadastrar de novo.** A extensão se atualiza junto com o app, e espera a ligação acabar para não cortar a sua imagem.
+
+## 0.42
+- **Os corvos funcionam no Chrome sem o OBS.** Uma extensão cria a câmera Paraquedas no Meet, no Zoom, no Teams, no Discord, no WhatsApp e no Slack abertos no navegador. O efeito continua sendo feito pelo app, neste Mac.
+- **O setup pede para cadastrar a extensão.** Ele abre o Chrome no lugar certo, com a pasta pronta para arrastar, e percebe sozinho quando ela entra.
+- **Se o app fechar com você fora da imagem, você não reaparece.** A cena vazia fica, e um botão na página traz você de volta.
+
+## 0.41
+- **Abrir os corvos não fecha mais o app.** A janela recalculava a própria altura sem parar, até o macOS encerrar o Paraquedas. As janelas do guia dos gestos e da TV eram montadas do mesmo jeito e também foram trocadas.
+
+## 0.40
+- **O guia ensina e calibra ao mesmo tempo.** Você faz cada gesto uma vez, e ele ajusta clique, pinça, tremor e velocidade à sua mão. Depois, um treino com três círculos e um resumo. Abre na primeira vez que os gestos são ligados, pelo menu ou com "calibra os gestos".
+- **Apontar não trava mais o ponteiro.** Só o punho inteiro trava, segurado por 1,3 s, e um anel mostra quanto falta.
+
+## 0.39
+- **A sua mão vira o mouse.** Com "liga o controle por gestos", ou pelo menu, a câmera lê a sua mão: mover, clicar, arrastar, rolar e uma roda com oito atalhos. Começa desligado, e para sozinho enquanto você digita ou usa o mouse. O motor é do [AirControl](https://github.com/Jishan97/aircontrol), licença MIT.
+- **Suma em corvos na ligação.** Junte as mãos e a câmera mostra só o fundo; junte de novo e você volta. O microfone continua ligado.
+- **Efeitos visuais no menu.** Ligue e desligue os corvos, os dados 3D e a onda do estalo, com um clique ou por voz. Sem os dados 3D, o resultado aparece na cápsula.
+
 ## 0.38
 - **Só o dado na tela.** Rolar dados não abre mais a cápsula com frase, total e botão. Erro ainda aparece, e "quanto deu?" ou "de novo" valem por voz.
 

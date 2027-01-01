@@ -274,12 +274,12 @@ private extension Array { var nilSeVazio: [Element]? { isEmpty ? nil : self } }
         let e = EstadoTV(.uma); self.e = e
         let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 560, height: 560), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Controle da TV"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
-        let v = NSHostingController(rootView: VistaTV(e: e, fechar: { [weak self] in self?.janela?.close() })); v.sizingOptions = .preferredContentSize; w.contentViewController = v // a janela acompanha a altura de cada etapa
+        encaixar(VistaTV(e: e, fechar: { [weak self] in self?.janela?.close() }), em: w) // a janela acompanha a altura de cada etapa
         janela = w; e.comecar(ja); w.center(); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
         teclado = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] x in
             guard let self, let e = self.e, x.window === self.janela, e.etapa == .pronta, x.modifierFlags.intersection([.command, .control, .option]).isEmpty, let t = [126: "cima", 125: "baixo", 123: "esquerda", 124: "direita", 36: "ok", 76: "ok", 53: "voltar", 51: "voltar", 49: "playpause"][Int(x.keyCode)] else { return x }
             if t == "ok", x.isARepeat { return nil }; e.apertar(t); return nil
         }
     }
-    func windowWillClose(_ n: Notification) { if let teclado { NSEvent.removeMonitor(teclado) }; teclado = nil; e?.parar(); e = nil; janela?.contentViewController = nil; janela = nil }
+    func windowWillClose(_ n: Notification) { if let teclado { NSEvent.removeMonitor(teclado) }; teclado = nil; e?.parar(); e = nil; janela?.contentView = nil; janela = nil }
 }

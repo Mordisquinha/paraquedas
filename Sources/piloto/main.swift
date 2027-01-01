@@ -44,6 +44,7 @@ func modeloAgente() -> Modelo { .rapido }
 func promptPesquisa() -> String { recurso("pesquisa") + "\nHoje é " + Date().formatted(Date.FormatStyle(date: .complete, time: .shortened, locale: Locale(identifier: "pt_BR"))) + "." + instrucoes() }
 @MainActor func promptAgente() -> String { recurso("agente") + "\n\nSeu nome, escolhido pelo dono: \(Nome.atual)." + "\n\nApps instalados neste Mac: " + Maos.instalados() + instrucoes() }
 
+if args.count > 1, args[1] == "espelho" { MainActor.assumeIsolated { Espelho.abrir() }; exit(0) }
 if args.count > 1 {
     _ = MainActor.assumeIsolated { NSApplication.shared.setActivationPolicy(.accessory) } // ScreenCaptureKit exige conexão com a tela
     setbuf(stdout, nil)

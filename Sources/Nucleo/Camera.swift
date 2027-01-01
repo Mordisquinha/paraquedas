@@ -69,6 +69,8 @@ final class Filme {
 }
 
 /// A câmera fica aberta do momento em que você mostra algo até a resposta. A imagem aparece no visor o tempo todo.
+/// A câmera tem um dono por vez: quem vai abrir pede a quem está com ela que a solte, e só segue quando soltou.
+public enum CameraDividida { nonisolated(unsafe) public static var soltar: (@Sendable () -> Void)? }
 public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     public enum Erro: LocalizedError { case semPermissao, semCamera, escura
         public var errorDescription: String? { switch self { case .semPermissao: "falta a permissão da Câmera em Ajustes do Sistema > Privacidade e Segurança > Câmera"; case .semCamera: "não encontrei uma câmera"; case .escura: "a câmera não entregou imagem" } } }
@@ -93,7 +95,7 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         do { try await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in fila.async { do { try self.abrir(); k.resume() } catch { k.resume(throwing: error) } } } } catch { desligar(); throw error }
     }
     private func abrir() throws {
-        guard trava.withLock({ querida }), sessao == nil else { return }
+        guard trava.withLock({ querida }), sessao == nil else { return }; CameraDividida.soltar?()
         let s = AVCaptureSession(), o = AVCaptureVideoDataOutput(); o.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]; o.alwaysDiscardsLateVideoFrames = true; o.setSampleBufferDelegate(self, queue: fila)
         guard let d = AVCaptureDevice.default(for: .video), let e = try? AVCaptureDeviceInput(device: d), s.canAddInput(e), s.canAddOutput(o) else { throw Erro.semCamera }
         s.sessionPreset = s.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .high; s.addInput(e); s.addOutput(o); sessao = s; s.startRunning()

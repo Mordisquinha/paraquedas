@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.38 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.43 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -31,6 +31,8 @@ Você fala, e ele abre, clica, escreve, envia, pesquisa e mostra onde fica. Não
 | Participa de uma ligação | Registra no Histórico a sua fala e a dos outros, em linhas separadas; no Google Meet, tenta pôr o nome de quem falou |
 | "Abre a Netflix na TV", "volume da TV em 10" | Controla a sua TV pelo Wi-Fi, sem abrir nada na tela |
 | "Rola um D20 com vantagem" | Dados 3D caem soltos na tela, com som, e mais nada: nem aviso, nem texto. Para somar, pergunte "quanto deu?" |
+| "Liga o controle por gestos" | A sua mão vira o mouse, pela câmera: move, clica, arrasta, rola e abre uma roda de atalhos. Também no menu. Os gestos estão [logo abaixo](#controle-por-gestos) |
+| Juntar as mãos numa ligação | Você some em corvos e volta com o mesmo gesto. Vale no Chrome: Meet, Zoom, Teams, Discord, WhatsApp e Slack. Precisa da [extensão do Paraquedas](#extensão-do-chrome). O microfone continua ligado |
 | "Para", no meio de uma resposta | Cala a voz e deixa o texto; "fecha o pop-up" ou outro "para" fecha |
 | "Lembra que a Bia é minha irmã" | Guarda para sempre e usa nos próximos pedidos. "Esquece isso" apaga |
 | "Que filme eu tô assistindo?" | Deduz pelas falas que ouviu por perto e pelo que você pediu antes, e diz qual foi a pista |
@@ -53,6 +55,35 @@ Se ele perguntar algo, responda "sim", "pode fazer" ou "não". Pode falar enquan
 | Chamar pelo nome | Escolha o nome em **Ajustes**, ou diga "seu nome agora é Nina". Depois, "Nina, abre a planilha" vale até no meio de uma reunião. Sem o nome também funciona |
 | Minimizar os cartões | O botão **–**; clique nos anéis do canto para voltar |
 | Interromper | Diga "para" ou aperte **Esc** |
+
+### Extensão do Chrome
+
+A extensão leva os recursos do Paraquedas ao navegador. O primeiro é a câmera **Paraquedas**, que põe os efeitos dele nas ligações: o app trabalha neste Mac, e a extensão entrega a imagem à página. Recurso novo chega com a atualização do app, sem cadastrar de novo.
+
+1. No setup, ou em **Ajustes › Extensão do Chrome**, clique em **Cadastrar**. O Chrome abre na página de extensões, com a pasta ao lado.
+2. Ligue **Modo do desenvolvedor** e arraste a pasta **Extensão do Chrome** para a página. Deixe o modo ligado: sem ele, o Chrome desativa a extensão.
+3. Na ligação, escolha a câmera **Paraquedas**.
+
+**Corvos:** fique uns segundos à vista e junte as mãos para sumir. Se o app fechar com você fora da imagem, a cena vazia continua até você decidir voltar.
+
+Hoje ela age só no Meet, Zoom, Teams, Discord, WhatsApp e Slack abertos no navegador. Os apps de mesa, como o do Zoom, não usam extensões e ficam de fora.
+
+### Controle por gestos
+
+Ligue em **Controle por gestos**, no menu, ou por voz. Começa desligado a cada abertura do app, e a câmera só fica acesa enquanto ele está ligado.
+
+| Gesto | O que faz |
+|---|---|
+| Mão aberta | Move o ponteiro |
+| Abaixar o indicador | Clica. Duas vezes, clique duplo. Segurando, arrasta |
+| Dois dedos para cima, inclinando | Rola a página |
+| Juntar polegar e indicador | Abre a roda de atalhos: aponte e solte |
+| Punho fechado | Pausa. Segurando, trava; segurando de novo, destrava |
+| ⌃⌥Esc | Desliga |
+
+Na primeira vez, um guia curto ensina cada gesto e mede a sua mão: quanto o indicador desce, quão junta é a pinça, quanto ela treme e quanto ela anda. O ponteiro passa a seguir essas medidas, e a velocidade pode ser mudada ali. Para rever ou refazer, com os gestos ligados, abra **Guia e calibragem dos gestos…** no menu, ou diga "calibra os gestos" ou "como uso os gestos?".
+
+Ele espera quando você digita ou pega o mouse. A leitura da mão vem do [AirControl](https://github.com/Jishan97/aircontrol), de Jishan Shaikh, com [licença MIT](Sources/AirCore/LICENSE).
 
 ## Trabalhos longos andam ao lado, sem tomar a sua tela
 <p align="center"><img src="docs/imagens/cartoes.png" width="320" alt="Cartões na lateral: um por trabalho, com a etapa atual, e um menor para cada parte em paralelo"></p>

@@ -57,6 +57,12 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/TVSamsungLG.swift`, `Nucleo/TVOutras.swift` | Samsung e LG por WebSocket; Roku, Sony, Philips, Vizio e Panasonic por HTTP |
 | `Nucleo/Varredura.swift` | Acha TVs de todas as marcas (Bonjour e SSDP) e percebe a troca de rede pelo roteador, sem ler o nome do Wi-Fi |
 | `Nucleo/Dados.swift`, `piloto/MesaDados.swift` | Entende e sorteia a rolagem no Mac, e mostra os dados 3D por cima da tela |
+| `AirCore/` | Motor de gestos do AirControl (MIT): captura, leitura da mão, filtro e ponteiro. O que mudou está no `LEIA-ME.md` da pasta |
+| `piloto/Gestos.swift` | Liga a mão ao ponteiro: pausas, anel, roda de atalhos e movimento no ritmo da tela |
+| `piloto/{Calibragem,GuiaGestos}.swift` | Mede clique, pinça, tremor e alcance da mão, e o guia que ensina enquanto mede |
+| `Nucleo/{Palco,Corvos,Remendo,MaosJuntas}.swift`, `piloto/Bando.swift` | Os corvos: gesto, fundo aprendido e desenho em Metal |
+| `Nucleo/Ponte.swift`, `extensao/` | A extensão do Chrome, base dos recursos no navegador. Hoje entrega a câmera com os efeitos: o app manda quadros JPEG por WebSocket local, e a página os recebe como uma câmera. Ela se recarrega sozinha quando o app traz versão nova, fora de ligação. A ponte confere a origem e a assinatura do processo do outro lado. Teste: `ferramentas/testar-extensao.py` |
+| `Nucleo/Efeitos.swift` | O que liga e desliga por menu ou voz |
 | `piloto/JanelaTV.swift` | Tela de conexão, que segue sozinha, e o controle na tela |
 | `ferramentas/teclado.py` | Gera o ajudante de teclas (1 KB) que roda na TV enquanto a conexão está aberta |
 | `Nucleo/Recorte.swift` | Print de um trecho: fotografa a janela em resolução cheia e encaixa o corte nas linhas de texto |

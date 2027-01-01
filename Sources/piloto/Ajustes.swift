@@ -4,13 +4,15 @@ import Nucleo
 
 /// O que se escolhe uma vez e se esquece. Fica fora do menu para o menu ficar curto.
 @MainActor struct Ajustes {
-    enum Acao { case voz, gravar, passo, eco, testar, errou, instrucoes, permitir, atalho, vivo, versao, tv, memoria }
+    enum Acao { case voz, gravar, passo, eco, testar, errou, instrucoes, permitir, atalho, vivo, versao, tv, memoria, extensao }
     var versao: String, voz: Bool, gravar: Bool, passo: Bool, eco: Bool, vivo = false, erros: Int, falta: String?
     var nome = Nome.padrao
     /// A TV conectada, se houver.
     var tv: String?
     /// Quantas coisas ele guarda sobre o dono.
     var sabe = 0
+    /// A versão da extensão do Chrome, se já foi cadastrada.
+    var extensao: String?, cadastrando = false
     /// O que o botão do atalho mostra, e a explicação embaixo.
     var atalho = Tecla.ouvir.texto, gravando = false, recado: String?
     /// Faz a mudança e devolve como ficou.
@@ -42,6 +44,7 @@ struct VistaAjustes: View {
                 chave("Ir passo a passo", "Mais devagar, para você acompanhar.", a.passo, .passo); risco
                 chave("Mostrar o chat das tarefas no Claude", "Ao vivo. A conversa fica também na sua conta.", a.vivo, .vivo); risco
                 acao("Controle da TV", a.tv == nil ? "Conecte uma Fire TV e fale com ela." : "Conectada. Fale, ou use o controle na tela.", a.tv == nil ? "Conectar…" : "Abrir", .tv); risco
+                acao("Extensão do Chrome", a.extensao != nil ? "Cadastrada. Leva os recursos dele ao navegador." : a.cadastrando ? "No Chrome, ligue Modo do desenvolvedor e arraste a pasta." : "Leva os recursos dele ao navegador.", a.extensao != nil ? "Ver…" : a.cadastrando ? "Abrir de novo" : "Cadastrar…", .extensao); risco
                 acao("O que ele sabe sobre você", a.sabe == 0 ? "Diga “lembra que…” e ele guarda." : "\(a.sabe) \(a.sabe == 1 ? "coisa guardada" : "coisas guardadas"). Veja, corrija ou apague.", "Ver…", .memoria); risco
                 acao("Permissões", "O que este Mac já liberou, e o que falta.", "Ver…", .permitir); risco
                 acao("Suas instruções", "Preferências que valem para todo pedido.", "Escrever…", .instrucoes)

@@ -1,0 +1,54 @@
+import AppKit
+import AVFoundation
+import CoreImage
+import Vision
+
+/// Câmera de verdade → corvos → quem quiser ver (o espelho, a extensão do navegador).
+public final class Palco: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    public var aoVer: ((CVPixelBuffer) -> Void)?, aoContar: ((String) -> Void)?
+    /// Sumiu (true) ou voltou (false).
+    public var aoMudar: ((Bool) -> Void)?
+    private let fila = DispatchQueue(label: "palco", qos: .userInteractive), corvos: Corvos, ci = CIContext()
+    private var sessao: AVCaptureSession?, maos = MaosJuntas(), rosto: CGRect?, ultRosto = 0.0, ultMao = 0.0, ultFundo = 0.0, pedido = false, tempos: [Double] = [], ultConta = 0.0, comeco = 0.0, luz = 0.0, vistoRosto = -9.0, ultLeitura = MaosJuntas.Leitura.nada, esperar: Double?, aprendidos = 0
+    private let recorte: VNGeneratePersonSegmentationRequest = { let r = VNGeneratePersonSegmentationRequest(); r.qualityLevel = .balanced; r.outputPixelFormat = kCVPixelFormatType_OneComponent8; return r }(), seguida = VNSequenceRequestHandler()
+    /// Compila o desenho dos corvos: leva um instante, chame fora da tela. Sem placa de vídeo compatível, devolve nil.
+    public static func novo() -> Palco? { Corvos().map(Palco.init) }
+    private init(_ c: Corvos) { corvos = c; super.init() }
+
+    public func ligar() async throws {
+        guard await AVCaptureDevice.requestAccess(for: .video) else { throw Camera.Erro.semPermissao }
+        try fila.sync {
+            CameraDividida.soltar?(); let s = AVCaptureSession(), o = AVCaptureVideoDataOutput(); o.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey as String: true]; o.alwaysDiscardsLateVideoFrames = true; o.setSampleBufferDelegate(self, queue: fila)
+            guard let d = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified) ?? AVCaptureDevice.default(for: .video), let e = try? AVCaptureDeviceInput(device: d), s.canAddInput(e), s.canAddOutput(o) else { throw Camera.Erro.semCamera }
+            s.sessionPreset = .hd1280x720; s.addInput(e); s.addOutput(o); sessao = s; s.startRunning()
+        }
+    }
+    public func desligar() { fila.sync { sessao?.stopRunning(); sessao = nil } }
+    public func alternar() { fila.async { self.pedido = true } }
+    /// Por voz ou pelo menu: some só se está à vista, volta só se sumiu.
+    public func pedir(sumir: Bool) { fila.async { if self.corvos.estado == (sumir ? .visivel : .sumido) { self.pedido = true } else if !sumir { self.esperar = nil } } }
+
+    public func captureOutput(_ o: AVCaptureOutput, didOutput b: CMSampleBuffer, from c: AVCaptureConnection) { if let q = b.imageBuffer { receber(q, ProcessInfo.processInfo.systemUptime) } }
+    /// O fundo só vale com a luz da câmera assentada e com a máscara de fato em cima da pessoa.
+    private func confiavel(_ m: CVPixelBuffer, _ q: CVPixelBuffer, _ s: Double) -> Bool {
+        let antes = luz; luz = Double(Camera.medir(q)?.1 ?? 0); guard s - comeco > 1.5, antes > 0, abs(luz - antes) < 0.08 * antes + 0.004 else { return false }
+        let c = Corvos.cobre(m, rosto: s - vistoRosto < 1.5 ? rosto : nil); return s - vistoRosto < 1.5 ? c.rosto : c.area > 0.05 || s - vistoRosto > 3
+    }
+    public private(set) var sabeFundo = false
+    func receber(_ q: CVPixelBuffer, _ s: Double) {
+        let t = Date(); if comeco == 0 { comeco = s }
+        if s - ultMao > 0.1, !corvos.emTransicao { ultMao = s // no meio do efeito, o processador é todo dele
+            if s - ultRosto > 0.5 || rosto == nil { ultRosto = s; if let r = MaosJuntas.rosto(q) { rosto = r; vistoRosto = s } } // mãos no rosto podem escondê-lo: vale o último
+            if let r = rosto { let l = MaosJuntas.ler(q, rosto: r, luz: luz, ci); if l != ultLeitura { ultLeitura = l; aoContar?("mãos: \(l)") }
+                if maos.entrar(l, s, volta: corvos.estado == .sumido) { pedido = true; aoContar?("gesto reconhecido") } } }
+        var vai = pedido && !corvos.emTransicao; pedido = false
+        // Gesto antes de conhecer a parede: espera um instante em vez de sumir pela metade.
+        if vai, corvos.estado == .visivel, !sabeFundo { vai = false; esperar = s }; if let e = esperar { if sabeFundo { vai = true; esperar = nil } else if s - e > 4 { esperar = nil; aoContar?("ainda não conheço o fundo") } }
+        if vai || corvos.emTransicao || s - ultFundo > 0.5 && corvos.estado == .visivel {
+            if (try? seguida.perform([recorte], on: q)) != nil, let m = recorte.results?.first?.pixelBuffer { corvos.por(mascara: m)
+                if s - ultFundo > 0.5, corvos.estado == .visivel { ultFundo = s; if confiavel(m, q, s) { corvos.aprender(q); aprendidos += 1; if corvos.mexeu { aoContar?("a câmera mudou de lugar"); aprendidos = 1; sabeFundo = false }; if aprendidos == 3, !sabeFundo { sabeFundo = true; aoContar?("fundo pronto") } } } } }
+        if vai, corvos.alternar(s) { aoContar?(corvos.estado == .sumindo ? "sumindo" : "voltando"); aoMudar?(corvos.estado == .sumindo) }
+        if let r = corvos.quadro(q, s) { aoVer?(r) }
+        tempos.append(Date().timeIntervalSince(t) * 1000); if s - ultConta > 5 { ultConta = s; let o = tempos.sorted(); aoContar?(String(format: "%d quadros, mediana %.0f ms, p95 %.0f ms", o.count, o[o.count / 2], o[o.count * 95 / 100])); tempos = [] }
+    }
+}

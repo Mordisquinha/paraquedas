@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Paraquedas",
+  "permissions": ["alarms"],
+  "version": "1.1",
+  "minimum_chrome_version": "120",
+  "description": "Leva os recursos do Paraquedas ao navegador, como os efeitos da câmera nas ligações. Precisa do app aberto no Mac.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvF36e+BYvI4YN3KA6OB6EAW0btvt6yR+J/WBelfn+gdIXkptP2JMXHpz7z7bBM0WYWuq+QXabzVAenZCjkSaBkVf0eOUq6QC4iv2DPy5EdxkH0puEUPALbjiCccQ7O9fV+PMpa1+6xGGh7SyckQ9+g3z/XWSY3l2TC44fADRiI68YJzWPzRfbbiqx31Z5SjKmqVfGYaFMec+Ny+ZI9ZnoKYR9ErncPRB/H8KqsU3Q/OLVrk4gvDl4NpvN+eZ4Kr8B2ZA792tDtdJuL7CJp/QwD5AWKqUvrf5gfWK/aIU4NLtZTuk+pqkjXwpiizMgAcEG4kJQk6tFimyQ2PZd98HMQIDAQAB",
+  "icons": { "48": "icone48.png", "128": "icone128.png" },
+  "action": { "default_title": "Paraquedas", "default_popup": "estado.html" },
+  "background": { "service_worker": "fundo.js" },
+  "host_permissions": ["http://127.0.0.1/*"],
+  "content_scripts": [
+    { "matches": ["https://meet.google.com/*", "https://*.zoom.us/*", "https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*", "https://discord.com/*", "https://web.whatsapp.com/*", "https://app.slack.com/*"], "js": ["rele.js"], "run_at": "document_start", "all_frames": true },
+    { "matches": ["https://meet.google.com/*", "https://*.zoom.us/*", "https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*", "https://discord.com/*", "https://web.whatsapp.com/*", "https://app.slack.com/*"], "js": ["camera.js"], "run_at": "document_start", "all_frames": true, "world": "MAIN" }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["ponte.html"], "matches": ["https://meet.google.com/*", "https://*.zoom.us/*", "https://teams.microsoft.com/*", "https://teams.live.com/*", "https://teams.cloud.microsoft/*", "https://discord.com/*", "https://web.whatsapp.com/*", "https://app.slack.com/*"] }
+  ],
+  "cross_origin_embedder_policy": { "value": "require-corp" }
+}

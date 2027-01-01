@@ -11,6 +11,8 @@
 | Tela inteira | Sim | Só se o agente precisar olhar fora da janela. Pode incluir outras janelas abertas |
 | Imagens da câmera | Sim | Quando você mostra algo ("olha isso"): até 8 imagens de lados diferentes, e mais 4 a cada nova olhada. Ficam guardadas no Histórico |
 | Vídeo da câmera | Não | Fica gravado só no Mac, sem som, com **Gravar tudo** ligado. São cerca de 19 MB por minuto, no máximo 3 minutos por vez. Se você pedir para rever, vão até 8 imagens dele |
+| Câmera do Controle por gestos | Não | Cada imagem vira a posição dos dedos e é descartada no Mac. Nenhuma imagem é gravada; da calibragem ficam só as medidas da mão, neste Mac. Só abre com o controle ligado |
+| Câmera Paraquedas nas ligações | Não para o Claude | Aberta só quando a ligação usa a câmera Paraquedas, ou na janela de experimentar. Nada é gravado, mas a imagem vai para a ligação em que você está. Até o navegador, ela passa por uma porta que só existe dentro deste Mac (127.0.0.1:47863) e só atende a extensão do Paraquedas num navegador com assinatura conhecida. O site só recebe a imagem se você já permitiu a câmera para ele no Chrome |
 | Pedidos aos serviços ligados (Asana, agenda, documentos) | Sim, ao Claude e ao serviço | Quando o pedido é sobre algo que mora lá. São as conexões que já existem na sua conta do Claude e no Claude Code deste Mac |
 | Voz dos participantes, captada do som do Mac | Não | Vira texto e áudio no Histórico, só neste Mac. Vai ao Claude só se você pedir algo sobre a conversa, como um resumo |
 | Nomes dos apps, dos menus e do Dock | Sim | Junto dos pedidos |

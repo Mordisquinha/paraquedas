@@ -13,7 +13,7 @@ enum Permissao: String, CaseIterable, Identifiable {
         case .idioma: "A Apple baixa uma vez. A transcrição acontece neste Mac."
         case .microfone: "Para ouvir você."
         case .som: "Para separar a sua voz da dos outros e registrar quem falou nas ligações."
-        case .camera: "Só abre quando você mostra algo, como em “olha isso”."
+        case .camera: "Só abre com “olha isso”, com os efeitos da câmera ou com os gestos."
         case .pastas: "Para trabalhar nos seus arquivos e projetos."
         case .acessibilidade: "Para clicar e digitar por você."
         case .tela: "Para ver a janela em que você está." } }
@@ -104,6 +104,9 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
     @Published var demora = false
     /// A TV que já está conectada. É um extra: nunca segura a tela.
     @Published var tv: String?
+    /// A extensão do Chrome: também é um extra.
+    @Published var extensao = false
+    @Published var instalando = false
     /// Aberto direto de Downloads, o macOS roda o app de um lugar provisório.
     let foraDoLugar: Bool
     private let porteiro: Porteiro, passo: Duration; private var pulou = false, pediuTela = false, trabalho: Task<Void, Never>?
@@ -138,7 +141,7 @@ enum Situacao: Equatable { case ok, falta, negada, semLogin, semCodigo }
 
 struct VistaPreparo: View {
     @ObservedObject var e: Preparo
-    var comecar: () -> Void = {}, reabrir: () -> Void = {}, conectarTV: () -> Void = {}
+    var comecar: () -> Void = {}, reabrir: () -> Void = {}, conectarTV: () -> Void = {}, cadastrar: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
@@ -149,11 +152,15 @@ struct VistaPreparo: View {
             if !e.foraDoLugar {
             VStack(spacing: 0) { ForEach(Permissao.allCases) { p in linha(p); if p != .tela { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 50) } } }
                 .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            HStack(spacing: 14) {
-                Image(systemName: "tv").font(.system(size: 19)).foregroundStyle(Tinta.fundo).frame(width: 40, height: 40).background(LinearGradient(colors: [Tinta.orquidea, Tinta.lilas], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 11, style: .continuous)).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) { Text(e.tv == nil ? "Tem uma Fire TV? Controle falando" : "Sua TV já obedece").font(.system(size: 14, weight: .semibold)); Text(e.tv == nil ? "Opcional. Dá para conectar depois, pelo menu." : "Diga “abre a Netflix na TV”.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)) }.frame(maxWidth: .infinity, alignment: .leading)
-                if e.tv == nil { botao("Conectar", false, conectarTV).accessibilityLabel("Conectar uma Fire TV") } else { Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(Tinta.lilas).accessibilityLabel("Conectada") }
-            }.padding(12).background(LinearGradient(colors: [Tinta.lilas.opacity(0.24), Tinta.lilas.opacity(0.07)], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // Extras: nunca seguram a tela. Enquanto a extensão é cadastrada, o passo a passo toma o lugar dos dois.
+            VStack(spacing: 0) {
+                if e.instalando, !e.extensao { PassoExtensao(instalando: true, agir: cadastrar).padding(12) }
+                else {
+                    extra("puzzlepiece.extension", e.extensao ? "O Paraquedas já está no Chrome" : "Leve o Paraquedas ao Chrome", e.extensao ? "Nas ligações, escolha a câmera Paraquedas." : Extensao.chrome == nil ? "Opcional. Precisa do Chrome, que não achei neste Mac." : "Opcional. A extensão leva os efeitos dele às ligações.", e.extensao, Extensao.chrome == nil ? "Baixar o Chrome" : "Cadastrar", cadastrar)
+                    Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 50)
+                    extra("tv", e.tv == nil ? "Tem uma TV conectada? Controle falando" : "Sua TV já obedece", e.tv == nil ? "Opcional. Dá para conectar depois, pelo menu." : "Diga “abre a Netflix na TV”.", e.tv != nil, "Conectar", conectarTV)
+                }
+            }.background(LinearGradient(colors: [Tinta.lilas.opacity(0.24), Tinta.lilas.opacity(0.07)], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Text("Ele faz o que você pede, e Esc interrompe. Projetos viram chats no app do Claude e ficam na sua conta; dá para desligar em Ajustes.\nO áudio não sai deste Mac. O texto do que o microfone capta vai ao Claude enquanto ele ouve, e a imagem da janela vai junto dos pedidos.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
@@ -168,6 +175,13 @@ struct VistaPreparo: View {
         }
         .padding(.horizontal, 28).padding(.top, 34).padding(.bottom, 20).frame(width: 540).foregroundStyle(.white).tint(Tinta.lilas)
         .background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill().opacity(0.35)).clipped().ignoresSafeArea() }
+    }
+    private func extra(_ icone: String, _ t: String, _ sub: String, _ feito: Bool, _ acao: String, _ f: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icone).font(.system(size: 15)).foregroundStyle(Tinta.lilas).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 14)); Text(sub).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7)) }.frame(maxWidth: .infinity, alignment: .leading)
+            if feito { Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundStyle(Tinta.lilas).accessibilityLabel("Pronto") } else { Button(acao, action: f).accessibilityLabel("\(acao): \(t)") }
+        }.padding(.horizontal, 14).padding(.vertical, 7)
     }
     private func linha(_ p: Permissao) -> some View {
         let s = e.estados[p], agora = e.atual == p
@@ -204,18 +218,18 @@ struct VistaPreparo: View {
 @MainActor final class JanelaPreparo: NSObject, NSWindowDelegate {
     private var janela: NSWindow?, e: Preparo?, vigia: Task<Void, Never>?, fim: () -> Void = {}
     var aberta: Bool { janela?.isVisible == true }
-    var aoTV: () -> Void = {}
+    var aoTV: () -> Void = {}, bando: Bando?
     func abrir(_ e: Preparo, sozinha: Bool = false, _ fim: @escaping () -> Void) {
         if aberta { NSApp.activate(ignoringOtherApps: true); janela?.makeKeyAndOrderFront(nil); return }
         self.e = e; self.fim = fim
-        let v = NSHostingView(rootView: VistaPreparo(e: e, comecar: { [weak self] in self?.janela?.close() }, reabrir: { Self.reabrir() }, conectarTV: { [weak self] in self?.aoTV() }))
+        e.extensao = bando?.extensao ?? false
         let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 540, height: 700), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Preparar o Paraquedas"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
-        w.contentView = v; w.setContentSize(v.fittingSize); w.center(); janela = w
+        encaixar(VistaPreparo(e: e, comecar: { [weak self] in self?.janela?.close() }, reabrir: { Self.reabrir() }, conectarTV: { [weak self] in self?.aoTV() }, cadastrar: { [weak self] in self?.bando?.instalar(); self?.e?.instalando = self?.bando?.instalando ?? false }), em: w); w.center(); janela = w
         NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
         // Quem liga na lista dos Ajustes volta e já vê a marca, sem apertar nada; e a janela volta para a frente.
         vigia = Task { [weak self] in var antes = 99
-            while !Task.isCancelled { await e.olhar(); if e.tv != Televisao.uma.conexao?.tv.nome { e.tv = Televisao.uma.conexao?.tv.nome }; let n = e.faltam.count; if n < antes, antes != 99, self?.janela?.isKeyWindow == false, NSApp.keyWindow == nil { NSApp.activate(ignoringOtherApps: true) }; antes = n
+            while !Task.isCancelled { await e.olhar(); if let x = self?.bando?.extensao, x != e.extensao { e.extensao = x; e.instalando = false }; if e.tv != Televisao.uma.conexao?.tv.nome { e.tv = Televisao.uma.conexao?.tv.nome }; let n = e.faltam.count; if n < antes, antes != 99, self?.janela?.isKeyWindow == false, NSApp.keyWindow == nil { NSApp.activate(ignoringOtherApps: true) }; antes = n
                 if sozinha, e.pronto { try? await Task.sleep(for: .seconds(1.5)); if !Task.isCancelled { self?.janela?.close() }; return }
                 try? await Task.sleep(for: .seconds(e.estados[.claude] == .ok ? 2 : 4)) } }
     }

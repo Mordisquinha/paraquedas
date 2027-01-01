@@ -1,0 +1,159 @@
+import AppKit
+import CoreImage
+import Nucleo
+import OSLog
+import SwiftUI
+
+private let diario = Logger(subsystem: "local.piloto.macos", category: "uso")
+
+/// A extensão que leva o Paraquedas ao navegador. O primeiro recurso é a câmera "Paraquedas" das ligações; os próximos entram na mesma extensão. O Chrome só deixa a pessoa instalar; daqui sai a pasta pronta e o lugar certo aberto.
+enum Extensao {
+    static let pasta = pastaDados.deletingLastPathComponent().appendingPathComponent("Paraquedas/Extensão do Chrome")
+    static var origem: URL? { [Bundle.main.resourceURL?.appendingPathComponent("extensao"), URL(fileURLWithPath: "extensao")].compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("manifest.json").path) } }
+    static var chrome: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") }
+    static func versao(_ u: URL?) -> String? { u.flatMap { try? Data(contentsOf: $0.appendingPathComponent("manifest.json")) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["version"] as? String }
+    /// Copia ou atualiza a pasta. O Chrome lê os arquivos dela, então só troca se a versão mudou.
+    @discardableResult static func por(de o: URL? = origem, em d: URL = pasta) -> Bool {
+        guard let o, let v = versao(o) else { return false }; if versao(d) == v { return true }; let f = FileManager.default
+        do { try f.createDirectory(at: d, withIntermediateDirectories: true)
+            for n in try f.contentsOfDirectory(atPath: o.path) where !n.hasPrefix(".") { let x = try Data(contentsOf: o.appendingPathComponent(n)); try x.write(to: d.appendingPathComponent(n), options: .atomic) }; return true } catch { diario.error("extensão: \(error.localizedDescription)"); return false }
+    }
+    @MainActor static func abrirPagina() { if let chrome { NSWorkspace.shared.open([URL(string: "chrome://extensions")!], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration()) } }
+    @MainActor static func instalar() -> Bool {
+        guard chrome != nil else { NSWorkspace.shared.open(URL(string: "https://www.google.com/chrome/")!); return false }; guard por() else { return false }
+        abrirPagina()
+        // A pasta abre depois, para ficar na frente, pronta para arrastar.
+        Task { try? await Task.sleep(for: .seconds(1.2)); NSWorkspace.shared.activateFileViewerSelecting([pasta]) }; return true
+    }
+}
+
+/// Os corvos no dia a dia. A câmera só abre quando uma ligação escolhe a câmera "Paraquedas", ou com a janela de experimentar aberta.
+@MainActor final class Bando: ObservableObject {
+    /// A extensão já falou com o app alguma vez.
+    @Published var extensao = UserDefaults.standard.string(forKey: "extensaoVista") != nil
+    /// A pasta e o Chrome já foram abertos: mostra o que fazer lá.
+    @Published var instalando = false
+    @Published var sumida = false
+    @Published var imagem: CGImage?
+    @Published var maos = ""
+    @Published var erro: String?
+    /// A imagem dos corvos está indo para uma ligação.
+    @Published private(set) var noAr = false
+    var ativo: Bool { palco != nil }
+    private(set) var abrindo = false
+    var experimentando = false { didSet { if experimentando != oldValue { Task { await olhar() } } } }
+    /// Some ou volta: quem avisa a pessoa é o painel.
+    var aoMudar: (Bool) -> Void = { _ in }, aoFalhar: (String) -> Void = { _ in }, aoInstalar: () -> Void = {}
+    private var palco: Palco?, ronda: Task<Void, Never>?, olhando = false, deNovo = false, falhou = Date.distantPast, pedida = false, ultimoPedido = Date.distantPast
+    private let ponte = Ponte()
+
+    func vigiar() {
+        guard ronda == nil else { return }
+        if UserDefaults.standard.string(forKey: "extensaoVista") != nil { Extensao.por() }
+        ponte.versao = Extensao.versao(Extensao.origem) ?? ""; ponte.ligado = { Efeito.corvos.ligado() }
+        ponte.aoVer = { [weak self] v in Task { @MainActor in self?.vista(v) } }
+        ponte.aoPedir = { [weak self] p in Task { @MainActor in guard let self else { return }; if !p { self.ultimoPedido = Date() }; self.pedida = p; diario.notice("corvos: ligação pedindo=\(p, privacy: .public)"); await self.olhar() } }
+        ponte.abrir(); ronda = Task { while !Task.isCancelled { await olhar(); try? await Task.sleep(for: .seconds(ativo ? 1.5 : 5)) } }
+    }
+    func encerrar() { ronda?.cancel(); ronda = nil; ponte.fechar(); palco?.desligar(); palco = nil }
+    func pedir(sumir: Bool) { palco?.pedir(sumir: sumir) }
+    /// Na primeira vez, liga os corvos: sem um efeito ligado, a câmera Paraquedas não teria o que mostrar.
+    private func vista(_ v: String) {
+        let d = UserDefaults.standard, nova = d.string(forKey: "extensaoVista") == nil; d.set(v, forKey: "extensaoVista"); extensao = true; instalando = false
+        if nova { diario.notice("extensão do Chrome \(v, privacy: .public)"); aoInstalar() }
+    }
+    func instalar() { instalando = Extensao.instalar() }
+
+    func olhar() async {
+        guard !olhando else { deNovo = true; return }; olhando = true; defer { olhando = false }
+        repeat { deNovo = false
+            // Trocar de sala faz a página soltar e pegar a câmera: por uns segundos, quem sumiu continua sumido.
+            let usada = Efeito.corvos.ligado() && (pedida || ativo && Date().timeIntervalSince(ultimoPedido) < 6)
+            guard usada || experimentando else { if ativo { fechar() }; continue }
+            if palco == nil { guard Date().timeIntervalSince(falhou) > 20 else { ponte.falhou(); continue }; await abrir() }
+            let n = pedida && usada && palco != nil; if n != noAr { noAr = n; diario.notice("corvos no ar=\(n, privacy: .public)") }
+        } while deNovo
+    }
+    private func abrir() async {
+        abrindo = true; defer { abrindo = false }
+        guard let p = await Task.detached(priority: .userInitiated, operation: { Palco.novo() }).value else { falha("Este Mac não desenha os corvos"); return }
+        let ci = CIContext()
+        let fora = OSAllocatedUnfairLock(initialState: false), ponte = ponte
+        p.aoMudar = { [weak self] v in fora.withLock { $0 = v }; Task { @MainActor in guard let self, self.palco != nil else { return }; self.sumida = v; diario.notice("corvos sumida=\(v, privacy: .public)"); self.aoMudar(v) } }
+        p.aoContar = { [weak self] s in guard s.hasPrefix("mãos") else { return }; Task { @MainActor in self?.maos = s == "mãos: duas" ? "Vejo as duas mãos juntas" : s == "mãos: uma" ? "Vejo uma mão" : "" } }
+        p.aoVer = { [weak self] q in
+            ponte.mandar(q, sumida: fora.withLock { $0 })
+            guard let self, Self.mostra.withLock({ $0 }) else { return }; let i = CIImage(cvPixelBuffer: q), l = i.extent.width // como no espelho
+            guard let g = ci.createCGImage(i.transformed(by: CGAffineTransform(a: -0.5, b: 0, c: 0, d: 0.5, tx: l / 2, ty: 0)), from: CGRect(x: 0, y: 0, width: l / 2, height: i.extent.height / 2)) else { return }
+            Task { @MainActor in if self.experimentando { self.imagem = g } }
+        }
+        do { try await Task.detached { try await p.ligar() }.value; palco = p; sumida = false; erro = nil; diario.notice("corvos: câmera aberta") } catch { falha(error.localizedDescription) }
+    }
+    nonisolated static let mostra = OSAllocatedUnfairLock(initialState: false)
+    private func falha(_ s: String) { falhou = Date(); ponte.falhou(); if erro != s { erro = s; if !experimentando { aoFalhar(s) } } }
+    private func fechar() { palco?.desligar(); palco = nil; noAr = false; sumida = false; imagem = nil; maos = ""; diario.notice("corvos: câmera fechada") }
+}
+
+struct VistaCorvos: View {
+    @ObservedObject var e: Bando
+    @State var ligado: Bool
+    var trocar: (Bool) -> Void = { _ in }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(e.extensao ? "Junte as mãos e suma em corvos" : "Falta um passo para usar na ligação").font(.system(size: 26, weight: .semibold, design: .serif)).accessibilityAddTraits(.isHeader)
+                Text(e.extensao ? "Junte de novo para voltar. Também vale dizer “me faz sumir” e “me traz de volta”." : "Aqui embaixo é só um teste: o Meet ainda não enxerga os corvos.").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
+            }
+            if !e.extensao {
+                PassoExtensao(instalando: e.instalando) { e.instalar() }
+                    .padding(14).background(Tinta.lilas.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Tinta.orquidea.opacity(0.7)))
+            }
+            ZStack {
+                Color.black
+                if let i = e.imagem { Image(decorative: i, scale: 1).resizable().scaledToFill() } else { Text(e.erro ?? "Abrindo a câmera…").font(.system(size: 14)).foregroundStyle(.white.opacity(0.7)) }
+                VStack { Spacer(); HStack(alignment: .bottom) {
+                    if !e.maos.isEmpty { Text(e.maos).font(.system(size: 13)).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.65), in: Capsule()) }
+                    Spacer(); Button(e.sumida ? "Voltar" : "Sumir agora") { e.pedir(sumir: !e.sumida) }.disabled(e.imagem == nil).keyboardShortcut(.space, modifiers: [])
+                } }.padding(12)
+            }.frame(width: 504, height: 283.5).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(spacing: 0) {
+                Toggle(isOn: Binding(get: { ligado }, set: { ligado = $0; trocar($0) })) { textos("Usar nas ligações", "A câmera só abre quando a ligação usa a câmera Paraquedas.") }.toggleStyle(.switch).padding(.horizontal, 14).padding(.vertical, 9)
+                if e.extensao { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.leading, 14)
+                HStack { textos("Câmera pronta", "No Meet, escolha Paraquedas em Vídeo. Não apareceu? Recarregue a página."); Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(Tinta.lilas).accessibilityLabel("Pronto") }.padding(.horizontal, 14).padding(.vertical, 9)
+                }
+            }.background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Label("Seu microfone continua ligado enquanto você está fora da imagem.", systemImage: "mic.fill").font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
+        }
+        .padding(.horizontal, 28).padding(.top, 38).padding(.bottom, 24).frame(width: 560).foregroundStyle(.white)
+        .background { Tinta.fundo.overlay(Image(nsImage: Marca.fundo).resizable().scaledToFill().opacity(0.35)).clipped().ignoresSafeArea() }.tint(Tinta.lilas)
+    }
+    private func textos(_ t: String, _ s: String) -> some View { VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 14)); Text(s).font(.system(size: 12)).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }
+}
+
+/// O convite e, depois do clique, o que fazer no Chrome. Serve à janela dos corvos e ao setup.
+struct PassoExtensao: View {
+    var instalando = false, temChrome = Extensao.chrome != nil, agir: () -> Void = {}
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: "puzzlepiece.extension").font(.system(size: 18)).foregroundStyle(Tinta.fundo).frame(width: 40, height: 40).background(LinearGradient(colors: [Tinta.orquidea, Tinta.lilas], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 11, style: .continuous)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: instalando ? 4 : 2) {
+                Text(instalando ? "Faça estas duas coisas no Chrome" : "Cadastre a extensão do Chrome").font(.system(size: 14, weight: .semibold))
+                if instalando { Text("1. Ligue **Modo do desenvolvedor**, no canto superior direito, e deixe ligado."); Text("2. Arraste a pasta **Extensão do Chrome** para a página.") }
+                else { Text(temChrome ? "Ela leva o Paraquedas ao navegador e cria a câmera dele nas ligações." : "Precisa do Chrome, que não achei neste Mac.") }
+            }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Button(instalando ? "Abrir de novo" : temChrome ? "Cadastrar" : "Baixar o Chrome") { agir() }.accessibilityLabel(instalando ? "Abrir de novo o Chrome e a pasta" : "Cadastrar a extensão do Chrome")
+        }
+    }
+}
+
+@MainActor final class JanelaCorvos: NSObject, NSWindowDelegate {
+    private var janela: NSWindow?, bando: Bando?
+    func abrir(_ b: Bando, trocar: @escaping (Bool) -> Void) {
+        if let w = janela { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); return }
+        let w = NSWindow(contentRect: .init(x: 0, y: 0, width: 560, height: 560), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.title = "Sumir em corvos"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.delegate = self; w.isMovableByWindowBackground = true
+        encaixar(VistaCorvos(e: b, ligado: Efeito.corvos.ligado(), trocar: trocar), em: w)
+        janela = w; bando = b; Bando.mostra.withLock { $0 = true }; b.experimentando = true; w.center(); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
+    }
+    func windowWillClose(_ n: Notification) { Bando.mostra.withLock { $0 = false }; bando?.experimentando = false; bando?.imagem = nil; janela?.contentView = nil; janela = nil }
+}

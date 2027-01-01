@@ -1,5 +1,6 @@
 import CoreAudio
 import SwiftUI
+import AirCore
 import AppKit
 import AVFoundation
 import Nucleo
@@ -78,7 +79,7 @@ import Nucleo
             if a[2] != "sozinho" { await o.parar() }; try "\(a[2]): \(r)".write(toFile: a[1], atomically: true, encoding: .utf8)
         case "pesquisar": let t = Date(); print(try await Fundo(prompt: promptPesquisa, modelo: modeloAgente).buscar(a[1]), String(format: "| %.1fs", Date().timeIntervalSince(t)))
         case "historico": try await JanelaHistorico.retrato(Memoria(arquivoHistorico), Diario(pastaDiario), a[1])
-        case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, voz: true, gravar: true, passo: false, eco: true, erros: 2, falta: a.count > 2 ? "Gravação de Tela" : nil, fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
+        case "ajustes": let v = NSHostingView(rootView: VistaAjustes(a: Ajustes(versao: Painel.versao, voz: true, gravar: true, passo: false, eco: true, erros: 2, falta: a.contains("falta") ? "Gravação de Tela" : nil, extensao: a.contains("extensao") ? "1.1" : nil, cadastrando: a.contains("cadastrando"), fazer: { _ in nil }))); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
         case "atualizar": // <cópia do app> <versão que ela diz ter>: baixa do GitHub, confere e troca a cópia, sem abrir
@@ -101,7 +102,7 @@ import Nucleo
             let e = Preparo(Porteiro(ver: { _ in .falta }, pedir: { _ in }), foraDoLugar: a.contains("fora")); let nomes: [String: Situacao] = ["ok": .ok, "falta": .falta, "negada": .negada, "semLogin": .semLogin, "semCodigo": .semCodigo]
             for x in Permissao.allCases { e.estados[x] = a[2] == "tudo" ? .ok : .falta }
             for x in a[2].split(separator: ",") { let y = x.split(separator: "=").map(String.init); if y.count == 2, let p = Permissao(rawValue: y[0]) { e.estados[p] = nomes[y[1]] } }
-            if a.count > 3, let p = Permissao(rawValue: a[3]) { e.atual = p; e.demora = a.contains("demora") }
+            if a.count > 3, let p = Permissao(rawValue: a[3]) { e.atual = p; e.demora = a.contains("demora") }; e.instalando = a.contains("instalando"); e.extensao = a.contains("extensao")
             let v = NSHostingView(rootView: VistaPreparo(e: e)); v.appearance = NSAppearance(named: .darkAqua)
             let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); print("altura", v.bounds.height)
@@ -135,11 +136,33 @@ import Nucleo
                 let agora = f.itens.map { "\($0.titulo) \($0.passo)/\($0.plano.count) paralelos \($0.ramos.filter { $0.bem == nil }.count) de \($0.ramos.count)" }.joined(separator: " | "); guard agora != visto else { continue }; visto = agora; n += 1; print(String(format: "%.0fs", Date().timeIntervalSince(t0)), agora)
                 c.e.aberto = c.e.v.last?.id; let r = ImageRenderer(content: VistaCartoes(e: c.e).padding(12).background(Color(white: 0.75)).environment(\.fotografando, true)); if let i = r.cgImage { try NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: a[2] + "/\(n).png")) } }
         case "menu": // [foto.png]: abre o menu por um instante e fotografa só o pedaço dele
-            let m = NSMenu(); m.autoenablesItems = false; for i in Painel().linhas() { print(i.isSeparatorItem ? "———" : i.title); m.addItem(i) }
+            let m = NSMenu(); m.autoenablesItems = false; for i in Painel().linhas() { print(i.isSeparatorItem ? "———" : i.title); if i.title == "Efeitos visuais" { for x in i.submenu!.items { print("   ", x.isSeparatorItem ? "———" : "\(x.state == .on ? "✓" : " ") \(x.title)  (\(x.subtitle ?? ""))") } }; m.addItem(i) }
             if a.count > 1 {
                 let t = Timer(timeInterval: 0.7, repeats: false) { _ in let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-R", "290,90,340,\(Int(m.size.height) + 30)", a[1]]; try? p.run(); p.waitUntilExit(); MainActor.assumeIsolated { m.cancelTracking() } }
                 RunLoop.main.add(t, forMode: .eventTracking); m.popUp(positioning: nil, at: NSPoint(x: 310, y: NSScreen.screens[0].frame.height - 105), in: nil)
             }
+        case "gestostela": // <foto.png>: o anel em cada estado e a roda de atalhos, sobre claro e escuro
+            let es: [(CursorVisualState, String)] = [(.tracking, "move"), (.leftPinched, "clica"), (.scrolling, "rola"), (.clutched, "pausa"), (.locked, "trava")]
+            let v = NSHostingView(rootView: HStack(spacing: 0) { ForEach([false, true], id: \.self) { escuro in
+                VStack(spacing: 16) { HStack(spacing: 4) { ForEach(es, id: \.1) { x in VStack(spacing: 0) { VistaMira(estado: x.0, sobe: -1); Text(x.1).font(.system(size: 12)).foregroundStyle(escuro ? .white : .black) } } }; VistaRoda(atalho: escuro ? .proxima : nil) }.padding(24).background(escuro ? Color(white: 0.12) : .white) } })
+            let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
+            let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); print("[ e ] neste teclado:", Gestos.codigo("[") as Any, Gestos.codigo("]") as Any)
+        case "guiatela": // <pasta>: o guia em cada passo, com uma mão de exemplo
+            for (i, passo) in Medidor.Passo.allCases.enumerated() {
+                let e = EstadoGuia(); e.m = Medidor(foto: passo); e.alvo = 1; e.velocidade = 2.4; let q: DesenhoMao.Pose = passo == .clique ? .indicador : passo == .pinca ? .pinca : .aberta
+                if passo != .alcance { e.mao = DesenhoMao.pose(q).mapValues { CGPoint(x: 0.55 + $0.x * 0.24, y: 0.52 + $0.y * 0.36) } }
+                let v = NSHostingView(rootView: VistaGuia(e: e, parada: 1.2)); v.appearance = NSAppearance(named: .darkAqua); let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.3))
+                let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1] + "/guia\(i).png"))
+            }
+        case "ponteprova": try await provarPonte(Double(a[1]) ?? 10, a.count > 2 ? UInt16(a[2]) ?? Ponte.porta : Ponte.porta) // <segundos> [porta]
+        case "janelaprova": await provarJanelas(antiga: a.count > 1 && a[1] == "antiga") { print($0 ? "ok  " : "FALHA", $1) } // [antiga]: a janela se mede sem entrar em laço
+        case "guiaprova": try await provarGuia(a[1]) // <pasta>
+        case "gestosprova": try await provarGestos(nil)
+        case "corvostela": // <foto.png> <falta|instalando|pronta> [imagem]: a janela dos corvos, sem abrir a câmera
+            let b = Bando(); b.extensao = a[2] == "pronta"; b.instalando = a[2] == "instalando"; if a.count > 3 { b.imagem = NSImage(contentsOfFile: a[3])?.cgImage(forProposedRect: nil, context: nil, hints: nil); b.maos = "Vejo uma mão" }
+            let v = NSHostingView(rootView: VistaCorvos(e: b, ligado: true)); v.appearance = NSAppearance(named: .darkAqua)
+            let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.5))
+            let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1])); print("altura", v.bounds.height)
         case "exportar": let m = Memoria(arquivoHistorico), d = Diario(pastaDiario); try Exportar.zip(JanelaHistorico.pacote(JanelaHistorico.dias(m, d), m, d), pasta: d.pasta, para: URL(fileURLWithPath: a[1]))
         case "projeto": // <casa de teste> <fazer|criar|retomar> <alvo> <pedido>...: trabalha de verdade, mas só dentro dessa pasta
             let p = Projetos(URL(fileURLWithPath: a[1] + "/tarefas.json"), raiz: URL(fileURLWithPath: a[1] + "/registros"), casa: a[1]); await p.atualizar(); print("projetos:", p.itens.map(\.nome)); p.aoVivo = { ProcessInfo.processInfo.environment["PILOTO_VIVO"] != nil }
@@ -239,10 +262,47 @@ import Nucleo
         default: print("uso: piloto [autoteste | arquivos <audio>... | fazer <acao> <alvo> | reuniao]")
         }
     }
+    /// Sumir em corvos: o gesto e a garantia de que nada da câmera passa com a pessoa sumida.
+    private static func corvos(_ ver: (Bool, String) -> Void) {
+        func disparos(_ l: [MaosJuntas.Leitura]) -> [Int] { var m = MaosJuntas(); return l.enumerated().compactMap { m.entrar($1, Double($0) * 0.1) ? $0 : nil } }
+        let sim = MaosJuntas.Leitura.duas, uma = MaosJuntas.Leitura.uma, nao = MaosJuntas.Leitura.nada
+        ver(disparos([nao, uma, sim, uma, sim, uma, uma, uma, uma]).count == 1, "corvos: mãos juntas por meio segundo disparam uma vez")
+        ver(disparos(.init(repeating: uma, count: 40)).isEmpty, "corvos: uma mão no queixo não dispara")
+        do { var m = MaosJuntas(); ver((0..<12).contains { m.entrar(uma, Double($0) * 0.1, volta: true) }, "corvos: para voltar, uma mão em pé basta"); var b = MaosJuntas(); ver(![uma, uma, uma, nao, nao, uma, nao, uma].enumerated().contains { b.entrar($1, Double($0) * 0.1, volta: true) }, "corvos: mão que pisca não traz de volta") }
+        ver(disparos([sim, sim, sim, nao, nao, nao, nao, sim, sim]).isEmpty, "corvos: gesto rápido não dispara")
+        ver(disparos(.init(repeating: sim, count: 50)).count == 1, "corvos: segurar não fica sumindo e voltando")
+        ver(disparos([MaosJuntas.Leitura](repeating: sim, count: 8) + .init(repeating: nao, count: 8) + .init(repeating: sim, count: 8)).count == 2, "corvos: separar e juntar de novo volta")
+        func quadro(_ f: OSType, _ cor: (Int, Int) -> UInt32) -> CVPixelBuffer { var p: CVPixelBuffer?; CVPixelBufferCreate(nil, 1280, 720, f, [kCVPixelBufferMetalCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &p); CVPixelBufferLockBaseAddress(p!, []); let b = CVPixelBufferGetBaseAddress(p!)!, l = CVPixelBufferGetBytesPerRow(p!)
+            for y in 0..<720 { for x in 0..<1280 { let c = cor(x, y); if f == kCVPixelFormatType_32BGRA { (b + y * l).assumingMemoryBound(to: UInt32.self)[x] = c } else { (b + y * l).assumingMemoryBound(to: UInt8.self)[x] = UInt8(c) } } }; CVPixelBufferUnlockBaseAddress(p!, []); return p! }
+        func verdes(_ p: CVPixelBuffer) -> Int { CVPixelBufferLockBaseAddress(p, .readOnly); defer { CVPixelBufferUnlockBaseAddress(p, .readOnly) }; let b = CVPixelBufferGetBaseAddress(p)!, l = CVPixelBufferGetBytesPerRow(p); var n = 0; for y in 0..<720 { for x in 0..<1280 { let c = (b + y * l).assumingMemoryBound(to: UInt32.self)[x]; if (c >> 8) & 255 > 150, (c >> 16) & 255 < 90 { n += 1 } } }; return n }
+        func dentro(_ x: Int, _ y: Int) -> Bool { abs(x - 640) < 200 && y > 200 }
+        ver(Corvos.ensaiarRemendo() < 0.06, "corvos: a linha da parede continua por trás do corpo")
+        do { let d = UserDefaults(suiteName: "paraquedas.autoteste.efeitos")!; d.removePersistentDomain(forName: "paraquedas.autoteste.efeitos")
+            ver(!Efeito.corvos.ligado(d) && Efeito.dados.ligado(d) && Efeito.onda.ligado(d), "efeitos: corvos começam desligados; dados e onda, ligados")
+            Efeito.corvos.ligar(true, d); Efeito.dados.ligar(false, d); ver(Efeito.corvos.ligado(d) && !Efeito.dados.ligado(d) && Efeito.onda.ligado(d), "efeitos: cada um liga e desliga sozinho"); d.removePersistentDomain(forName: "paraquedas.autoteste.efeitos")
+            ver(["me faz sumir", "Me faz sumir em corvos.", "some da câmera", "Paraquedas, me faz desaparecer"].allSatisfy { Efeito.ouvir($0) == .sumir }, "efeitos: pedir para sumir")
+            ver(["me traz de volta", "me faz aparecer", "volta pra câmera"].allSatisfy { Efeito.ouvir($0) == .voltar } && Efeito.ouvir("volta", sumida: true, solta: true) == .voltar, "efeitos: pedir para voltar")
+            ver(["volta", "volta a página", "some essa janela", "liga a TV", "desliga a música", "ele sumiu da câmera ontem", "faz sumir essa aba", "liga a onda de calor"].allSatisfy { Efeito.ouvir($0) == nil } && Efeito.ouvir("volta", sumida: true) == nil, "efeitos: conversa e outros pedidos não disparam")
+            ver(Efeito.ouvir("desliga os dados 3D") == .ligar(.dados, false) && Efeito.ouvir("liga o efeito dos corvos") == .ligar(.corvos, true) && Efeito.ouvir("desativa a onda do estalo") == .ligar(.onda, false), "efeitos: ligar e desligar por voz")
+            ver(["liga o controle por gestos", "Paraquedas, ativa o controle por gestos", "habilita o controle por gestos, por favor", "quero controlar o mac com a mão", "liga os gestos", "ativar modo gestos", "quero usar o computador com gestos", "liga o controle com a mão"].allSatisfy { Efeito.ouvir($0) == .gestos(true) }, "gestos: ligar por voz")
+            ver(["desliga o controle por gestos", "desativa os gestos", "desabilita o controle por gestos", "para de usar gestos", "pausa os gestos", "para de controlar com a mão"].allSatisfy { Efeito.ouvir($0) == .gestos(false) }, "gestos: desligar por voz")
+            ver(["para", "liga a TV", "que gesto bonito", "para com isso", "ele ligou os gestos ontem", "usa a mão para pintar", "desliga o controle", "calibra a TV", "abre o guia", "liga os gestos?", "me dá uma mão", "liga para o João"].allSatisfy { Efeito.ouvir($0) == nil }, "gestos: conversa comum não liga nem desliga")
+            testarGestos(ver); testarCalibragem(ver)
+            ver(["calibra os gestos", "abre o guia dos gestos", "como eu uso os gestos?", "como funciona o controle por gestos?", "me ensina a usar os gestos"].allSatisfy { Efeito.ouvir($0) == .guia }, "gestos: pedir o guia por voz")
+            let s = (0..<400).map { _ in Mao([20: 2], modo: .maior).sortear() }; ver(s.allSatisfy { $0.dados.count == 2 && $0.soma == $0.dados.map(\.n).max() && (1...20).contains($0.soma) } && Mao([6: 3]).sortear().dados.count == 3, "efeitos: dados sem desenho fazem a mesma conta") }
+        guard let k = Corvos() else { ver(false, "corvos: placa de vídeo"); return }
+        let gente = quadro(kCVPixelFormatType_32BGRA) { dentro($0, $1) ? 0xFF00_FF00 : 0xFFB0_A090 }, masc = quadro(kCVPixelFormatType_OneComponent8) { dentro($0, $1) ? 255 : 0 }, tudo = quadro(kCVPixelFormatType_32BGRA) { _, _ in 0xFF00_FF00 }
+        k.por(mascara: masc); for _ in 0..<5 { k.aprender(gente) }
+        ver(k.quadro(gente, 0).map(verdes) ?? 0 > 180_000, "corvos: visível, a imagem passa inteira")
+        k.alternar(1); _ = k.quadro(gente, 2); var vazou = 0; for t in [5.01, 6, 30] { k.aprender(tudo); vazou += k.quadro(tudo, t).map(verdes) ?? 999_999 }
+        ver(k.estado == .sumido && vazou == 0, "corvos: sumida, nenhum ponto da pessoa aparece (\(vazou))")
+        ver(k.alternar(40), "corvos: aceita voltar"); k.por(mascara: masc); _ = k.quadro(gente, 41); ver(k.quadro(gente, 40 + Corvos.voltar + 0.1).map(verdes) ?? 0 > 180_000 && k.estado == .visivel, "corvos: volta inteira")
+    }
     static func autoteste() async throws {
         var falhas = 0
         func ver(_ ok: Bool, _ n: String) { if !ok { falhas += 1 }; print(ok ? "ok  " : "FALHA", n) }
         ver(Decisao.ler("lixo") == nil, "resposta sem JSON não vira ação")
+        corvos(ver)
         for (f, n) in [("rola dois D6", "2D6"), ("Rola um D20.", "D20"), ("joga um D 20 pra mim", "D20"), ("Rolar um dê 20", "D20"), ("role um d-20", "D20"), ("lança um D20, três D6 e um D4", "D4 + 3D6 + D20"), ("rola 2d6+3", "2D6 + 3"), ("rola um D20 mais cinco", "D20 + 5"), ("rola um D20 menos 2", "D20 - 2"),
                        ("joga um dado", "D6"), ("joga dois dados de seis", "2D6"), ("rola um dado de vinte lados", "D20"), ("Paraquedas, rola um D12", "D12"), ("rola um D20 com vantagem", "D20 com vantagem"), ("rola um D20 com desvantagem mais 3", "D20 + 3 com desvantagem"), ("por favor rola dez D10", "10D10"), ("sorteia um D8 agora", "D8")] {
             let p = Mao.ouvir(f); if case .rolar(let m)? = p { ver(m.nome == n, "dados: \(f) = \(m.nome)"); ver(Mao.ler(m.nome) == p, "dados: relê \(m.nome)") } else { ver(false, "dados: \(f)") } }
@@ -580,6 +640,7 @@ import Nucleo
         }
         ver(Maos.acharApp("notas") != nil, "acha Notas")
         ver(Maos.acharApp("aplicativo inexistente") == nil, "não inventa app")
+        testarExtensao(ver); await provarJanelas(ver)
         print(falhas == 0 ? "TUDO OK" : "\(falhas) FALHAS"); if falhas > 0 { exit(1) }
     }
 }
