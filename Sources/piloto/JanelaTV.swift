@@ -60,18 +60,24 @@ import Nucleo
     }
     func deQuem(_ a: Aparelho?) { tv.som(de: a); conexao = tv.conexao; etapa = .pronta; espiar(); lerVolume() }
     func trocarSom() { som.ligar(); etapa = .som }
-    func esquecer() { espia?.cancel(); tela = nil; espiando = false; tv.esquecer(); conexao = nil; temVolume = false; radar.parar(); tvs = []; procurar() }
+    func esquecer() { espia?.cancel(); tela = nil; escondida = nil; semTela = nil; espiando = false; tv.esquecer(); conexao = nil; temVolume = false; radar.parar(); tvs = []; procurar() }
     private func lerVolume() { guard conexao?.som != nil || marca != .fireTV else { temVolume = false; return }; Task { if let v = try? await tv.volume() { nivel = Double(v.nivel); mudo = v.mudo; temVolume = true } } }
 
     /// A tela da TV de verdade, atualizada ao abrir, depois de cada tecla e quando a pessoa clica nela.
     @Published var tela: NSImage?
+    /// O app que esconde o vídeo de quem captura, ou por que a imagem não veio.
+    @Published var escondida: String?
+    @Published var semTela: String?
     @Published var espiando = false
     private var espia: Task<Void, Never>?
     func espiar(_ daqui: Double = 0) {
         guard marca == .fireTV, conexao != nil else { return }; espia?.cancel()
         espia = Task {
             try? await Task.sleep(for: .seconds(daqui)); guard !Task.isCancelled else { return }; espiando = true
-            let f = try? await tv.foto(); guard !Task.isCancelled else { return }; espiando = false; tela = f.flatMap { $0.preta ? nil : NSImage(data: $0.jpeg) }
+            do {
+                let f = try await tv.foto(); guard !Task.isCancelled else { return }; espiando = false; semTela = nil
+                tela = f.preta ? nil : NSImage(data: f.jpeg); escondida = f.preta ? f.app ?? "O app aberto" : nil
+            } catch { guard !Task.isCancelled else { return }; espiando = false; tela = nil; escondida = nil; semTela = error.localizedDescription }
         }
     }
     /// O controle na tela. Segurar a seta não pode deixar uma fila de teclas correndo depois de soltar.
@@ -245,16 +251,24 @@ struct VistaTV: View {
             HStack { botao("Trocar de TV", false) { e.esquecer() }; Spacer(); botao("Fechar", true, fechar) }
         }
     }
-    /// A TV desenhada vira a TV de verdade quando a imagem chega.
+    /// A TV desenhada vira a TV de verdade quando a imagem chega. Sem imagem, diz por quê.
     @ViewBuilder private var aparelho: some View {
-        if let t = e.tela {
+        if e.tela != nil || e.escondida != nil || e.semTela != nil {
             Button { e.espiar() } label: {
-                Image(nsImage: t).resizable().scaledToFit().frame(width: 240, height: 135).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                ZStack {
+                    if let t = e.tela { Image(nsImage: t).resizable().scaledToFit() } else {
+                        Color.black; VStack(spacing: 5) {
+                            Image(systemName: e.escondida != nil ? "eye.slash" : "tv.slash").font(.system(size: 20, weight: .medium)).foregroundStyle(Tinta.lilas)
+                            Text(e.escondida.map { "\($0) esconde o vídeo" } ?? "Sem imagem").font(.system(size: 13, weight: .semibold))
+                            Text(e.semTela ?? "Os menus aparecem aqui").font(.system(size: 11)).foregroundStyle(.white.opacity(0.66)).multilineTextAlignment(.center).lineLimit(3)
+                        }.padding(.horizontal, 16)
+                    }
+                }.frame(width: 240, height: 135).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.22)))
                     .overlay(alignment: .bottomTrailing) { Group { if e.espiando { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .bold)) } }.frame(width: 24, height: 24).background(.black.opacity(0.6), in: Circle()).padding(6) }
                     .shadow(color: Tinta.lilas.opacity(0.4), radius: 22, y: 4)
-            }.buttonStyle(.plain).help("Atualizar a imagem da TV").accessibilityLabel("Tela da TV agora. Atualizar")
-        } else { Televisor(etapa: .pronta).scaleEffect(0.52).frame(width: 178, height: 112) }
+            }.buttonStyle(.plain).help("Atualizar a imagem da TV").accessibilityLabel(e.escondida.map { "\($0) esconde o vídeo. Atualizar" } ?? e.semTela.map { "Sem imagem da TV: \($0). Atualizar" } ?? "Tela da TV agora. Atualizar")
+        } else { Televisor(etapa: .pronta).scaleEffect(0.52).frame(width: 178, height: 112).overlay(alignment: .bottom) { if e.espiando { ProgressView().controlSize(.small).padding(.bottom, 14) } } }
     }
     private var nomeTV: String { let n = e.conexao?.tv.nome ?? "TV"; return ["tv", "fire tv"].contains(n.lowercased()) ? e.marca.nome : n }
     private var direcional: some View {

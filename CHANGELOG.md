@@ -4,6 +4,9 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.47.1
+- **O controle da TV diz por que não há imagem.** Com um filme tocando, o Prime Video entrega a tela preta, e a janela voltava ao desenho sem explicar. Agora mostra "Prime Video esconde o vídeo", ou o motivo do erro. Os menus continuam aparecendo.
+
 ## 0.47
 - **Ele vê a tela da TV.** "Mostra um print do que está na TV" traz a imagem, salva e copia; "o que está escrito na TV?" é respondido olhando para ela. A janela do controle mostra a tela e se atualiza depois de cada tecla. Só na Fire TV. Pelo caminho comum levava 6 s; com um ajudante de 1 KB na TV, 1,7 s, ou 2,1 s em resolução cheia.
 - **Os atalhos de teclado funcionam.** ⌘C, ⌘V, ⌘X, ⌘A, ⌘Z, ⇧⌘Z, ⌘W, ⌘M, ⌘Q, ⌘H, ⌘, e, no painel do Muse, ⌘R, ⌘[, ⌘], ⌘+, ⌘- e ⌘0. No Histórico, ⌘F busca. Um app que só vive na barra de menus não ganha esses atalhos do macOS sozinho, e ele não os tinha.

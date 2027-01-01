@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.47 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.47.1 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -110,7 +110,7 @@ Clique em **Conectar uma TV…** no menu. Ele acha as TVs do seu Wi-Fi e mostra,
 
 Depois, é falar. Ele faz calado e só aparece quando você pergunta algo, quando dá erro ou antes de uma compra. Cada tecla leva cerca de **0,02 s**; pelo caminho comum, levava 1,1 s.
 
-**Ele também vê a tela da TV, na Fire TV.** Peça "mostra um print da TV" ou pergunte o que está escrito nela. A imagem chega em cerca de **2 s**, e a janela do controle mostra a tela e se atualiza depois de cada tecla. As outras marcas não entregam a imagem. Alguns apps podem esconder o vídeo; nesse caso ela vem preta e ele avisa.
+**Ele também vê a tela da TV, na Fire TV.** Peça "mostra um print da TV" ou pergunte o que está escrito nela. A imagem chega em cerca de **2 s**, e a janela do controle mostra a tela e se atualiza depois de cada tecla. As outras marcas não entregam a imagem. O Prime Video esconde o filme enquanto toca, e outros apps podem fazer o mesmo: aí só os menus aparecem, e ele avisa.
 
 | TV | Para conectar | O que ela não deixa |
 |---|---|---|
@@ -152,7 +152,7 @@ O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participa
 
 ## O que ele ainda não faz bem
 - **O gesto do jutsu não foi medido com muitas mãos.** O modelo saiu de uma pessoa em vídeo e de mãos desenhadas. Se falhar com você, ensine o seu.
-- **A imagem da TV não foi testada com um filme protegido tocando**, só nos menus do Prime Video.
+- **Com um filme tocando no Prime Video, a tela da TV vem preta.** É proteção do próprio app. Netflix e os outros ainda não foram testados.
 - **O controle da TV foi provado em uma só Fire TV**: volume, o que está aberto, velocidade das teclas e imagem da tela; abrir apps e buscar títulos ainda não. As outras marcas só foram testadas com TVs simuladas.
 - **O Muse recebe os arquivos, mas não sabemos o quanto ele aproveita.** As imagens vão soltas, até quatro por vez, e o resto num zip com índice.
 - **O Muse foi testado com uma conta só.** Se a Meta mudar a página, escrever o pedido pode parar de funcionar.
