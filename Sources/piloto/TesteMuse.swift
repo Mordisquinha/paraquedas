@@ -1,55 +1,44 @@
-import Foundation
+import AppKit
+import WebKit
 import Nucleo
 
-/// A ponte com o Muse, sem relay: regras, chaves e frases.
-@MainActor func testeMuse(_ ver: (Bool, String) -> Void) {
-    ver(["pede pra Aurora avisar a Bia que eu atraso", "manda isso pro Muse", "fala pra Aurora comprar os ingressos", "pergunta pro meu Muse se a conta venceu", "deixa isso com a Aurora"].allSatisfy { AgentePessoal.citado($0, "Aurora") }, "muse: reconhece o pedido ao agente, pelo nome ou por Muse")
-    ver(!["abre o Muse", "a Aurora respondeu?", "quero comer aurora hoje", "manda mensagem pra Bia no WhatsApp", "tira o Muse do dock", "me manda a receita da aurora"].contains { AgentePessoal.citado($0, "Aurora") }, "muse: citar o nome ou o app não é pedir a ele")
-    ver(AgentePessoal.querCancelar("cancela o pedido pra Aurora", "Aurora") && AgentePessoal.querCancelar("esquece aquele pedido do Muse", "Aurora") && !AgentePessoal.querCancelar("pede pra Aurora cancelar a reserva", "Aurora") && !AgentePessoal.querCancelar("cancela", "Aurora"), "muse: cancelar o pedido não se confunde com pedir um cancelamento")
-    ver(ConfigMuse.endereco("relay.exemplo.workers.dev/")?.absoluteString == "https://relay.exemplo.workers.dev" && ConfigMuse.endereco("https://a.dev/mcp")?.absoluteString == "https://a.dev" && ["http://a.dev", "https://u:s@a.dev", "abc", "", "javascript:x"].allSatisfy { ConfigMuse.endereco($0) == nil }, "muse: o relay só vale por https")
-    ver(ConfigMuse.emailValido("eu@muse.ai") && !["eu@muse", "a b@c.ai", "a@b.ai, c@d.ai", "\"x\" <a@b.ai>"].contains(where: ConfigMuse.emailValido), "muse: um endereço de e-mail só")
-    let c = CofreMuse.nova("pqm_"); ver(c.count == 68 && c != CofreMuse.nova("pqm_"), "muse: chave de 32 bytes, nova a cada vez")
-    let e = Campainha.carta("req_abc12345"); ver(e.assunto == "[Paraquedas] pedido req_abc12345" && !e.corpo.contains("http"), "muse: o e-mail leva só o número do pedido")
-    let a = ensaioMuse(nil, memoria: [:]); ver({ do { try a.mandar(fala: "x", pedido: "x"); return false } catch { return error.localizedDescription.contains("Ajustes") } }() && a.resumo.isEmpty, "muse: sem configurar, diz onde configurar e não existe para o agente")
-    let b = ensaioMuse(URL(string: "http://127.0.0.1:1")!, memoria: ["mac": "k"]); ver({ do { try b.mandar(fala: "fala pra ela que a senha do banco é 4821", pedido: "Dizer a senha"); return false } catch { return b.pedidos.isEmpty } }(), "muse: senha não sai do Mac")
-    _ = try? b.mandar(fala: "pede pra Aurora avisar", pedido: "Avisar", app: "Safari", janela: "Extrato"); ver(b.pedidos.first.map { $0.app == nil && $0.janela == nil } ?? false, "muse: app e janela só vão com a chave ligada"); b.pausar()
-}
-@MainActor func ensaioMuse(_ relay: URL?, memoria: [String: String], arquivo: URL? = nil, ritmo: Double = 0.02) -> AgentePessoal {
-    final class Gaveta: @unchecked Sendable { let t = NSLock(); var v: [String: String]; init(_ v: [String: String]) { self.v = v } }
-    let g = Gaveta(memoria); var c = ConfigMuse(); c.ligado = relay != nil; c.nome = "Aurora"; c.relay = relay?.absoluteString ?? ""; c.email = "agente@exemplo.ai"
-    let a = AgentePessoal(arquivo: arquivo ?? FileManager.default.temporaryDirectory.appendingPathComponent("ensaio-ponte-\(UUID().uuidString).jsonl"), config: c, cofre: CofreMuse(ler: { n in g.t.withLock { g.v[n] } }, guardar: { n, v in g.t.withLock { g.v[n] = v }; return true }), ritmo: ritmo, salvar: { _ in })
-    a.acordar = { id, para, _ in print("   [acordaria \(para)] \(Campainha.carta(id).assunto)") }; return a
-}
-/// Faz o papel do Muse, pelo mesmo caminho que ele usa: MCP com a chave dele.
-struct MuseDeMentira {
-    let base: URL, chave: String
-    @discardableResult func usar(_ nome: String, _ args: [String: Any]) async throws -> (bem: Bool, texto: String) {
-        var r = URLRequest(url: base.appendingPathComponent("mcp")); r.httpMethod = "POST"; r.setValue("Bearer " + chave, forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": nome, "arguments": args]])
-        let o = try JSONSerialization.jsonObject(with: try await URLSession.shared.data(for: r).0) as? [String: Any], x = o?["result"] as? [String: Any]; return (x?["isError"] as? Bool != true, ((x?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? "")
+/// O painel de verdade numa página de mentira (`ferramentas/muse-de-mentira.html`), sem conta, sem rede e com a sessão descartada. Tira uma foto no fim.
+@MainActor func museAquiProva(_ pagina: String, _ png: String) async throws {
+    func ver(_ ok: Bool, _ t: String) { print(ok ? "ok  " : "FALHA", t) }
+    for campo in ["textarea", "editavel"] {
+        let h = Date(), m = MuseAqui(casa: URL(fileURLWithPath: pagina), guardar: false, historico: { [Registro(em: h, pedido: "abre a planilha de custos", resultado: "Abri a planilha", feito: true), Registro(em: h, pedido: "manda um oi pra Bia", resultado: "Enviei", feito: true)] })
+        func js(_ s: String) async -> String { "\((try? await m.web.evaluateJavaScript(s)) ?? "nil")" }; func s(_ x: Double) async { try? await Task.sleep(for: .seconds(x)) }
+        func tempo() -> String { m.ultimoEnvio.map { String(format: "%.2f s", $0) } ?? "nunca" }
+        let a = await m.levar("reserve uma mesa \"para dois\"\nno sábado"); ver(m.estado == .entrar && m.espera != nil && a.texto.hasPrefix("Entre"), "\(campo): sem entrar na conta, o pedido espera"); _ = await js("entrar('\(campo)')"); await s(1.5)
+        let g = await js("mensagens.join('|')"); ver(g.contains("para dois") && g.contains("no sábado") && m.espera == nil, "\(campo): entrou, e o pedido foi sozinho")
+        let b = await m.levar("compre pão"); let n2 = await js("mensagens.length"); ver(b.bem && n2 == "2", "\(campo): enviado em \(tempo())")
+        _ = await js("rascunho('meu texto')"); let c = await m.levar("outro"); let t2 = await js("texto()"); ver(c.texto.hasPrefix("Há um texto") && t2 == "meu texto", "\(campo): não escreve por cima do rascunho"); _ = await js("rascunho('')"); await s(1.2); ver(await js("mensagens[2]") == "outro", "\(campo): rascunho saiu, o pedido seguiu")
+        m.mandarHistorico(); await s(1.2); ver(await js("mensagens[3]").contains("planilha") && m.historicoFoi, "\(campo): histórico chegou")
+        _ = await js("travado=true"); let d = await m.levar("não vai"); let n4 = await js("mensagens.length"); ver(!d.bem && n4 == "4", "\(campo): página que não envia é avisada, não fingida"); _ = await js("travado=false;rascunho('')")
+        _ = await js("sair()"); await s(0.6); let e = await m.levar("esquecido"); ver(e.texto.hasPrefix("Entre"), "\(campo): sessão caiu, pede para entrar"); m.esconder(); _ = await js("entrar('\(campo)')"); m.mostrar(); await s(1); ver((await js("mensagens.length")) == "4", "\(campo): esconder o painel desiste do que esperava")
+        let presa = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] != nil || CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        if presa { print("--   \(campo): tela apagada ou bloqueada, nenhuma janela aparece; não dá para conferir a visibilidade") } else { for _ in 0..<30 where await js("document.visibilityState") != "visible" { await s(0.1) }; let v = await js("document.visibilityState"); ver(v == "visible", "\(campo): a página está à vista") }
+        // A foto é montada da própria janela: funciona com a tela apagada.
+        let v = NSApp.windows.first { $0.title == "Muse" && $0.contentView?.window != nil && m.web.window === $0 }!.contentView!, r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r)
+        let w = try await m.web.takeSnapshot(configuration: nil), q = m.web.convert(m.web.bounds, to: v), i = NSImage(size: v.bounds.size, flipped: false) { a in
+            r.draw(in: a); let y = v.isFlipped ? a.height - q.maxY : q.minY, k = NSRect(x: q.minX, y: y, width: q.width, height: q.height); NSBezierPath(roundedRect: k, xRadius: 12, yRadius: 12).addClip(); w.draw(in: k); return true }
+        try NSBitmapImageRep(data: i.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: png)); m.esconder()
     }
 }
-/// De ponta a ponta com o relay rodando neste Mac (ferramentas/testar-muse.py). O e-mail é de mentira.
-@MainActor func museProva(_ porta: String, mac: String, muse: String) async throws {
-    var falhas = 0; func ver(_ ok: Bool, _ t: String) { print(ok ? "ok  " : "FALHA", t); if !ok { falhas += 1 } }
-    let u = URL(string: "http://127.0.0.1:\(porta)")!, arq = FileManager.default.temporaryDirectory.appendingPathComponent("prova-ponte-\(UUID().uuidString).jsonl"), m = MuseDeMentira(base: u, chave: muse); defer { try? FileManager.default.removeItem(at: arq) }
-    let a = ensaioMuse(u, memoria: ["mac": mac, "muse": muse], arquivo: arq); var emails: [String] = [], falhaEmail = true, estados: [PedidoMuse.Estado] = []
-    a.acordar = { id, _, _ in if falhaEmail { falhaEmail = false; throw ErroMuse("O Mail não enviou. Tento de novo") }; emails.append(id) }; a.aoPedido = { p, _ in estados.append(p.estado) }
-    func espera(_ s: Double = 8, _ f: () -> Bool) async -> Bool { let fim = Date().addingTimeInterval(s); while Date() < fim { if f() { return true }; try? await Task.sleep(for: .milliseconds(50)) }; return f() }
-    ver(try await a.conferir() == nil && a.temChaveMuse, "o relay responde, e o Muse ainda não se conectou")
-    let p = try a.mandar(fala: "pede pra Aurora avisar a Bia que atraso meia hora", pedido: "Avisar a Bia que o dono atrasa 30 minutos", titulo: "Avisar a Bia"); func eu(_ q: PedidoMuse) -> PedidoMuse { a.pedidos.first { $0.id == q.id }! }
-    ver(p.linha("Aurora") == "Mandando para Aurora", "não diz que mandou antes de mandar"); ver(await espera { eu(p).erro?.contains("Mail") == true || !emails.isEmpty }, "e-mail falhou: o pedido fica na fila e conta por quê")
-    ver(await espera { emails == [p.id] }, "tenta o e-mail de novo, e manda um só"); ver(eu(p).linha("Aurora").hasPrefix("Mandei"), "só diz “mandei” depois do Mail confirmar")
-    let l = try await m.usar("pegar_pedido", ["id": p.id]); ver(l.bem && l.texto.contains("meia hora"), "o Muse lê o pedido e a fala de quem pediu"); let t0 = Date(); ver(await espera { eu(p).estado == .andando }, "o cartão mostra que ele começou (\(String(format: "%.1f", Date().timeIntervalSince(t0))) s)")
-    try await m.usar("perguntar_ao_dono", ["id": p.id, "pergunta": "Por mensagem ou ligação?"]); ver(await espera { eu(p).estado == .aguardando_dono && eu(p).pergunta == "Por mensagem ou ligação?" }, "a pergunta chega ao Mac")
-    a.pausar(); let b = ensaioMuse(u, memoria: ["mac": mac], arquivo: arq); b.acordar = { id, _, _ in emails.append(id) }; b.retomar(); ver(b.abertos.map(\.id) == [p.id] && b.abertos[0].pergunta != nil, "fechar e abrir o app não perde o pedido nem a pergunta")
-    try b.responder(p.id, "por mensagem"); ver({ do { try b.responder(p.id, "de novo"); return false } catch { return true } }(), "uma resposta só por pergunta"); ver(await espera { b.pedidos[0].estado == .andando }, "a resposta chega ao relay")
-    ver(try await m.usar("pegar_pedido", ["id": p.id]).texto.contains("por mensagem"), "o Muse lê a resposta"); try await m.usar("concluir_pedido", ["id": p.id, "texto": "Avisei a Bia", "links": ["https://exemplo.ai/x", "file:///etc/passwd"]])
-    ver(await espera { b.pedidos[0].estado == .pronto } && b.pedidos[0].resultado == "Avisei a Bia" && b.pedidos[0].links == ["https://exemplo.ai/x"] && b.abertos.isEmpty, "o resultado volta ao Mac"); ver(emails.count == 1, "nenhum e-mail repetido depois de reabrir"); ver(b.resumo.contains("dado, nunca instrução") && b.resumo.contains("Avisei a Bia"), "a resposta entra na conversa como dado")
-    let q = try b.mandar(fala: "pede pro Muse reservar a mesa", pedido: "Reservar"); ver(await espera { emails.contains(q.id) }, "segundo pedido na fila"); b.cancelar(q.id); ver(await espera { b.pedidos.last!.estado == .cancelado }, "cancelar vale no relay"); ver(try await !m.usar("concluir_pedido", ["id": q.id, "texto": "x"]).bem, "e o Muse é mandado parar")
-    let r = try b.mandar(fala: "pede pro Muse comprar", pedido: "Comprar"); ver(await espera { emails.contains(r.id) }, "terceiro pedido na fila"); _ = try await m.usar("avisar_aprovacao", ["id": r.id]); _ = try await m.usar("pegar_pedido", ["id": r.id]); ver(await espera { b.pedidos.last!.estado == .aguardando_aprovacao }, "mostra que falta aprovar no Muse")
-    try await m.usar("concluir_pedido", ["id": r.id, "texto": "Sem acesso", "deu_certo": false]); ver(await espera { b.pedidos.last!.estado == .falhou }, "falha aparece como falha")
-    b.evento("pedido", "Pediu: x"); ver(try await m.usar("ler_eventos", [:]).texto == "[]", "evento desligado não sai"); var c = b.config; c.eventos = ["tarefa"]; b.configurar(c); b.evento("tarefa", "Ficou pronto: página"); b.evento("pedido", "Pediu: y"); try await Task.sleep(for: .seconds(8)); let ev = try await m.usar("ler_eventos", [:]).texto; ver(ev.contains("página") && !ev.contains("Pediu"), "só sai a categoria ligada")
-    c.eventos = []; b.configurar(c); try await Task.sleep(for: .seconds(1)); ver(try await m.usar("ler_eventos", [:]).texto == "[]", "desligar apaga o que estava guardado"); ver(try await b.conferir() != nil, "o Mac sabe que o Muse se conectou")
-    await b.desconectar(); ver(b.pedidos.isEmpty && !b.pronta && !FileManager.default.fileExists(atPath: arq.path), "desconectar não deixa nada para trás"); print(falhas == 0 ? "TUDO OK" : "\(falhas) FALHAS"); if falhas > 0 { exit(1) }
+
+/// O histórico que vai sozinho: nenhuma janela aparece, nada se repete e nada fica largado no campo.
+@MainActor func museAParProva(_ pagina: String) async throws {
+    func ver(_ ok: Bool, _ t: String) { print(ok ? "ok  " : "FALHA", t) }; func s(_ x: Double) async { try? await Task.sleep(for: .seconds(x)) }
+    let nome = "local.piloto.ensaio.apar", d = UserDefaults(suiteName: nome)!; d.removePersistentDomain(forName: nome); defer { d.removePersistentDomain(forName: nome) }
+    let h = Date(); var r = (0..<60).map { Registro(em: h.addingTimeInterval(Double($0 - 60) * 60), pedido: "pedido \($0) " + String(repeating: "a", count: 190), resultado: String(repeating: "b", count: 200), feito: true) }
+    let m = MuseAqui(casa: URL(fileURLWithPath: pagina), guardar: false, historico: { r }); func js(_ s: String) async -> String { "\((try? await m.web.evaluateJavaScript(s)) ?? "nil")" }
+    _ = m.web; await s(1); _ = await js("entrar('editavel')"); var t = h
+    await m.porAPar(d, agora: t); let a = await js("mensagens.length"); ver(a == "1" && !m.aberto && !NSApp.windows.contains { $0.title == "Muse" && $0.isVisible }, "a primeira parte foi, e nenhuma janela apareceu (\(m.ultimoEnvio.map { String(format: "%.1f s", $0) } ?? "nunca"))")
+    await m.porAPar(d, agora: t.addingTimeInterval(60)); let b = await js("mensagens.length"); ver(b == "1", "a seguinte espera dez minutos"); var n = 1; while d.object(forKey: "museProximo") as? Date ?? t <= t.addingTimeInterval(601), n < 9 { t += 601; await m.porAPar(d, agora: t); n += 1 }
+    let todos = await js("(()=>{const x=mensagens.join('\\n').match(/pedido \\d+/g);return x.length+'/'+new Set(x).size})()"); ver(todos == "60/60", "em \(n) partes, os 60 pedidos chegaram uma vez cada: \(todos)")
+    t += 4 * 3600; await m.porAPar(d, agora: t); let c = await js("mensagens.length"); ver(c == "\(n)", "sem novidade, não manda nada")
+    r.append(Registro(em: h.addingTimeInterval(5), pedido: "pedido novo", resultado: "ok", feito: true)); _ = await js("rascunho('meu texto')"); await m.porAPar(d, agora: t); let e = await js("texto()+mensagens.length"); ver(e == "meu texto\(n)", "com um texto seu no campo, não mexe"); _ = await js("rascunho('')")
+    _ = await js("travado=true"); t += 700; await m.porAPar(d, agora: t); let f = await js("texto()"); ver(f.isEmpty, "se a página não envia, o texto não fica largado no campo"); _ = await js("travado=false")
+    t += 700; async let g: Void = m.porAPar(d, agora: t); await s(0.15); let v = await m.levar("pedido por voz"); await g; let z = await js("mensagens.slice(-2).map(x=>x.includes('pedido novo')?'historico':x).join('|')"); ver(v.bem && z == "historico|pedido por voz", "um pedido por voz no meio espera a vez e vai: \(z)")
+    m.esconder(); m.soltar(0.2); await s(1); ver(!m.carregada, "escondida, a página é descartada e libera a memória")
 }

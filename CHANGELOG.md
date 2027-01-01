@@ -4,6 +4,11 @@
 - Primeira versão para Windows, montada num Mac e **nunca testada num Windows**.
 - Começa só observando. Faz menos que a do Mac: veja [docs/WINDOWS.md](docs/WINDOWS.md).
 
+## 0.45
+- **O Muse agora fica dentro do Paraquedas.** A página oficial abre num painel ao lado. Entre uma vez na sua conta e peça por voz: "pede pro Muse reservar uma mesa". Testado com uma conta real: o pedido foi enviado em 0,6 s.
+- **O Muse pode acompanhar o seu histórico.** Ligue em **Ajustes › Mandar o meu histórico ao Muse**: de 3 em 3 horas vai só o que é novo, em silêncio. Na primeira vez vão os últimos 7 dias, em partes. Vem desligado. É só o texto dos pedidos e dos resultados; o que tem senha, documento ou cartão fica fora.
+- **A ponte antiga saiu inteira.** Sem Cloudflare, sem chaves e sem e-mail. Ao abrir, a versão nova apaga as chaves dela deste Mac. O relay que você criou na sua conta da Cloudflare só você pode remover.
+
 ## 0.44
 - **Peça ao seu Muse por voz.** "Pede pra Aurora avisar a Bia que eu atraso": o pedido segue para o Muse, um cartão mostra o andamento e a resposta volta ao Mac. Se ele perguntar algo, responda falando. Vem desligado; ligue em **Ajustes › Agente pessoal**. **Testado com um Muse simulado, ainda não com o de verdade.**
 - **O canal é seu.** Os recados passam por um relay na sua conta da Cloudflare, e o e-mail que acorda o Muse leva só o número do pedido.

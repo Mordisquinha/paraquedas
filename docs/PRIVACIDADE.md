@@ -21,9 +21,8 @@
 | Perguntas de pesquisa | Sim, para o Claude e a busca na web | Quando a resposta não está na tela |
 | Conversa de cada tarefa, guardada no claude.ai | Sim, até você desligar | Com **Mostrar o chat das tarefas no Claude** ligado, como vem em instalações novas desde a 0.24: pedido, comandos, trechos de arquivos e respostas |
 | Ordens para a TV | O pedido, sim; a TV, não | A ordem vai do Mac direto à TV, pela sua rede. O Claude recebe o que você falou e se há uma TV conectada; ele não recebe o nome nem o endereço dela |
-| Pedido ao Muse | **Sim, ao seu relay e ao Muse** | Só com **Agente pessoal** ligado e quando você pede a ele. Vão a sua frase, o pedido resumido e, se você ligar, o nome do app e da janela. Nunca vão imagem, áudio nem câmera. Pedido com senha, documento ou cartão não sai |
-| Resumos para o Muse | Não, até você ligar | Quatro tipos, um a um, com exemplo na tela: pedidos, tarefas prontas, gatilhos e resumo do dia. Desligar todos apaga os que estão no relay |
-| E-mail que acorda o Muse | Sai pelo seu app Mail | Leva só o número do pedido e a instrução de buscá-lo |
+| Pedido ao Muse | **Sim, à Meta, pela sua conta** | Só quando você pede. Vai o texto do pedido. Com senha, documento ou cartão, não sai |
+| Histórico, ao Muse | **Sim, à Meta, pela sua conta** | Só se você ligar em Ajustes, ou quando pedir. De 3 em 3 horas, os pedidos novos e os resultados, em texto; na primeira vez, os últimos 7 dias. Um resultado pode citar o que outra pessoa escreveu. Áudio, telas, câmera e conversas gravadas não vão. Desligar para os envios; o que já foi se apaga no Muse |
 | Consulta de versão nova | Nada sobre você | Ao abrir e a cada 6 horas ele pergunta ao GitHub qual é a última versão. O GitHub vê o endereço de rede, como em qualquer página |
 
 Tirando essa consulta e o que vai ao Muse, o destino é a Anthropic, pelo Claude Code instalado no Mac e com o login do dono. As regras de retenção são as da conta dele.
@@ -48,7 +47,7 @@ Ele usa o Controle Remoto do Claude Code. Enquanto a tarefa trabalha, quem estiv
 - `~/Library/Application Support/Piloto/tvs.json`, `tv.google.chave` e `tv.google.cert`: o que as TVs de outras marcas entregaram ao autorizar este Mac. Só o seu usuário lê. **Desconectar** apaga a autorização daquela TV.
 - **Ao trocar de rede**, ele procura TVs por cerca de 8 segundos: escuta quem se anuncia e faz uma pergunta padrão à rede, que os outros aparelhos dela podem ver. Não testa endereço por endereço, não lê o nome do Wi-Fi e nada disso vai ao Claude. Para reconhecer a rede, guarda só um resumo do roteador. Na primeira troca, o macOS pode pedir a permissão de rede local; recusar só desliga a busca de TVs.
 - `~/Library/Application Support/Piloto/Memoria/`: o que ele sabe sobre você, um arquivo Markdown por tema, que só o seu usuário lê. Senha, documento e cartão são recusados por regras simples, que podem falhar com frases incomuns. **Esquecer um fato não apaga a frase do Histórico**: para isso, apague o dia.
-- `~/Library/Application Support/Piloto/ponte.jsonl`: os pedidos ao Muse e as respostas, que só o seu usuário lê. As chaves do relay ficam nas Chaves do macOS. **Desconectar** cancela o que está aberto e apaga as chaves deste Mac; o relay continua na sua conta da Cloudflare até você removê-lo.
+- O login do Muse fica na página dele, guardado pelo macOS como num navegador. O Paraquedas não vê a sua senha e não lê a conversa. Quem usou a ponte da 0.44 ainda tem `~/Library/Application Support/Piloto/ponte.jsonl`, com os pedidos antigos; pode apagar.
 - `~/Library/Application Support/Piloto/instrucoes.md`: o que você escreveu em **Minhas instruções…**.
 - O registro do sistema recebe tempos e contagens, nunca o que foi dito.
 
@@ -67,8 +66,7 @@ Quando ele pergunta, "sim", "pode fazer" ou "não" bastam. Em reunião também, 
 ## Riscos que continuam existindo
 - A Depuração ADB dá controle amplo da TV a quem ela autorizar. Ligue só na rede de casa e desligue se deixar de usar.
 - A conversa com Roku, Sony, Panasonic e Philips antiga não é cifrada: quem está no mesmo Wi-Fi pode ver o que você digita na TV. Não dite senhas. Nas outras, a conversa é cifrada, mas ele aceita o certificado da própria TV sem ter como conferir quem o emitiu.
-- O relay guarda os pedidos por 7 dias em texto legível para quem entrar na sua conta da Cloudflare. Quem tiver a chave do Mac pode criar pedidos em seu nome.
-- O Muse decide sozinho como cumprir o pedido, com as regras e as aprovações dele. O que ele responde é mostrado e lido aqui, e nunca vira ordem para o Mac.
+- O Muse decide sozinho como cumprir o pedido, com as regras e as aprovações dele. O que ele responde fica no painel e nunca vira ordem para o Mac.
 - Ele pode entender mal e agir. Diga "para" ou aperte Esc.
 - Uma página pode conter texto feito para enganar o agente. Ele é instruído a ignorar e passou no teste feito, mas isso não prova que resiste a todos.
 - Em reunião, avise as pessoas: o que o seu microfone capta vira texto e o que tem sinal de pedido vai ao Claude, com as suas falas logo antes. Com **Guardar conversas, áudios e telas** ligado, a sua voz e a dos participantes ficam gravadas em áudio neste Mac.

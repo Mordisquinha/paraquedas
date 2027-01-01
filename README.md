@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/Mordisquinha/paraquedas/main/instal
 Depois, clique em **Permitir tudo** na janela que abrir. Ele fica na barra de menus, no alto da tela, e não no Dock. Por aqui o macOS não bloqueia a primeira abertura; pelo botão abaixo, sim. [Como funciona](#instale-com-uma-linha-sem-o-bloqueio-do-macos)
 
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/latest/download/Paraquedas.zip"><img src="docs/imagens/baixar.svg" alt="Baixar para macOS" width="320"></a></p>
-<p align="center">Versão 0.44 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
+<p align="center">Versão 0.45 · macOS 26 · Apple Silicon · usa o <a href="https://claude.com/download">Claude</a> que você já tem</p>
 <p align="center"><a href="https://github.com/Mordisquinha/paraquedas/releases/download/windows-v0.3/Paraquedas-Windows.zip"><img src="docs/imagens/baixar-windows.svg" alt="Baixar para Windows, experimental, nunca testado" width="320"></a></p>
 <p align="center">Windows 0.3 · 64 bits · <b>nunca rodou num Windows</b>: <a href="docs/WINDOWS.md">leia antes de baixar</a></p>
 
@@ -126,41 +126,10 @@ Depois, é falar. Ele faz calado e só aparece quando você pergunta algo, quand
 - **Na Fire TV, o volume é do televisor**, então ele precisa aceitar Google Cast.
 - **Desligar põe a Fire TV em repouso.** O televisor apaga junto só se estiver configurado para isso.
 
-## O que segue fora do Mac, passe para o seu Muse
-Diga "pede pra Aurora reservar uma mesa no sábado", com o nome que você dá ao seu [Muse](https://www.meta.com/help/superintelligence/1149305437517250/). O Paraquedas leva o pedido, um cartão mostra o andamento e a resposta volta por voz. Se o Muse perguntar algo, responda falando; "cancela o pedido pra Aurora" desiste.
+## O seu Muse, dentro do Paraquedas
+Diga "pede pro Muse reservar uma mesa no sábado". A página oficial do [Muse](https://muse.ai/) abre num painel ao lado, e o Paraquedas escreve e envia o pedido. A resposta aparece ali mesmo. Você entra na sua conta uma vez; não há chave, servidor nem outro app para instalar.
 
-<p align="center"><img src="docs/imagens/muse.png" width="400" alt="Janela do agente pessoal, com um exemplo de pedido e a linha O que ele fica sabendo"></p>
-
-Vem desligado. Em **Ajustes › Agente pessoal (Muse)**, três passos criam o canal na sua conta da Cloudflare: [como funciona](ponte/README.md). **Ainda não foi testado com o Muse de verdade**, só com um simulado; o botão **Testar** mede a ida e volta na sua conta.
-
-## Um Claude decide se é com ele; outro faz
-**Em palavras simples:** o Mac transforma a sua fala em texto. Um primeiro Claude lê e responde só uma coisa: era comigo? Se era, um segundo olha a janela, escolhe um passo de cada vez e confere o resultado antes de dizer que terminou.
-
-**Para quem programa:** Swift puro, sem dependências externas. `SpeechAnalyzer` transcreve no próprio Mac; `claude -p` em `stream-json` roda o detector (Sonnet, esforço baixo) e o agente (Sonnet, esforço baixo; Opus quando o pedido é difícil ou não anda); projetos vão no Opus, salvo retoques; Acessibilidade, teclado e mouse executam. Os trabalhos em projeto são sessões do Claude Code com `--session-id` próprio. Detalhes em [Arquitetura](docs/ARQUITETURA.md).
-
-| O que foi medido, num MacBook M1 | Resultado |
-|---|---|
-| Falas de reunião em que ele se intrometeu | 0 de 55 |
-| Pedidos feitos em reunião que ele atendeu | 27 de 27 |
-| Pedidos difíceis resolvidos | 12 de 12 |
-| Decidir se a fala era com ele | cerca de 1,2 s |
-| Voltar a ouvir depois do atalho | cerca de 0,2 s |
-
-As falas foram escritas por IA, e parte já era conhecida no ajuste: **leia como otimista**. O método e os erros estão em [Medições](docs/MEDICOES.md).
-
-## Instale com uma linha, sem o bloqueio do macOS
-O comando está [no começo desta página](#readme). Ele baixa a versão mais recente, confere, põe em Aplicativos e abre. Na tela que aparece, **clique em Permitir tudo**. Não pede senha.
-
-**Por que não é bloqueado:** o bloqueio vem de uma marca que o navegador põe no que você baixa, e o Terminal não põe. O app não foi verificado pela Apple; no lugar disso, [o instalador](instalar.sh) só aceita o pacote idêntico ao publicado aqui e com a assinatura do Paraquedas.
-
-### Prefere o botão de download?
-1. **Baixe** pelo botão no começo, abra o `.zip` e arraste o Paraquedas para Aplicativos.
-2. **Libere a primeira abertura.** O macOS deve bloquear. Vá em Ajustes do Sistema > Privacidade e Segurança e clique em **Abrir Mesmo Assim**.
-3. **Clique em Permitir tudo.** Na primeira abertura, uma tela pede tudo de uma vez, antes de começar a ouvir. Ela acha o Claude deste Mac, inclusive o que vem dentro do app, e diz o que falta se ele não estiver instalado ou sem login. O macOS pergunta uma por uma; Acessibilidade e Gravação de Tela você liga na lista dos Ajustes, e no fim ele pode pedir para reabrir.
-
-<p align="center"><img src="docs/imagens/preparo.png" width="380" alt="Tela da primeira abertura, com cada permissão, o motivo e o botão Permitir tudo"></p>
-
-Depois disso, é só falar: ele faz o que você pede, e **Esc** interrompe. Câmera, som do Mac e pastas são opcionais. Para rever depois: **Ajustes > Permissões**.
+Para o Muse saber o que você faz no Mac, ligue **Ajustes › Mandar o meu histórico ao Muse**: de 3 em 3 horas vão os seus pedidos e os resultados, só em texto, sem abrir nada na tela. Vem desligado, porque isso fica com a Meta. Ou peça quando quiser: "manda meu histórico de hoje pro Muse".
 
 **Ao atualizar**, uma tela mostra só os recursos novos que precisam de configuração, cada um com o seu botão.
 
@@ -180,7 +149,7 @@ O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participa
 
 ## O que ele ainda não faz bem
 - **O controle da TV foi provado em uma só Fire TV**: volume, o que está aberto e velocidade das teclas; abrir apps e buscar títulos ainda não. As outras marcas só foram testadas com TVs simuladas.
-- **O pedido ao Muse nunca rodou com o Muse real.** Também não sabemos em quanto tempo um e-mail o acorda.
+- **O Muse foi testado com uma conta só.** Se a Meta mudar a página, escrever o pedido pode parar de funcionar.
 - **Não é vídeo.** O Mac acompanha a tela ao vivo, mas o Claude recebe imagens.
 - **Voz real em reunião não foi medida.** As provas usam frases escritas.
 - **Com o Mac tocando som alto, ele pode errar palavras suas.** Ele subtrai do microfone o som do próprio Mac, mas sobra um resto, e leva alguns segundos para aprender cada sala.
@@ -198,7 +167,6 @@ O Histórico salva, só no seu Mac, os pedidos, as suas falas e as dos participa
 |---|---|
 | [Arquitetura](docs/ARQUITETURA.md) | Como funciona, em versão simples e técnica |
 | [Privacidade](docs/PRIVACIDADE.md) | O que sai do Mac, o que fica e o que ele pergunta antes |
-| [Relay do Muse](ponte/README.md) | Como criar o canal, o que o Muse pode fazer e os limites |
 | [Windows](docs/WINDOWS.md) | O que a versão experimental faz, o que falta e como instalar |
 | [Medições](docs/MEDICOES.md) | O que foi testado e com que resultado |
 | [Skydive](docs/SKYDIVE.md) | O que o app da OpenAI faz e este não, e vice-versa |

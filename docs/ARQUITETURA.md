@@ -68,8 +68,7 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 | `Nucleo/Recorte.swift` | Print de um trecho: fotografa a janela em resolução cheia e encaixa o corte nas linhas de texto |
 | `Nucleo/Participantes.swift` | Transcreve no Mac o que sai do computador e diz se uma frase do microfone veio dele |
 | `Nucleo/Chamada.swift` | Lê na janela do Google Meet o nome de quem está com o contorno azul |
-| `Nucleo/AgentePessoal.swift`, `piloto/{PainelMuse,JanelaMuse}.swift` | Os pedidos ao Muse: cliente do relay, e-mail que o acorda, fila em disco que sobrevive ao fechar o app, e a configuração em três passos |
-| `ponte/` | O relay: Cloudflare Worker com D1. REST para o Mac, MCP para o Muse, uma chave para cada lado |
+| `piloto/MuseAqui.swift`, `Nucleo/Muse.swift` | O Muse num painel: a página oficial, com a sessão da pessoa. O app só escreve no campo de mensagem e confere se ele esvaziou; nunca lê a conversa nem escreve por cima de um rascunho |
 | `piloto/Novidades.swift` | A tela depois de atualizar. **Recurso novo que pede configuração entra em `Novidade.todas`**, com a versão em que sai |
 | `piloto/Reabertura.swift` | Fecha por completo e só então abre a versão nova; volta à anterior se ela não ficar de pé |
 | `Nucleo/Maos.swift`, `Alcance.swift` | Clicar, digitar, arrastar, menus, Dock e barra do sistema |
@@ -107,5 +106,5 @@ Diario (só no Mac): falas, áudio, telas e fotos ──► Histórico por dia �
 - **O próprio agente pede reforço.** Se o pedido exige raciocínio, ele responde "aprofundar" e recomeça com o Opus em esforço muito alto. O nome `opus` aponta sempre para o Opus mais novo do Claude Code.
 - **O cancelador de eco é próprio.** O do macOS baixa o microfone de todos os apps em 34 dB. O daqui usa a cópia digital do que o Mac toca e um filtro de Kalman no domínio da frequência; enquanto ele não reduz pelo menos 8 dB, quem decide é a comparação com a transcrição do próprio som do Mac. Uma ordem clara nunca é descartada só porque havia som tocando.
 - **Em ligação, ele economiza.** Uma consulta ao Claude custa 1,5 s de processador e 150 MB. Numa chamada, um filtro local barra a fala sem sinal de pedido, a tela não é fotografada nem lida a cada frase e nenhum agente fica aberto à espera.
-- **O e-mail só acorda; quem leva é o relay.** E-mail atrasa, duplica e pode ser forjado. Por isso ele carrega apenas um número: um número que o relay não conhece não vira pedido.
+- **O Muse entra pela porta da frente.** A 0.44 usava um relay e um e-mail para acordá-lo: pedia conta na Cloudflare, e o e-mail não o acordou em mais de 5 minutos no único teste real. A página oficial dispensa os dois.
 - **"Ao vivo" não é vídeo para o Claude.** O Mac captura a tela sem parar para saber quando ela mudou. O Claude recebe imagens, não um streaming.

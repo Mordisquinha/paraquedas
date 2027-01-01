@@ -8,15 +8,14 @@ import Nucleo
     static func rodar(_ a: [String]) async throws {
         switch a[0] {
         case "autoteste": try await autoteste()
-        case "musetela": // <pasta>: as telas do agente pessoal, com dados de mentira
-            for (n, e) in telasMuse() { let v = NSHostingView(rootView: VistaMuse(e: e)); v.appearance = NSAppearance(named: .darkAqua); let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.3))
-                let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1] + "/\(n).png")); print(n, v.bounds.size) }
-            let c = EstadoCartoes(); c.v = Cartoes.exemplosMuse(); let r = ImageRenderer(content: VistaCartoes(e: c).padding(16).background(Color(white: 0.75)).environment(\.fotografando, true)); r.scale = 2; try NSBitmapImageRep(cgImage: r.cgImage!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1] + "/8-cartoes.png"))
         case "novidadestela": // <png> <versão antiga>: a tela depois de atualizar
             let e = EstadoNovidades(Novidade.para(antes: a.count > 2 ? a[2] : "0", prontas: [])); if a.count > 3 { e.prontas = [.tv]; e.instalando = true }
-            let v = NSHostingView(rootView: VistaNovidades(e: e, versao: "0.44")); v.appearance = NSAppearance(named: .darkAqua); let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.3))
+            let v = NSHostingView(rootView: VistaNovidades(e: e, versao: "0.45")); v.appearance = NSAppearance(named: .darkAqua); let w = NSWindow(contentRect: .init(origin: .zero, size: v.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false); w.contentView = v; v.layoutSubtreeIfNeeded(); try await Task.sleep(for: .seconds(0.3))
             let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
-        case "museprova": try await museProva(a[1], mac: a[2], muse: a[3])
+        case "museaqui": // [quieto]: o painel do Muse à parte, com a conta da pessoa e sem microfone. Fica aberto até ela esconder
+            let h = Memoria(arquivoHistorico).registros, m = MuseAqui(historico: { h }); m.ensaio = true; m.mostrar(chave: a.count == 1); if let w = NSApp.windows.first(where: { $0.title == "Muse" }) { print("janela", w.windowNumber) }; while m.aberto { try await Task.sleep(for: .seconds(1)) }
+        case "museaparprova": try await museAParProva(a[1])
+        case "museaquiprova": try await museAquiProva(a[1], a[2])
         case "arquivos":
             let c = Cerebro(prompt: promptDecisor()); await c.aquecer(); try await Task.sleep(for: .seconds(1.5))
             for f in a.dropFirst() {
@@ -296,7 +295,7 @@ import Nucleo
             ver(["liga o controle por gestos", "Paraquedas, ativa o controle por gestos", "habilita o controle por gestos, por favor", "quero controlar o mac com a mão", "liga os gestos", "ativar modo gestos", "quero usar o computador com gestos", "liga o controle com a mão"].allSatisfy { Efeito.ouvir($0) == .gestos(true) }, "gestos: ligar por voz")
             ver(["desliga o controle por gestos", "desativa os gestos", "desabilita o controle por gestos", "para de usar gestos", "pausa os gestos", "para de controlar com a mão"].allSatisfy { Efeito.ouvir($0) == .gestos(false) }, "gestos: desligar por voz")
             ver(["para", "liga a TV", "que gesto bonito", "para com isso", "ele ligou os gestos ontem", "usa a mão para pintar", "desliga o controle", "calibra a TV", "abre o guia", "liga os gestos?", "me dá uma mão", "liga para o João"].allSatisfy { Efeito.ouvir($0) == nil }, "gestos: conversa comum não liga nem desliga")
-            testarGestos(ver); testarCalibragem(ver); testeMuse(ver); testarNovidades(ver)
+            testarGestos(ver); testarCalibragem(ver); testarMuse(ver); testarNovidades(ver)
             ver(["calibra os gestos", "abre o guia dos gestos", "como eu uso os gestos?", "como funciona o controle por gestos?", "me ensina a usar os gestos"].allSatisfy { Efeito.ouvir($0) == .guia }, "gestos: pedir o guia por voz")
             let s = (0..<400).map { _ in Mao([20: 2], modo: .maior).sortear() }; ver(s.allSatisfy { $0.dados.count == 2 && $0.soma == $0.dados.map(\.n).max() && (1...20).contains($0.soma) } && Mao([6: 3]).sortear().dados.count == 3, "efeitos: dados sem desenho fazem a mesma conta") }
         guard let k = Corvos() else { ver(false, "corvos: placa de vídeo"); return }

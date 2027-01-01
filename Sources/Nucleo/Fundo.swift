@@ -6,8 +6,6 @@ import ApplicationServices
     public struct Item: Identifiable, Sendable { public let id: UUID, titulo: String, tipo: String, inicio: Date; public internal(set) var etapa = "", chat: String?
         /// Etapas que ele listou, em qual está, o que corre em paralelo e as últimas ações.
         public internal(set) var plano: [String] = [], passo = 0, ramos: [Ramo] = [], ultimos: [String] = []
-        /// O agente pessoal perguntou algo e espera o dono.
-        public internal(set) var espera = false
         public init(id: UUID = UUID(), titulo: String, tipo: String, inicio: Date = Date()) { self.id = id; self.titulo = titulo; self.tipo = tipo; self.inicio = inicio } }
     public private(set) var itens: [Item] = []
     private var tarefas: [UUID: Task<Void, Never>] = [:]
@@ -68,15 +66,8 @@ import ApplicationServices
         }
         aoMudar()
     }
-    /// Sem `id`, para tudo o que corre neste Mac. O que está com o agente pessoal só para se o dono cancelar aquele pedido.
     public func parar(_ id: UUID? = nil) {
         for (k, t) in tarefas where id == nil || k == id { t.cancel(); tarefas[k] = nil }
-        itens.removeAll { id == nil ? $0.tipo != "muse" : $0.id == id }; aoMudar()
+        itens.removeAll { id == nil || $0.id == id }; aoMudar()
     }
-    /// Um pedido que está com o agente pessoal: quem trabalha é ele; aqui só aparece como está.
-    public func muse(_ id: UUID, _ titulo: String, desde: Date, _ linha: String, espera: Bool) {
-        if let k = itens.firstIndex(where: { $0.id == id }) { guard itens[k].etapa != linha || itens[k].espera != espera else { return }; itens[k].etapa = linha; itens[k].espera = espera } else { var i = Item(id: id, titulo: titulo, tipo: "muse", inicio: desde); i.etapa = linha; i.espera = espera; itens.append(i) }
-        aoMudar()
-    }
-    public func museAcabou(_ id: UUID, _ texto: String, _ bem: Bool) { guard let i = itens.first(where: { $0.id == id }) else { return }; itens.removeAll { $0.id == id }; aoTerminar(i, texto, bem); aoMudar() }
 }

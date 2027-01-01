@@ -12,7 +12,7 @@ struct Novidade: Identifiable, Equatable {
         Novidade(qual: .tv, versao: "0.36", icone: "tv", titulo: "Controle a TV falando", texto: "“Abre a Netflix na TV.”", acao: "Conectar"),
         Novidade(qual: .gestos, versao: "0.39", icone: "hand.raised", titulo: "Use a mão como mouse", texto: "Um guia curto ajusta os gestos a você. Usa a câmera.", acao: "Começar"),
         Novidade(qual: .extensao, versao: "0.43", icone: "puzzlepiece.extension", titulo: "Leve o Paraquedas ao Chrome", texto: "Cria a câmera dele para as suas ligações.", acao: "Cadastrar"),
-        Novidade(qual: .muse, versao: "0.44", icone: "paperplane", titulo: "Passe pedidos ao seu Muse", texto: "Você fala aqui, e ele cuida fora do Mac.", acao: "Conectar"),
+        Novidade(qual: .muse, versao: "0.45", icone: "paperplane", titulo: "Fale com o seu Muse por aqui", texto: "Entre uma vez na sua conta e peça por voz.", acao: "Entrar"),
     ]
     /// O que entrou depois de `antes` e a pessoa ainda não configurou.
     static func para(antes: String, prontas: Set<Qual>) -> [Novidade] { todas.filter { Atualizador.maior($0.versao, que: antes) && !prontas.contains($0.qual) } }
@@ -86,7 +86,7 @@ struct VistaNovidades: View {
 
 extension Painel {
     var configuradas: Set<Novidade.Qual> {
-        var s: Set<Novidade.Qual> = []; if Televisao.uma.conexao != nil { s.insert(.tv) }; if gestos.ligado || Calibragem.guardada != nil || UserDefaults.standard.bool(forKey: "gestosGuiaVisto") { s.insert(.gestos) }; if bando.extensao { s.insert(.extensao) }; if muse.pronta { s.insert(.muse) }; return s
+        var s: Set<Novidade.Qual> = []; if Televisao.uma.conexao != nil { s.insert(.tv) }; if gestos.ligado || Calibragem.guardada != nil || UserDefaults.standard.bool(forKey: "gestosGuiaVisto") { s.insert(.gestos) }; if bando.extensao { s.insert(.extensao) }; if UserDefaults.standard.bool(forKey: "museEntrou") { s.insert(.muse) }; return s
     }
     /// Aparece assim que dá: depois da tela de permissões e nunca por cima de uma reunião. Devolve se há o que mostrar.
     func mostrarNovidades(de antes: String) -> Bool {
@@ -102,7 +102,7 @@ extension Painel {
 @MainActor func testarNovidades(_ ver: (Bool, String) -> Void) {
     func ids(_ a: String, _ p: Set<Novidade.Qual> = []) -> [String] { Novidade.para(antes: a, prontas: p).map(\.id) }
     ver(ids("0.30") == ["tv", "gestos", "extensao", "muse"], "novidades: quem vem de longe vê todas as que faltam")
-    ver(ids("0.43") == ["muse"] && ids("0.44").isEmpty, "novidades: quem vem da última vê só a desta versão")
+    ver(ids("0.44") == ["muse"] && ids("0.45").isEmpty, "novidades: quem vem da última vê só a desta versão")
     ver(ids("0.30", [.tv, .extensao]) == ["gestos", "muse"], "novidades: o que já está configurado não aparece")
     let n = "local.piloto.ensaio.novidades", d = UserDefaults(suiteName: n)!; d.removePersistentDomain(forName: n); defer { d.removePersistentDomain(forName: n) }
     ver(Novidade.deOnde(d, agora: "0.44", atualizador: nil) == nil && Novidade.deOnde(d, agora: "0.45", atualizador: nil) == "0.44", "novidades: instalação nova não mostra, e anota")

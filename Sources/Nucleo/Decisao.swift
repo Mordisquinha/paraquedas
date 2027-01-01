@@ -17,7 +17,7 @@ public struct Contexto: Encodable, Sendable {
     public var conectores: [String]?
     /// "conectada" ou "não conectada": a televisão que ele controla pela rede.
     public var tv: String?
-    /// O agente pessoal do dono, fora deste Mac, se a ponte estiver ligada.
+    /// Como o dono chama o Muse dele.
     public var agente_pessoal: String?
     /// O que ele já sabe do dono e combina com esta fala.
     public var sei: [String]?

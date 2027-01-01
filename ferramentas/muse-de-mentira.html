@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><title>Muse de mentira</title><style>body{margin:0;background:#1c1c1e;color:#eee;font:15px -apple-system;display:flex;flex-direction:column;height:100vh}#l{flex:1;overflow:auto;padding:16px}.m{background:#3a3a3c;border-radius:16px;padding:10px 14px;margin:8px 0 8px 40px;white-space:pre-wrap}.c{margin:12px;padding:12px;border-radius:20px;border:0;background:#2c2c2e;color:#eee;font:15px -apple-system;resize:none;outline:0;white-space:pre-wrap}#e input{padding:10px;width:80%}</style>
+<div id=l><div id=e><input placeholder="Número de celular ou e-mail"></div></div>
+<script>
+/* Como num site feito em React: o que vale é o estado, atualizado só pelo evento `input`. */
+const l=document.getElementById('l');let campo=null,estado='',mensagens=[],travado=false;
+const texto=()=>'value' in campo?campo.value:campo.innerText.trim(),por=t=>{if('value' in campo)campo.value=t;else campo.textContent=t;estado=t},rascunho=por;
+function entrar(tipo){document.getElementById('e').hidden=true;campo=document.createElement(tipo==='textarea'?'textarea':'div');campo.className='c';if(tipo==='textarea'){campo.rows=1;campo.placeholder='Mensagem'}else campo.contentEditable='true';document.body.append(campo);
+campo.addEventListener('input',()=>estado=texto());campo.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.shiftKey)return;e.preventDefault();if(travado||!estado.trim())return;mensagens.push(estado);const d=document.createElement('div');d.className='m';d.textContent=estado;l.append(d);por('');l.scrollTop=9e9})}
+function sair(){campo.remove();campo=null;document.getElementById('e').hidden=false}
+</script>
